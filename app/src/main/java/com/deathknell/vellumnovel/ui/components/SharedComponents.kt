@@ -1,0 +1,346 @@
+package com.deathknell.vellumnovel.ui.components
+
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Precision
+import com.deathknell.vellumnovel.data.local.NovelEntity
+import com.deathknell.vellumnovel.ui.theme.coverFallbackPalette
+import java.io.File
+
+/**
+ * Zero-jank cover component: renders deterministic typographic fallback behind a fixed-size
+ * AsyncImage (no SubcomposeLayout, no main-thread File.exists()!).
+ */
+@Composable
+fun NovelCover(
+    novel: NovelEntity,
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 12.dp,
+    showBadges: Boolean = false,
+    compactThumbnail: Boolean = false
+) {
+    val context = LocalContext.current
+    val (c1, c2) = remember(novel.title) { coverFallbackPalette(novel.title) }
+    val model: Any? = remember(novel.localCoverPath, novel.coverUrl) {
+        when {
+            !novel.localCoverPath.isNullOrBlank() -> File(novel.localCoverPath)
+            !novel.coverUrl.isNullOrBlank() -> novel.coverUrl
+            else -> null
+        }
+    }
+    val request = remember(model) {
+        if (model == null) null
+        else ImageRequest.Builder(context)
+            .data(model)
+            .size(280, 420)
+            .precision(Precision.INEXACT)
+            .crossfade(160)
+            .build()
+    }
+
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(Brush.linearGradient(listOf(c1, c2)))
+            .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(cornerRadius))
+    ) {
+        CoverFallbackArt(novel.title, novel.author, compactThumbnail)
+
+        if (request != null) {
+            AsyncImage(
+                model = request,
+                contentDescription = novel.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        if (showBadges) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                if (novel.sourceId == "librivox") {
+                    Surface(color = Color.Black.copy(alpha = 0.68f), shape = CircleShape) {
+                        Icon(
+                            imageVector = Icons.Rounded.Headphones,
+                            contentDescription = "Audiobook",
+                            tint = Color(0xFFE8B86D),
+                            modifier = Modifier.padding(3.dp).size(12.dp)
+                        )
+                    }
+                }
+                if (novel.unreadChapters > 0 && novel.totalChapters > 0) {
+                    val label = if (novel.unreadChapters > 999) "999+" else "${novel.unreadChapters}"
+                    Surface(color = MaterialTheme.colorScheme.primary, shape = RoundedCornerShape(6.dp)) {
+                        Text(
+                            text = label,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                        )
+                    }
+                } else if (novel.downloadedChapters > 0) {
+                    Surface(color = Color.Black.copy(alpha = 0.72f), shape = RoundedCornerShape(6.dp)) {
+                        Text(
+                            text = "${novel.downloadedChapters}",
+                            color = Color(0xFFF5EFE6),
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CoverFallbackArt(title: String, author: String, compact: Boolean) {
+    val initial = title.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "V"
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(if (compact) 4.dp else 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Text(
+                text = initial,
+                fontFamily = FontFamily.Serif,
+                fontWeight = FontWeight.Bold,
+                fontSize = if (compact) 22.sp else 30.sp,
+                color = Color(0xFFE8B86D).copy(alpha = 0.90f)
+            )
+            if (!compact) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = title,
+                    fontFamily = FontFamily.Serif,
+                    fontSize = 11.sp,
+                    lineHeight = 13.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    color = Color(0xFFF5EFE6).copy(alpha = 0.92f)
+                )
+                if (author.isNotBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = author,
+                        fontSize = 9.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = Color(0xFFF0D4A2).copy(alpha = 0.85f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** WCAG AA contrast-safe source badge across BOTH dark and light/sepia/e-ink themes. */
+@Composable
+fun SourceBadge(sourceId: String, modifier: Modifier = Modifier) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val (label, darkTint, lightTint) = when (sourceId) {
+        "gutenberg" -> Triple("Gutenberg", Color(0xFFE8B86D), Color(0xFF734B12))
+        "standard_ebooks" -> Triple("Standard", Color(0xFF7EC8A7), Color(0xFF1F6346))
+        "internet_archive" -> Triple("Archive PD", Color(0xFF9CB6D9), Color(0xFF284B7A))
+        "wikisource" -> Triple("Wikisource", Color(0xFFD1A4E8), Color(0xFF5D2F7A))
+        "librivox" -> Triple("LibriVox", Color(0xFFF29E74), Color(0xFF8C3A16))
+        "opds" -> Triple("OPDS", Color(0xFF72C6D9), Color(0xFF155E70))
+        "rss_serial" -> Triple("RSS Serial", Color(0xFFEA8A9E), Color(0xFF8A243C))
+        "local" -> Triple("Local", Color(0xFFB4C58D), Color(0xFF42541C))
+        "tracked" -> Triple("Tracked", Color(0xFFFFB74D), Color(0xFF7A4500))
+        else -> Triple(sourceId.take(12), MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primary)
+    }
+    val tint = if (isDark) darkTint else lightTint
+    Surface(
+        modifier = modifier,
+        color = tint.copy(alpha = if (isDark) 0.16f else 0.13f),
+        shape = RoundedCornerShape(6.dp)
+    ) {
+        Text(
+            text = label,
+            color = tint,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+        )
+    }
+}
+
+@Composable
+fun HealthDot(status: String, modifier: Modifier = Modifier) {
+    val (color, desc) = when (status) {
+        "HEALTHY" -> Color(0xFF5DD39E) to "Source healthy"
+        "SLOW" -> Color(0xFFE8B86D) to "Source slow"
+        "DEGRADED" -> Color(0xFFF28B82) to "Source degraded"
+        else -> Color(0xFF8C96A5) to "Source untested"
+    }
+    Box(
+        modifier = modifier
+            .size(8.dp)
+            .clip(CircleShape)
+            .background(color)
+            .semantics { contentDescription = desc }
+    )
+}
+
+@Composable
+fun EmptyStatePanel(
+    icon: ImageVector = Icons.Rounded.AutoAwesome,
+    title: String,
+    subtitle: String,
+    action: @Composable (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 28.dp, vertical = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Surface(
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+            shape = CircleShape,
+            modifier = Modifier.size(64.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(30.dp)
+                )
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (action != null) {
+            Spacer(Modifier.height(20.dp))
+            action()
+        }
+    }
+}
+
+fun Modifier.pressScale(interactionSource: InteractionSource, pressedScale: Float = 0.96f): Modifier = composed {
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) pressedScale else 1f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = 900f),
+        label = "pressScale"
+    )
+    graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
+}
+
+fun Modifier.shimmerBackground(): Modifier = composed {
+    val base = MaterialTheme.colorScheme.surfaceContainerLow
+    val peak = MaterialTheme.colorScheme.surfaceContainerHighest
+    val transition = rememberInfiniteTransition(label = "shimmer")
+    val progress by transition.animateFloat(
+        initialValue = -0.4f,
+        targetValue = 1.4f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "shimmerX"
+    )
+    drawWithCache {
+        val brush = Brush.linearGradient(
+            colorStops = arrayOf(
+                0f to base,
+                (progress - 0.18f).coerceIn(0f, 1f) to base,
+                progress.coerceIn(0f, 1f) to peak,
+                (progress + 0.18f).coerceIn(0f, 1f) to base,
+                1f to base
+            ),
+            start = Offset.Zero,
+            end = Offset(size.width, size.height * 0.4f)
+        )
+        onDrawBehind {
+            drawRect(brush)
+        }
+    }
+}

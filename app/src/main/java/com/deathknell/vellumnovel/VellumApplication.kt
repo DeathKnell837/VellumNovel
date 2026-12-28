@@ -1,0 +1,108 @@
+package com.deathknell.vellumnovel
+
+import android.app.Application
+import coil.ImageLoader
+import coil.ImageLoaderFactory
+import coil.disk.DiskCache
+import coil.memory.MemoryCache
+import com.deathknell.vellumnovel.audio.AudioStreamController
+import com.deathknell.vellumnovel.audio.TtsController
+import com.deathknell.vellumnovel.data.engine.DictionaryService
+import com.deathknell.vellumnovel.data.engine.LocalBookImporter
+import com.deathknell.vellumnovel.data.engine.MetadataAutoFixer
+import com.deathknell.vellumnovel.data.engine.SampleLibrarySeeder
+import com.deathknell.vellumnovel.data.local.NovelEntity
+import com.deathknell.vellumnovel.data.local.PreferencesStore
+import com.deathknell.vellumnovel.data.local.VellumDatabase
+import com.deathknell.vellumnovel.data.migration.BulkImportCoordinator
+import com.deathknell.vellumnovel.data.network.ResilientHttpClient
+import com.deathknell.vellumnovel.data.repository.LibraryRepository
+import com.deathknell.vellumnovel.data.repository.ReaderRepository
+import com.deathknell.vellumnovel.data.sources.SourceRegistry
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import java.util.concurrent.TimeUnit
+
+/** Retains UI filter/scroll/search state across bottom-tab switches without ViewModel boilerplate. */
+class AppSessionState {
+    var selectedShelfKey: String = "ALL" // "ALL", "DOWNLOADS", "NEEDS_EPUB", or "CAT:<id>"
+    var librarySearchQuery: String = ""
+    var librarySortIndex: Int = 0
+
+    var discoverSourceId: String = "standard_ebooks"
+    var discoverFederated: Boolean = false
+    var discoverQuery: String = ""
+    var discoverResults: List<NovelEntity> = emptyList()
+    var discoverPage: Int = 1
+    var pendingLinkTargetNovelId: String? = null
+}
+
+class AppContainer(application: Application) {
+    val appScope: CoroutineScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, _ -> }
+    )
+    val sessionState: AppSessionState = AppSessionState()
+    val database: VellumDatabase = VellumDatabase.getInstance(application)
+    val preferencesStore: PreferencesStore = PreferencesStore(application)
+    val httpClient: ResilientHttpClient = ResilientHttpClient(database.sourceHealthDao())
+    val sourceRegistry: SourceRegistry = SourceRegistry(httpClient, database.customFeedDao())
+    val metadataAutoFixer: MetadataAutoFixer = MetadataAutoFixer(httpClient)
+    val dictionaryService: DictionaryService = DictionaryService(database.dictionaryCacheDao(), httpClient)
+    val localBookImporter: LocalBookImporter = LocalBookImporter(application, database)
+    val libraryRepository: LibraryRepository = LibraryRepository(application, database, sourceRegistry, metadataAutoFixer)
+    val readerRepository: ReaderRepository = ReaderRepository(database, sourceRegistry)
+    val bulkImportCoordinator: BulkImportCoordinator = BulkImportCoordinator(application, database, localBookImporter, appScope)
+    val ttsController: TtsController by lazy { TtsController(application) }
+    val audioStreamController: AudioStreamController = AudioStreamController()
+}
+
+class VellumApplication : Application(), ImageLoaderFactory {
+    lateinit var container: AppContainer
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        container = AppContainer(this)
+        container.appScope.launch {
+            SampleLibrarySeeder.seedIfNeeded(container.database)
+        }
+    }
+
+    override fun newImageLoader(): ImageLoader {
+        val coverOkHttp = container.httpClient.okHttpClient.newBuilder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .addInterceptor { chain ->
+                val req = chain.request().newBuilder()
+                    .header("User-Agent", ResilientHttpClient.USER_AGENT)
+                    .build()
+                chain.proceed(req)
+            }
+            .build()
+
+        return ImageLoader.Builder(this)
+            .okHttpClient { coverOkHttp }
+            .memoryCache {
+                MemoryCache.Builder(this)
+                    .maxSizePercent(0.22)
+                    .strongReferencesEnabled(true)
+                    .weakReferencesEnabled(true)
+                    .build()
+            }
+            .diskCache {
+                DiskCache.Builder()
+                    .directory(cacheDir.resolve("coil_cover_cache"))
+                    .maxSizeBytes(80L * 1024 * 1024)
+                    .build()
+            }
+            .respectCacheHeaders(false)
+            .allowHardware(true)
+            .allowRgb565(true)
+            .bitmapFactoryMaxParallelism(4)
+            .crossfade(160)
+            .build()
+    }
+}

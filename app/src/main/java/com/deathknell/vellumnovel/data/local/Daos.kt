@@ -1,0 +1,314 @@
+package com.deathknell.vellumnovel.data.local
+
+import androidx.room.Dao
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface NovelDao {
+    @Query("SELECT * FROM novels WHERE inLibrary = 1 ORDER BY lastReadAt DESC, updatedAt DESC")
+    fun observeLibrary(): Flow<List<NovelEntity>>
+
+    @Query("SELECT * FROM novels WHERE inLibrary = 1")
+    suspend fun getLibraryOnce(): List<NovelEntity>
+
+    @Query("SELECT * FROM novels WHERE sourceId = 'tracked' AND inLibrary = 1")
+    suspend fun getTrackedNovels(): List<NovelEntity>
+
+    @Query("SELECT * FROM novels WHERE contentHash = :hash LIMIT 1")
+    suspend fun getByContentHash(hash: String): NovelEntity?
+
+    @Query("SELECT * FROM novels WHERE inLibrary = 1 AND lastReadAt > 0 ORDER BY lastReadAt DESC LIMIT 1")
+    fun observeLastReadNovel(): Flow<NovelEntity?>
+
+    @Query("SELECT * FROM novels WHERE id = :id")
+    fun observeById(id: String): Flow<NovelEntity?>
+
+    @Query("SELECT * FROM novels WHERE id = :id")
+    suspend fun getById(id: String): NovelEntity?
+
+    @Query("SELECT * FROM novels WHERE sourceId = :sourceId AND externalId = :externalId LIMIT 1")
+    suspend fun getBySourceAndExternalId(sourceId: String, externalId: String): NovelEntity?
+
+    @Upsert
+    suspend fun upsert(novel: NovelEntity)
+
+    @Upsert
+    suspend fun upsertAll(novels: List<NovelEntity>)
+
+    @Update
+    suspend fun update(novel: NovelEntity)
+
+    @Query("UPDATE novels SET inLibrary = :inLibrary, categoryId = :categoryId, addedAt = :addedAt WHERE id = :novelId")
+    suspend fun setLibraryState(novelId: String, inLibrary: Boolean, categoryId: Long, addedAt: Long)
+
+    @Query("UPDATE novels SET categoryId = :categoryId WHERE id IN (:novelIds)")
+    suspend fun moveNovelsToCategory(novelIds: List<String>, categoryId: Long)
+
+    @Query("UPDATE novels SET lastReadChapterIndex = :chapterIndex, lastReadParagraphIndex = :paragraphIndex, lastReadAt = :readAt WHERE id = :novelId")
+    suspend fun updateReadProgress(novelId: String, chapterIndex: Int, paragraphIndex: Int, readAt: Long)
+
+    @Query("UPDATE novels SET userNotes = :notes, updatedAt = :updatedAt WHERE id = :novelId")
+    suspend fun updateNotes(novelId: String, notes: String, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("UPDATE novels SET downloadedChapters = (SELECT COUNT(*) FROM chapters WHERE novelId = :novelId AND isDownloaded = 1), totalChapters = (SELECT COUNT(*) FROM chapters WHERE novelId = :novelId) WHERE id = :novelId")
+    suspend fun refreshChapterCounts(novelId: String)
+
+    @Query("UPDATE novels SET inLibrary = 0 WHERE id IN (:novelIds)")
+    suspend fun removeFromLibrary(novelIds: List<String>)
+
+    @Query("DELETE FROM novels WHERE id = :novelId")
+    suspend fun deleteById(novelId: String)
+
+    @Query("SELECT COUNT(*) FROM novels")
+    suspend fun countAll(): Int
+
+    @Query("SELECT * FROM novels")
+    suspend fun getAllOnce(): List<NovelEntity>
+}
+
+@Dao
+interface ChapterDao {
+    @Query("SELECT * FROM chapters WHERE novelId = :novelId ORDER BY chapterIndex ASC")
+    fun observeChapters(novelId: String): Flow<List<ChapterEntity>>
+
+    @Query("SELECT * FROM chapters WHERE novelId = :novelId ORDER BY chapterIndex ASC")
+    suspend fun getChaptersOnce(novelId: String): List<ChapterEntity>
+
+    @Query("SELECT * FROM chapters WHERE novelId = :novelId AND chapterIndex = :index LIMIT 1")
+    suspend fun getChapter(novelId: String, index: Int): ChapterEntity?
+
+    @Query("SELECT * FROM chapters WHERE id = :id")
+    suspend fun getById(id: String): ChapterEntity?
+
+    @Query("SELECT * FROM chapters WHERE isDownloaded = 1")
+    suspend fun getAllDownloaded(): List<ChapterEntity>
+
+    @Query("SELECT * FROM chapters WHERE novelId = :novelId AND (cleanedContent LIKE '%' || :query || '%' OR rawContent LIKE '%' || :query || '%' OR title LIKE '%' || :query || '%') ORDER BY chapterIndex ASC")
+    suspend fun searchInNovel(novelId: String, query: String): List<ChapterEntity>
+
+    @Query(
+        """
+        SELECT c.id AS chapterId, c.novelId, n.title AS novelTitle, n.coverUrl, n.sourceId,
+               c.chapterIndex, c.title AS chapterTitle, c.isDownloaded, c.isRead, c.updatedAt
+        FROM chapters c
+        INNER JOIN novels n ON n.id = c.novelId
+        WHERE n.inLibrary = 1
+        ORDER BY c.updatedAt DESC
+        LIMIT :limit
+        """
+    )
+    fun observeRecentLibraryUpdates(limit: Int = 80): Flow<List<RecentChapterUpdate>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(chapter: ChapterEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(chapters: List<ChapterEntity>)
+
+    @Query("UPDATE chapters SET isRead = :isRead WHERE id = :chapterId")
+    suspend fun markRead(chapterId: String, isRead: Boolean)
+
+    @Query("UPDATE chapters SET isRead = 1 WHERE novelId = :novelId AND chapterIndex <= :upToIndex")
+    suspend fun markReadUpTo(novelId: String, upToIndex: Int)
+
+    @Query("UPDATE chapters SET isRead = 1 WHERE novelId = :novelId AND chapterIndex IN (:indices)")
+    suspend fun markReadIndices(novelId: String, indices: List<Int>)
+
+    @Query("UPDATE chapters SET cleanedContent = '', rawContent = '', isDownloaded = 0, wordCount = 0 WHERE isDownloaded = 1 AND novelId NOT IN (SELECT id FROM novels WHERE inLibrary = 1)")
+    suspend fun clearNonLibraryChapterCache()
+
+    @Query("DELETE FROM chapters WHERE novelId = :novelId")
+    suspend fun deleteByNovelId(novelId: String)
+
+    @Query("SELECT COALESCE(SUM(LENGTH(rawContent) + LENGTH(cleanedContent)), 0) FROM chapters WHERE novelId NOT IN (SELECT id FROM novels WHERE inLibrary = 1)")
+    suspend fun estimateClearableTextCacheBytes(): Long
+
+    @Query("SELECT * FROM chapters")
+    suspend fun getAllOnce(): List<ChapterEntity>
+}
+
+@Dao
+interface CategoryDao {
+    @Query("SELECT * FROM categories ORDER BY sortOrder ASC, id ASC")
+    fun observeAll(): Flow<List<CategoryEntity>>
+
+    @Query("SELECT * FROM categories ORDER BY sortOrder ASC, id ASC")
+    suspend fun getAllOnce(): List<CategoryEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(category: CategoryEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(categories: List<CategoryEntity>)
+
+    @Update
+    suspend fun update(category: CategoryEntity)
+
+    @Delete
+    suspend fun delete(category: CategoryEntity)
+
+    @Query("SELECT COUNT(*) FROM categories")
+    suspend fun count(): Int
+}
+
+@Dao
+interface BookmarkDao {
+    @Query("SELECT * FROM bookmarks WHERE novelId = :novelId ORDER BY chapterIndex ASC, paragraphIndex ASC")
+    fun observeByNovel(novelId: String): Flow<List<BookmarkEntity>>
+
+    @Query("SELECT * FROM bookmarks")
+    suspend fun getAllOnce(): List<BookmarkEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(bookmark: BookmarkEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(bookmarks: List<BookmarkEntity>)
+
+    @Delete
+    suspend fun delete(bookmark: BookmarkEntity)
+}
+
+@Dao
+interface HighlightDao {
+    @Query("SELECT * FROM highlights WHERE novelId = :novelId ORDER BY chapterIndex ASC, paragraphIndex ASC")
+    fun observeByNovel(novelId: String): Flow<List<HighlightNoteEntity>>
+
+    @Query("SELECT * FROM highlights")
+    suspend fun getAllOnce(): List<HighlightNoteEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(highlight: HighlightNoteEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(highlights: List<HighlightNoteEntity>)
+
+    @Update
+    suspend fun update(highlight: HighlightNoteEntity)
+
+    @Delete
+    suspend fun delete(highlight: HighlightNoteEntity)
+}
+
+@Dao
+interface ReplaceRuleDao {
+    @Query("SELECT * FROM replace_rules ORDER BY novelId IS NULL DESC, id DESC")
+    fun observeAll(): Flow<List<ReplaceRuleEntity>>
+
+    @Query("SELECT * FROM replace_rules WHERE enabled = 1 AND (novelId IS NULL OR novelId = :novelId)")
+    suspend fun getActiveForNovel(novelId: String?): List<ReplaceRuleEntity>
+
+    @Query("SELECT * FROM replace_rules")
+    suspend fun getAllOnce(): List<ReplaceRuleEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(rule: ReplaceRuleEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(rules: List<ReplaceRuleEntity>)
+
+    @Update
+    suspend fun update(rule: ReplaceRuleEntity)
+
+    @Delete
+    suspend fun delete(rule: ReplaceRuleEntity)
+
+    @Query("SELECT COUNT(*) FROM replace_rules")
+    suspend fun count(): Int
+}
+
+@Dao
+interface ReadingSessionDao {
+    @Query("SELECT * FROM reading_sessions ORDER BY timestamp DESC LIMIT 200")
+    fun observeRecent(): Flow<List<ReadingSessionEntity>>
+
+    @Query("SELECT dateIso, COALESCE(SUM(durationSeconds), 0) AS totalSeconds, COALESCE(SUM(wordsRead), 0) AS totalWords FROM reading_sessions GROUP BY dateIso ORDER BY dateIso DESC LIMIT 30")
+    fun observeDailyTotals(): Flow<List<DailyReadingTotal>>
+
+    @Query("SELECT COALESCE(SUM(durationSeconds), 0) FROM reading_sessions")
+    fun observeTotalSeconds(): Flow<Long>
+
+    @Query("SELECT COALESCE(SUM(wordsRead), 0) FROM reading_sessions")
+    fun observeTotalWords(): Flow<Long>
+
+    @Query("SELECT COALESCE(SUM(chaptersCompleted), 0) FROM reading_sessions")
+    fun observeTotalChapters(): Flow<Long>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(session: ReadingSessionEntity)
+}
+
+@Dao
+interface CustomFeedDao {
+    @Query("SELECT * FROM custom_feeds ORDER BY id ASC")
+    fun observeAll(): Flow<List<CustomFeedEntity>>
+
+    @Query("SELECT * FROM custom_feeds WHERE enabled = 1 ORDER BY id ASC")
+    suspend fun getEnabledOnce(): List<CustomFeedEntity>
+
+    @Query("SELECT * FROM custom_feeds")
+    suspend fun getAllOnce(): List<CustomFeedEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(feed: CustomFeedEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(feeds: List<CustomFeedEntity>)
+
+    @Update
+    suspend fun update(feed: CustomFeedEntity)
+
+    @Delete
+    suspend fun delete(feed: CustomFeedEntity)
+
+    @Query("SELECT COUNT(*) FROM custom_feeds")
+    suspend fun count(): Int
+}
+
+@Dao
+interface SourceHealthDao {
+    @Query("SELECT * FROM source_health ORDER BY displayName ASC")
+    fun observeAll(): Flow<List<SourceHealthEntity>>
+
+    @Query("SELECT * FROM source_health WHERE sourceId = :sourceId LIMIT 1")
+    suspend fun getById(sourceId: String): SourceHealthEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(health: SourceHealthEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(items: List<SourceHealthEntity>)
+}
+
+@Dao
+interface DictionaryCacheDao {
+    @Query("SELECT * FROM dictionary_cache WHERE word = :word LIMIT 1")
+    suspend fun get(word: String): DictionaryCacheEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entry: DictionaryCacheEntity)
+
+    @Query("DELETE FROM dictionary_cache")
+    suspend fun clearAll()
+}
+
+@Dao
+interface ImportLedgerDao {
+    @Query("SELECT * FROM import_ledger WHERE fingerprint = :fingerprint LIMIT 1")
+    suspend fun getByFingerprint(fingerprint: String): ImportLedgerEntity?
+
+    @Query("SELECT * FROM import_ledger WHERE contentSha256 = :sha256 AND status = 'COMPLETED' LIMIT 1")
+    suspend fun getCompletedBySha256(sha256: String): ImportLedgerEntity?
+
+    @Upsert
+    suspend fun upsert(entry: ImportLedgerEntity)
+
+    @Query("DELETE FROM import_ledger")
+    suspend fun clearAll()
+}

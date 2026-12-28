@@ -1,0 +1,225 @@
+package com.deathknell.vellumnovel.data.local
+
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import kotlinx.serialization.Serializable
+
+@Serializable
+@Entity(
+    tableName = "novels",
+    indices = [
+        Index(value = ["sourceId", "externalId"], unique = true),
+        Index(value = ["inLibrary"]),
+        Index(value = ["categoryId"]),
+        Index(value = ["contentHash"])
+    ]
+)
+data class NovelEntity(
+    @PrimaryKey val id: String,
+    val sourceId: String,
+    val externalId: String,
+    val title: String,
+    val author: String = "Unknown Author",
+    val synopsis: String = "",
+    val coverUrl: String? = null,
+    val localCoverPath: String? = null,
+    val tagsCsv: String = "",
+    val status: String = "Completed",
+    val categoryId: Long = 1L,
+    val inLibrary: Boolean = false,
+    val totalChapters: Int = 0,
+    val downloadedChapters: Int = 0,
+    val lastReadChapterIndex: Int = 0,
+    val lastReadParagraphIndex: Int = 0,
+    val lastReadAt: Long = 0L,
+    val addedAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val sourceUrl: String = "",
+    val epubUrl: String? = null,
+    val audioFeedUrl: String? = null,
+    val userNotes: String = "",
+    val autoFixApplied: Boolean = false,
+    val rating: Float = 0f,
+    val language: String = "en",
+    val contentHash: String? = null
+) {
+    val tags: List<String>
+        get() = tagsCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+
+    val effectiveCover: String?
+        get() = localCoverPath?.takeIf { it.isNotBlank() } ?: coverUrl?.takeIf { it.isNotBlank() }
+
+    val progressFraction: Float
+        get() = when {
+            totalChapters <= 0 -> 0f
+            lastReadAt <= 0L && lastReadChapterIndex <= 0 -> 0f
+            else -> ((lastReadChapterIndex + 1).toFloat() / totalChapters).coerceIn(0f, 1f)
+        }
+
+    val readChapterCount: Int
+        get() = when {
+            totalChapters <= 0 -> 0
+            lastReadAt <= 0L && lastReadChapterIndex <= 0 -> 0
+            else -> (lastReadChapterIndex + 1).coerceIn(0, totalChapters)
+        }
+
+    val unreadChapters: Int
+        get() = (totalChapters - readChapterCount).coerceAtLeast(0)
+
+    val isTrackedOnly: Boolean
+        get() = sourceId == "tracked" && downloadedChapters == 0
+}
+
+@Serializable
+@Entity(
+    tableName = "chapters",
+    indices = [
+        Index(value = ["novelId", "chapterIndex"], unique = true),
+        Index(value = ["novelId"])
+    ]
+)
+data class ChapterEntity(
+    @PrimaryKey val id: String,
+    val novelId: String,
+    val chapterIndex: Int,
+    val title: String,
+    val sourceUrl: String = "",
+    val audioUrl: String? = null,
+    val audioDurationSec: Int = 0,
+    val rawContent: String = "",
+    val cleanedContent: String = "",
+    val isDownloaded: Boolean = false,
+    val isRead: Boolean = false,
+    val wordCount: Int = 0,
+    val autoFixCount: Int = 0,
+    val updatedAt: Long = System.currentTimeMillis()
+) {
+    val displayContent: String
+        get() = cleanedContent.ifBlank { rawContent }
+}
+
+@Serializable
+@Entity(tableName = "categories")
+data class CategoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val name: String,
+    val sortOrder: Int = 0,
+    val isSystem: Boolean = false
+)
+
+@Serializable
+@Entity(tableName = "bookmarks", indices = [Index(value = ["novelId"])])
+data class BookmarkEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val novelId: String,
+    val chapterIndex: Int,
+    val paragraphIndex: Int,
+    val label: String,
+    val excerpt: String,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Serializable
+@Entity(tableName = "highlights", indices = [Index(value = ["novelId"])])
+data class HighlightNoteEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val novelId: String,
+    val chapterIndex: Int,
+    val paragraphIndex: Int,
+    val quoteText: String,
+    val noteText: String = "",
+    val colorHex: String = "#E8B86D",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Serializable
+@Entity(tableName = "replace_rules", indices = [Index(value = ["novelId"])])
+data class ReplaceRuleEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val novelId: String? = null,
+    val pattern: String,
+    val replacement: String,
+    val isRegex: Boolean = false,
+    val ignoreCase: Boolean = true,
+    val enabled: Boolean = true,
+    val label: String = ""
+)
+
+@Serializable
+@Entity(tableName = "reading_sessions", indices = [Index(value = ["dateIso"]), Index(value = ["novelId"])])
+data class ReadingSessionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val novelId: String,
+    val dateIso: String,
+    val durationSeconds: Long,
+    val wordsRead: Int,
+    val chaptersCompleted: Int = 0,
+    val timestamp: Long = System.currentTimeMillis()
+)
+
+@Serializable
+@Entity(tableName = "custom_feeds")
+data class CustomFeedEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val name: String,
+    val url: String,
+    val feedType: String = "OPDS", // "OPDS" or "RSS"
+    val username: String = "",
+    val password: String = "",
+    val lastSyncedAt: Long = 0L,
+    val enabled: Boolean = true
+)
+
+@Serializable
+@Entity(tableName = "source_health")
+data class SourceHealthEntity(
+    @PrimaryKey val sourceId: String,
+    val displayName: String,
+    val status: String = "UNKNOWN", // "HEALTHY", "SLOW", "DEGRADED", "UNKNOWN"
+    val lastLatencyMs: Long = 0L,
+    val successCount: Int = 0,
+    val failureCount: Int = 0,
+    val lastError: String? = null,
+    val lastCheckedAt: Long = 0L
+)
+
+@Entity(tableName = "dictionary_cache")
+data class DictionaryCacheEntity(
+    @PrimaryKey val word: String,
+    val phonetic: String = "",
+    val partOfSpeech: String = "",
+    val definition: String,
+    val example: String = "",
+    val cachedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "import_ledger", indices = [Index(value = ["contentSha256"])])
+data class ImportLedgerEntity(
+    @PrimaryKey val fingerprint: String,
+    val contentSha256: String = "",
+    val novelId: String = "",
+    val fileName: String = "",
+    val status: String = "COMPLETED", // "COMPLETED", "FAILED", "SKIPPED"
+    val errorMsg: String? = null,
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+data class RecentChapterUpdate(
+    val chapterId: String,
+    val novelId: String,
+    val novelTitle: String,
+    val coverUrl: String?,
+    val sourceId: String,
+    val chapterIndex: Int,
+    val chapterTitle: String,
+    val isDownloaded: Boolean,
+    val isRead: Boolean,
+    val updatedAt: Long
+)
+
+data class DailyReadingTotal(
+    val dateIso: String,
+    val totalSeconds: Long,
+    val totalWords: Int
+)
