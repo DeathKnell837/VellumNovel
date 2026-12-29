@@ -1,6 +1,9 @@
 package com.deathknell.vellumnovel
 
 import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
@@ -20,6 +23,7 @@ import com.deathknell.vellumnovel.data.content.ContentRatingRepository
 import com.deathknell.vellumnovel.data.repository.LibraryRepository
 import com.deathknell.vellumnovel.data.repository.ReaderRepository
 import com.deathknell.vellumnovel.data.sources.SourceRegistry
+import com.deathknell.vellumnovel.data.taste.DiscoverRepository
 import com.deathknell.vellumnovel.data.taste.ReadTitleRepository
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -44,7 +48,8 @@ class AppSessionState {
     var discoverResults: List<NovelEntity> = emptyList()
     var discoverPage: Int = 1
     var pendingLinkTargetNovelId: String? = null
-    var pendingSharedUrl: String? = null
+    /** Observable, so Discover also notices a shared link while it is already open. */
+    var pendingSharedUrl: String? by mutableStateOf(null)
     var pendingExtensionRepoUrl: String? = null
     var pendingExtensionSourceUrl: String? = null
 }
@@ -73,6 +78,9 @@ class AppContainer(application: Application) {
     val ttsController: TtsController by lazy { TtsController(application) }
     val contentRatings: ContentRatingRepository = ContentRatingRepository(database, appScope)
     val readTitles: ReadTitleRepository = ReadTitleRepository(database, appScope)
+    val discover: DiscoverRepository by lazy {
+        DiscoverRepository({ sourceRegistry.allSources }, application.cacheDir.resolve("discover"), appScope)
+    }
 }
 
 class VellumApplication : Application(), ImageLoaderFactory {

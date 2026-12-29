@@ -88,6 +88,7 @@ data class TastePrefs(
     val hideMachineTranslated: Boolean = true,
     val hideHistorical: Boolean = true,
     val hideAlreadyRead: Boolean = true,
+    val hideInLibrary: Boolean = true,
     val likedTags: List<String> = DEFAULT_LIKED_TAGS,
     val avoidedTags: List<String> = emptyList(),
     val minChapters: Int = 0
@@ -184,6 +185,7 @@ class PreferencesStore(private val context: Context) {
         val TASTE_NO_MTL = booleanPreferencesKey("taste_no_mtl")
         val TASTE_NO_HISTORICAL = booleanPreferencesKey("taste_no_historical")
         val TASTE_HIDE_READ = booleanPreferencesKey("taste_hide_read")
+        val TASTE_HIDE_LIBRARY = booleanPreferencesKey("taste_hide_library")
         val TASTE_LIKED = stringPreferencesKey("taste_liked")
         val TASTE_AVOIDED = stringPreferencesKey("taste_avoided")
         val TASTE_MIN_CHAPTERS = intPreferencesKey("taste_min_chapters")
@@ -257,6 +259,7 @@ class PreferencesStore(private val context: Context) {
         hideMachineTranslated = p[Keys.TASTE_NO_MTL] ?: true,
         hideHistorical = p[Keys.TASTE_NO_HISTORICAL] ?: true,
         hideAlreadyRead = p[Keys.TASTE_HIDE_READ] ?: true,
+        hideInLibrary = p[Keys.TASTE_HIDE_LIBRARY] ?: true,
         likedTags = p[Keys.TASTE_LIKED]?.let(::splitTags) ?: TastePrefs.DEFAULT_LIKED_TAGS,
         avoidedTags = p[Keys.TASTE_AVOIDED]?.let(::splitTags) ?: emptyList(),
         minChapters = (p[Keys.TASTE_MIN_CHAPTERS] ?: 0).coerceIn(0, 5000)
@@ -290,6 +293,7 @@ class PreferencesStore(private val context: Context) {
         p[Keys.TASTE_NO_MTL] = v.hideMachineTranslated
         p[Keys.TASTE_NO_HISTORICAL] = v.hideHistorical
         p[Keys.TASTE_HIDE_READ] = v.hideAlreadyRead
+        p[Keys.TASTE_HIDE_LIBRARY] = v.hideInLibrary
         p[Keys.TASTE_LIKED] = v.likedTags.joinToString(",")
         p[Keys.TASTE_AVOIDED] = v.avoidedTags.joinToString(",")
         p[Keys.TASTE_MIN_CHAPTERS] = v.minChapters
