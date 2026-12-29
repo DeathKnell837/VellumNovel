@@ -11,9 +11,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
+import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.deathknell.vellumnovel.DemoLibrary
@@ -98,12 +104,18 @@ class ReaderPicturesTest : PictureTestBase() {
         container.preferencesStore.updateReaderThemeOverride("FOLLOW_APP")
     }
 
-    private fun open(chapter: Int = 0, theme: AppThemeMode = AppThemeMode.OBSIDIAN_INK, fontScale: Float = 1f, waitFor: String? = "Chapter ") {
+    private fun open(
+        chapter: Int = 0,
+        theme: AppThemeMode = AppThemeMode.OBSIDIAN_INK,
+        fontScale: Float = 1f,
+        waitFor: String? = "Chapter ",
+        kept: SaveableStateRegistry? = null
+    ) {
         show(themeMode = theme) {
             val scope = rememberCoroutineScope()
             val s = remember { ReaderState(book, container, ReaderMemory(app), scope) {}.also { state = it } }
             val d = LocalDensity.current
-            CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale)) {
+            CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale), LocalSaveableStateRegistry provides (kept ?: LocalSaveableStateRegistry.current)) {
                 ReaderScreen(s, container, chapter, {}, {}, {})
             }
         }
@@ -273,6 +285,61 @@ class ReaderPicturesTest : PictureTestBase() {
     }
 
     @Test
+    fun androidClosedTheAppInTheBackground() {
+        seed()
+        val kept = SaveableStateRegistry(mapOf("reader_chapter" to listOf(3))) { true }
+        open(0, waitFor = null, kept = kept)
+        waitUntil("the chapter that was open") { state.chapterIndex == 3 }
+        compose.runOnUiThread {
+            state.goNext()
+            assertEquals(listOf(4), kept.performSave()["reader_chapter"])
+        }
+    }
+
+    @Test
+    fun touches() {
+        seed()
+        open()
+        fun touch(what: androidx.compose.ui.test.TouchInjectionScope.() -> Unit) {
+            compose.onRoot().performTouchInput(what)
+            settle(500)
+        }
+        touch { click(center) }
+        assertTrue("a tap shows the menu", state.menus)
+        touch { click(center) }
+        assertFalse(state.menus)
+        val top = state.list.firstVisibleItemIndex
+        touch { down(center) }
+        assertTrue("holding runs the text", state.holdScrolling)
+        settle(2_500)
+        assertTrue(state.list.firstVisibleItemIndex > top)
+        touch { up() }
+        assertFalse(state.holdScrolling)
+        assertFalse(state.menus)
+        onUi { state.autoScrolling = true }
+        capture("reader_scroll_by_itself")
+        touch { click(center) }
+        assertFalse("a tap stops it", state.autoScrolling)
+        touch {
+            click(center)
+            advanceEventTime(90)
+            click(center)
+        }
+        assertTrue("two taps pick the paragraph", state.picked != null)
+        onUi { state.picked = null }
+        runBlocking { container.preferencesStore.updatePagedMode(true) }
+        waitUntil("pages") { state.paged && state.pageCount > 2 }
+        val page = state.pageNumber
+        touch { click(Offset(width * 0.9f, centerY)) }
+        settle(900)
+        assertEquals("a tap on the right turns the page", page + 1, state.pageNumber)
+        touch { click(Offset(width * 0.1f, centerY)) }
+        settle(900)
+        assertEquals(page, state.pageNumber)
+        runBlocking { container.preferencesStore.updatePagedMode(false) }
+    }
+
+    @Test
     fun comesBackToTheSameLine() {
         seed()
         open()
@@ -281,7 +348,8 @@ class ReaderPicturesTest : PictureTestBase() {
         val left = state.place!!
         assertEquals(9, left.paragraph)
         compose.runOnUiThread { state.leftFront() }
-        open()
+        open(waitFor = null)
+        waitUntil("the text is back") { state.hasBook }
         settle(800)
         assertEquals(left, state.place)
         // Other letters, the same place.

@@ -281,7 +281,7 @@ class ReaderRepository(
         private const val KEPT_CHAPTERS = 6
         private const val MAX_SEARCH_CHAPTERS = 400
         private const val MAX_SEARCH_HITS = 300
-        private const val HITS_PER_CHAPTER = 4
+        private const val HITS_PER_CHAPTER = 30
 
         fun hitsIn(chapterIndex: Int, title: String, paragraphs: List<String>, words: String): List<ChapterSearchHit> {
             val out = ArrayList<ChapterSearchHit>()

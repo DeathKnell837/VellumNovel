@@ -2,10 +2,10 @@ package com.deathknell.vellumnovel.ui.screens.reader
 
 import android.content.Context
 import android.content.Intent
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
@@ -164,7 +163,7 @@ internal fun ColumnScope.VoicesBody(state: ReaderState, container: AppContainer)
                     container.appScope.launch { store.updateTtsSpeed(speed) }
                 }
                 RowDivider()
-                StepRow("How high it sounds", "%.1f".format(Locale.US, listening.pitch), listening.pitch, 0.5f, 1.8f, 0.1f) {
+                StepRow("Pitch", "%.1f".format(Locale.US, listening.pitch), listening.pitch, 0.5f, 1.8f, 0.1f) {
                     val pitch = (it * 10).roundToInt() / 10f
                     voice.setPitch(pitch)
                     container.appScope.launch { store.updateTtsPitch(pitch) }
@@ -174,7 +173,7 @@ internal fun ColumnScope.VoicesBody(state: ReaderState, container: AppContainer)
         item(key = "sleep") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionTitle("Stop by itself")
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val left = listening.sleepMinutesLeft
                     Pill("Never", left == 0 && !listening.stopAtChapterEnd, { voice.sleepAfter(0) })
                     Pill("End of chapter", listening.stopAtChapterEnd, { voice.sleepAtChapterEnd() })

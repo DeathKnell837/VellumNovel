@@ -44,11 +44,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.deathknell.vellumnovel.ui.components.Dimens
 import kotlin.math.roundToInt
 
@@ -102,17 +108,17 @@ internal fun ReaderBottomBar(state: ReaderState, padForNavigation: Boolean = tru
             if (state.hasBook && state.problem == null) Progress(state)
             Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
                 val from = if (state.problem != null) state.problemChapter else state.chapterIndex
-                BarButton("Previous", Icons.Rounded.SkipPrevious, enabled = state.previousChapter(from) != null) { state.goPrevious() }
-                BarButton("Chapters", Icons.AutoMirrored.Rounded.FormatListBulleted, enabled = state.titles.isNotEmpty()) { state.sheet = Sheet.CONTENTS }
-                BarButton("Text", Icons.Rounded.FormatSize) {
+                BarButton("Previous", "Previous chapter", Icons.Rounded.SkipPrevious, enabled = state.previousChapter(from) != null) { state.goPrevious() }
+                BarButton("Chapters", "Chapters, bookmarks and highlights", Icons.AutoMirrored.Rounded.FormatListBulleted, enabled = state.titles.isNotEmpty()) { state.sheet = Sheet.CONTENTS }
+                BarButton("Text", "Text and page", Icons.Rounded.FormatSize) {
                     state.menus = false
                     state.panel = Panel.TEXT
                 }
-                BarButton("Listen", Icons.Rounded.Headphones, enabled = state.hasBook && state.problem == null) {
+                BarButton("Listen", "Listen to the book", Icons.Rounded.Headphones, enabled = state.hasBook && state.problem == null) {
                     state.menus = false
                     state.listenFrom()
                 }
-                BarButton("Next", Icons.Rounded.SkipNext, enabled = state.nextChapter(from) != null) { state.goNext() }
+                BarButton("Next", "Next chapter", Icons.Rounded.SkipNext, enabled = state.nextChapter(from) != null) { state.goNext() }
             }
         }
     }
@@ -167,8 +173,15 @@ internal fun bookShare(part: Float): String {
     }
 }
 
+/** Five names share the width of a phone, so they grow less than other text does with large letters. */
 @Composable
-private fun RowScope.BarButton(label: String, icon: ImageVector, enabled: Boolean = true, onClick: () -> Unit) {
+private fun barLabel() = MaterialTheme.typography.labelMedium.let {
+    val scale = LocalDensity.current.fontScale
+    if (scale <= 1.1f) it else it.copy(fontSize = it.fontSize * (1.1f / scale), letterSpacing = 0.sp)
+}
+
+@Composable
+private fun RowScope.BarButton(label: String, spoken: String, icon: ImageVector, enabled: Boolean = true, onClick: () -> Unit) {
     val color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.36f)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -177,11 +190,16 @@ private fun RowScope.BarButton(label: String, icon: ImageVector, enabled: Boolea
             .weight(1f)
             .clip(RoundedCornerShape(14.dp))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .clearAndSetSemantics {
+                contentDescription = spoken
+                role = Role.Button
+                if (enabled) onClick { onClick(); true } else disabled()
+            }
             .heightIn(min = 60.dp)
             .padding(vertical = 6.dp)
     ) {
         Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(26.dp))
-        Text(label, style = MaterialTheme.typography.labelMedium, color = color, maxLines = 1, softWrap = false)
+        Text(label, style = barLabel(), color = color, maxLines = 1, softWrap = false)
     }
 }
 

@@ -2,10 +2,10 @@ package com.deathknell.vellumnovel.ui.screens.reader
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -113,7 +113,7 @@ internal fun TextPanel(state: ReaderState, container: AppContainer, maxHeight: D
                 Brightness(state)
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     SectionTitle("Letters")
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Fonts.forEach { (font, name) -> Pill(name, t.font == font, { change(t.copy(font = font)) }) }
                     }
                 }
@@ -165,11 +165,7 @@ private fun PageColors(prefs: AppPreferences, onPick: (String) -> Unit) {
     val chosen = Papers.firstOrNull { it.first.name == prefs.readerThemeOverride }?.first
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         SectionTitle("Page color")
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.Top
-        ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Papers.forEach { (mode, name) ->
                 val scheme = colorSchemeFor(mode)
                 val selected = mode == chosen
@@ -177,15 +173,15 @@ private fun PageColors(prefs: AppPreferences, onPick: (String) -> Unit) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier
+                        .weight(1f)
                         .clip(RoundedCornerShape(14.dp))
                         .selectable(selected = selected, role = Role.RadioButton) { onPick(mode.name) }
-                        .padding(4.dp)
-                        .width(54.dp)
+                        .padding(vertical = 4.dp)
                 ) {
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(48.dp)
+                            .size(46.dp)
                             .clip(CircleShape)
                             .background(scheme.background)
                             .border(
