@@ -26,7 +26,12 @@ for v in 13-robolectric-9030017-i7 15-robolectric-12650502-i7; do
 done
 run compile ./gradlew compileDebugKotlin compileDebugUnitTestKotlin --continue --stacktrace
 if [ $fail = 0 ]; then
+  # Tests that hang would otherwise hide which one it was.
+  ( sleep 480; pid=$(jps -l | grep GradleWorkerMain | cut -d' ' -f1 | head -1)
+    [ -n "$pid" ] && { jstack "$pid" >out/stuck.txt 2>&1; kill -9 "$pid"; echo "The tests hung, see stuck.txt" | tee -a out/summary.txt; } ) &
+  watch=$!
   run tests ./gradlew testDebugUnitTest -Dvellum.captureScreenshots=true --continue
+  kill $watch 2>/dev/null
   run preview ./gradlew assemblePreview
 fi
 python3 - <<'P' | tee -a out/summary.txt
