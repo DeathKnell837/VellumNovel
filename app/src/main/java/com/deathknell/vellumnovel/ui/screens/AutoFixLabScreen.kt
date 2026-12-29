@@ -98,7 +98,8 @@ fun AutoFixLabScreen(
     container: AppContainer,
     hasAllFilesAccess: Boolean,
     onRequestAllFilesAccess: () -> Unit,
-    onMessage: (String) -> Unit
+    onMessage: (String) -> Unit,
+    initialTab: Int = 0
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -112,7 +113,7 @@ fun AutoFixLabScreen(
     val totalWords by container.database.readingSessionDao().observeTotalWords().collectAsStateWithLifecycle(initialValue = 0L)
     val totalChapters by container.database.readingSessionDao().observeTotalChapters().collectAsStateWithLifecycle(initialValue = 0L)
 
-    var activeTab by remember { mutableIntStateOf(0) } // 0=Cleanup, 1=Text Fix, 2=Sources
+    var activeTab by remember { mutableIntStateOf(initialTab) } // 0=Cleanup, 1=Text Fix, 2=Sources
     var sampleInput by remember { mutableStateOf(AutoFixEngine.DEMO_BROKEN_SAMPLE) }
     var showAfter by remember { mutableStateOf(true) }
     var previewResult by remember { mutableStateOf(AutoFixResult("", AutoFixReport(), 0)) }

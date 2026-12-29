@@ -5,6 +5,7 @@ import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
@@ -86,8 +87,24 @@ interface NovelDao {
 
 @Dao
 interface ChapterDao {
+    /** Holds every chapter's text in memory. Use [observeChapterRows] for lists. */
     @Query("SELECT * FROM chapters WHERE novelId = :novelId ORDER BY chapterIndex ASC")
     fun observeChapters(novelId: String): Flow<List<ChapterEntity>>
+
+    @Query("SELECT id, novelId, chapterIndex, title, sourceUrl, isDownloaded, isRead, wordCount, updatedAt FROM chapters WHERE novelId = :novelId ORDER BY chapterIndex ASC")
+    fun observeChapterRows(novelId: String): Flow<List<ChapterRow>>
+
+    @Query("SELECT id, novelId, chapterIndex, title, sourceUrl, isDownloaded, isRead, wordCount, updatedAt FROM chapters WHERE novelId = :novelId ORDER BY chapterIndex ASC")
+    suspend fun getChapterRowsOnce(novelId: String): List<ChapterRow>
+
+    @Query("SELECT * FROM chapters WHERE novelId = :novelId ORDER BY chapterIndex ASC LIMIT 1")
+    suspend fun getFirstChapter(novelId: String): ChapterEntity?
+
+    @Query("UPDATE chapters SET isRead = :isRead WHERE novelId = :novelId")
+    suspend fun markAll(novelId: String, isRead: Boolean)
+
+    @Query("UPDATE chapters SET isRead = :isRead WHERE id IN (:chapterIds)")
+    suspend fun markReadIds(chapterIds: List<String>, isRead: Boolean)
 
     @Query("SELECT * FROM chapters WHERE novelId = :novelId ORDER BY chapterIndex ASC")
     suspend fun getChaptersOnce(novelId: String): List<ChapterEntity>
@@ -113,11 +130,12 @@ interface ChapterDao {
     @Query(
         """
         SELECT c.id AS chapterId, c.novelId, n.title AS novelTitle, n.coverUrl, n.localCoverPath, n.sourceId,
-               c.chapterIndex, c.title AS chapterTitle, c.isDownloaded, c.isRead, c.updatedAt
-        FROM chapters c
+               c.chapterIndex, c.title AS chapterTitle, c.isDownloaded, c.isRead, u.foundAt AS updatedAt
+        FROM chapter_updates u
+        INNER JOIN chapters c ON c.id = u.chapterId
         INNER JOIN novels n ON n.id = c.novelId
-        WHERE n.inLibrary = 1 AND n.sourceId NOT IN ('local', 'tracked')
-        ORDER BY c.updatedAt DESC
+        WHERE n.inLibrary = 1
+        ORDER BY u.foundAt DESC, c.chapterIndex DESC
         LIMIT :limit
         """
     )
@@ -272,6 +290,12 @@ interface ReadingSessionDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(session: ReadingSessionEntity)
+
+    @Query("SELECT * FROM reading_sessions")
+    suspend fun getAllOnce(): List<ReadingSessionEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(sessions: List<ReadingSessionEntity>)
 }
 
 @Dao
@@ -399,9 +423,90 @@ interface ImportLedgerDao {
     @Upsert
     suspend fun upsert(entry: ImportLedgerEntity)
 
+    @Query("SELECT * FROM import_ledger")
+    suspend fun getAllOnce(): List<ImportLedgerEntity>
+
+    @Upsert
+    suspend fun upsertAll(entries: List<ImportLedgerEntity>)
+
     @Query("DELETE FROM import_ledger WHERE novelId = :novelId")
     suspend fun deleteByNovelId(novelId: String)
 
     @Query("DELETE FROM import_ledger")
     suspend fun clearAll()
+}
+
+@Dao
+interface ContentRatingDao {
+    @Query("SELECT * FROM content_ratings")
+    fun observeAll(): Flow<List<ContentRatingEntity>>
+
+    @Query("SELECT * FROM content_ratings")
+    suspend fun getAllOnce(): List<ContentRatingEntity>
+
+    @Query("SELECT * FROM content_ratings WHERE novelId = :novelId")
+    suspend fun getById(novelId: String): ContentRatingEntity?
+
+    @Query("INSERT OR IGNORE INTO content_ratings (novelId, detected, confidence, reasons, userChoice, rulesVersion, checkedAt) VALUES (:novelId, 'UNCHECKED', 0, '', NULL, 0, 0)")
+    suspend fun ensureRow(novelId: String)
+
+    /** Writes only what the app worked out. The reader's own choice is a different column and stays. */
+    @Query("UPDATE content_ratings SET detected = :detected, confidence = :confidence, reasons = :reasons, rulesVersion = :rulesVersion, checkedAt = :checkedAt WHERE novelId = :novelId")
+    suspend fun updateDetected(novelId: String, detected: String, confidence: Int, reasons: String, rulesVersion: Int, checkedAt: Long)
+
+    @Query("UPDATE content_ratings SET userChoice = :choice WHERE novelId = :novelId")
+    suspend fun updateUserChoice(novelId: String, choice: String?)
+
+    @Transaction
+    suspend fun saveDetected(novelId: String, detected: String, confidence: Int, reasons: String, rulesVersion: Int, checkedAt: Long) {
+        ensureRow(novelId)
+        updateDetected(novelId, detected, confidence, reasons, rulesVersion, checkedAt)
+    }
+
+    @Transaction
+    suspend fun saveUserChoice(novelIds: List<String>, choice: String?) {
+        for (id in novelIds) {
+            ensureRow(id)
+            updateUserChoice(id, choice)
+        }
+    }
+
+    @Upsert
+    suspend fun upsertAll(items: List<ContentRatingEntity>)
+
+    @Query("DELETE FROM content_ratings WHERE novelId = :novelId")
+    suspend fun deleteById(novelId: String)
+}
+
+@Dao
+interface ReadTitleDao {
+    @Query("SELECT * FROM read_titles ORDER BY title COLLATE NOCASE ASC")
+    fun observeAll(): Flow<List<ReadTitleEntity>>
+
+    @Query("SELECT * FROM read_titles")
+    suspend fun getAllOnce(): List<ReadTitleEntity>
+
+    @Upsert
+    suspend fun upsertAll(items: List<ReadTitleEntity>)
+
+    @Query("DELETE FROM read_titles WHERE titleKey = :titleKey")
+    suspend fun deleteByKey(titleKey: String)
+
+    @Query("DELETE FROM read_titles")
+    suspend fun clearAll()
+}
+
+@Dao
+interface ChapterUpdateDao {
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAll(items: List<ChapterUpdateEntity>)
+
+    @Query("SELECT * FROM chapter_updates")
+    suspend fun getAllOnce(): List<ChapterUpdateEntity>
+
+    @Query("DELETE FROM chapter_updates")
+    suspend fun clearAll()
+
+    @Query("DELETE FROM chapter_updates WHERE novelId = :novelId")
+    suspend fun deleteByNovelId(novelId: String)
 }

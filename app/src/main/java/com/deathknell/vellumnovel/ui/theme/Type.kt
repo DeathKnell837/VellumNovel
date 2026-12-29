@@ -37,8 +37,8 @@ val VellumTypography = Typography(
     displaySmall = TextStyle(
         fontFamily = FontFamily.Serif,
         fontWeight = FontWeight.Bold,
-        fontSize = 26.sp,
-        lineHeight = 32.sp,
+        fontSize = 28.sp,
+        lineHeight = 34sp,
         letterSpacing = (-0.3).sp
     ).clean(),
     headlineLarge = TextStyle(
@@ -57,66 +57,66 @@ val VellumTypography = Typography(
     headlineSmall = TextStyle(
         fontFamily = FontFamily.Serif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 19.sp,
-        lineHeight = 25.sp
+        fontSize = 20.sp,
+        lineHeight = 26sp
     ).clean(),
     titleLarge = TextStyle(
         fontFamily = FontFamily.Serif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 17.sp,
-        lineHeight = 23.sp
+        fontSize = 19.sp,
+        lineHeight = 25sp
     ).clean(),
     titleMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 15.sp,
-        lineHeight = 20.sp,
+        fontSize = 16.sp,
+        lineHeight = 22sp,
         letterSpacing = 0.05.sp
     ).clean(),
     titleSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Medium,
-        fontSize = 13.5.sp,
-        lineHeight = 18.sp,
+        fontSize = 15.sp,
+        lineHeight = 20sp,
         letterSpacing = 0.1.sp
     ).clean(),
     bodyLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
-        fontSize = 15.sp,
-        lineHeight = 22.sp
+        fontSize = 16.sp,
+        lineHeight = 24sp
     ).clean(),
     bodyMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 20.sp
+        fontSize = 14.5.sp,
+        lineHeight = 21sp
     ).clean(),
     bodySmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
-        fontSize = 12.sp,
-        lineHeight = 16.sp
+        fontSize = 13.5.sp,
+        lineHeight = 19sp
     ).clean(),
     labelLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 13.sp,
-        lineHeight = 16.sp,
+        fontSize = 14.5.sp,
+        lineHeight = 19sp,
         letterSpacing = 0.15.sp
     ).clean(),
     labelMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
-        lineHeight = 15.sp,
+        fontSize = 13.sp,
+        lineHeight = 17sp,
         letterSpacing = 0.25.sp
     ).clean(),
     labelSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 14.sp,
+        fontSize = 12.sp,
+        lineHeight = 16sp,
         letterSpacing = 0.3.sp
     ).clean()
 )

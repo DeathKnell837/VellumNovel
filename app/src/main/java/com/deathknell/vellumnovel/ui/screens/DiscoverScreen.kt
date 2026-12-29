@@ -220,7 +220,7 @@ fun DiscoverScreen(
                     results = merged
                     federatedResults = emptyList()
                     page = targetPage
-                    val supportsPaging = targetSourceId in setOf("scribblehub", "royalroad", "webnovel", "tapas", "ao3", "spacebattles", "inkitt", "wattpad") ||
+                    val supportsPaging = targetSourceId in setOf("scribblehub", "royalroad", "webnovel") ||
                         (src is DynamicJsonSource && src.spec.supportsPagination)
                     canLoadMore = items.size >= 8 && supportsPaging
                     container.sessionState.discoverResults = merged

@@ -1,0 +1,33 @@
+package com.deathknell.vellumnovel.ui.navigation
+
+import android.net.Uri
+
+/** Every place in the app. Main tabs first, then the pages More opens. */
+object Routes {
+    const val LIBRARY = "library"
+    const val DISCOVER = "discover"
+    const val RECENT = "recent"
+    const val MORE = "more"
+
+    const val DETAIL = "detail/{novelId}"
+    const val READER = "reader/{novelId}/{chapterIndex}"
+
+    const val APPEARANCE = "more/appearance"
+    const val READING = "more/reading"
+    const val CONTENT = "more/content"
+    const val CONTENT_REVIEW = "more/content/review"
+    const val TASTE = "more/taste"
+    const val ALREADY_READ = "more/taste/already-read"
+    const val SOURCES = "more/sources"
+    const val UPDATE_CHECKS = "more/updates"
+    const val BACKUP = "more/backup"
+    const val STORAGE = "more/storage"
+    const val CLEANUP = "more/cleanup"
+    const val TEXT_FIXES = "more/text-fixes"
+    const val STATS = "more/stats"
+    const val HELP = "more/help"
+    const val ABOUT = "more/about"
+
+    fun detail(novelId: String) = "detail/${Uri.encode(novelId)}"
+    fun reader(novelId: String, chapterIndex: Int) = "reader/${Uri.encode(novelId)}/$chapterIndex"
+}

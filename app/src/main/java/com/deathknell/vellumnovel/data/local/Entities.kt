@@ -225,6 +225,7 @@ data class DictionaryCacheEntity(
     val cachedAt: Long = System.currentTimeMillis()
 )
 
+@Serializable
 @Entity(tableName = "import_ledger", indices = [Index(value = ["contentSha256"])])
 data class ImportLedgerEntity(
     @PrimaryKey val fingerprint: String,
@@ -234,6 +235,67 @@ data class ImportLedgerEntity(
     val status: String = "COMPLETED", // "COMPLETED", "FAILED", "SKIPPED"
     val errorMsg: String? = null,
     val updatedAt: Long = System.currentTimeMillis()
+)
+
+/**
+ * Where a book belongs: suitable for anyone, NSFW, or not clear yet.
+ * [detected] is what the app worked out. [userChoice] is what the reader said, and it always wins.
+ * It sits in its own table so saving a novel again can never touch the reader's choice.
+ */
+@Serializable
+@Entity(tableName = "content_ratings", indices = [Index(value = ["detected"])])
+data class ContentRatingEntity(
+    @PrimaryKey val novelId: String,
+    val detected: String = ContentRating.UNCHECKED.name,
+    val confidence: Int = 0, // 0..100
+    val reasons: String = "", // short plain sentences, one a line
+    val userChoice: String? = null, // null, "SAFE" or "NSFW"
+    val rulesVersion: Int = 0,
+    val checkedAt: Long = 0L
+) {
+    val effective: ContentRating
+        get() = ContentRating.of(userChoice) ?: ContentRating.of(detected) ?: ContentRating.UNCHECKED
+}
+
+enum class ContentRating {
+    SAFE, NSFW, UNSURE, UNCHECKED;
+
+    companion object {
+        fun of(name: String?): ContentRating? = entries.firstOrNull { it.name == name }
+    }
+}
+
+/** Novels the reader has already read, so Discover can leave them out. */
+@Serializable
+@Entity(tableName = "read_titles")
+data class ReadTitleEntity(
+    @PrimaryKey val titleKey: String, // normalized title, see ReadTitleMatcher
+    val title: String,
+    val author: String = "",
+    val origin: String = "MANUAL", // "MANUAL", "LIBRARY" or "IMPORT"
+    val addedAt: Long = System.currentTimeMillis()
+)
+
+/** A chapter that turned up after the novel was already saved. Feeds the New chapters list. */
+@Serializable
+@Entity(tableName = "chapter_updates", indices = [Index(value = ["foundAt"]), Index(value = ["novelId"])])
+data class ChapterUpdateEntity(
+    @PrimaryKey val chapterId: String,
+    val novelId: String,
+    val foundAt: Long
+)
+
+/** A chapter without its text. Lists use this, so opening a long book stays quick. */
+data class ChapterRow(
+    val id: String,
+    val novelId: String,
+    val chapterIndex: Int,
+    val title: String,
+    val sourceUrl: String,
+    val isDownloaded: Boolean,
+    val isRead: Boolean,
+    val wordCount: Int,
+    val updatedAt: Long
 )
 
 data class RecentChapterUpdate(

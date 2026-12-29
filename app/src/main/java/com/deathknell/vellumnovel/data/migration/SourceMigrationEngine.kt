@@ -42,7 +42,7 @@ data class BatchMigrationReport(
 object SourceMigrationEngine {
 
     val DEFAULT_MIGRATION_SOURCES = setOf(
-        "scribblehub", "royalroad", "webnovel", "tapas", "ao3", "spacebattles", "inkitt", "wattpad"
+        "scribblehub", "royalroad", "webnovel"
     )
 
     fun evaluateEligibility(currentChapterCount: Int, candidateChapterCount: Int): MigrationEligibility {

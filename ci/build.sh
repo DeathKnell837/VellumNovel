@@ -32,8 +32,8 @@ for p in sorted(glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml")
 print("TOTAL", t, "failed", f, "skipped", s)
 P
 mkdir -p out/pictures
-cp -r docs/screenshots/*.png out/pictures/ 2>/dev/null || true
 cp -r app/build/pictures/* out/pictures/ 2>/dev/null || true
 cp -r app/build/reports/custom/* out/ 2>/dev/null || true
+mkdir -p out/schemas; cp -r app/schemas/*/*.json out/schemas/ 2>/dev/null || true
 cp app/build/outputs/apk/preview/*.apk out/ 2>/dev/null || true
 exit $fail

@@ -21,9 +21,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         InstalledExtensionEntity::class,
         SourceHealthEntity::class,
         DictionaryCacheEntity::class,
-        ImportLedgerEntity::class
+        ImportLedgerEntity::class,
+        ContentRatingEntity::class,
+        ReadTitleEntity::class,
+        ChapterUpdateEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 abstract class VellumDatabase : RoomDatabase() {
@@ -40,8 +43,35 @@ abstract class VellumDatabase : RoomDatabase() {
     abstract fun sourceHealthDao(): SourceHealthDao
     abstract fun dictionaryCacheDao(): DictionaryCacheDao
     abstract fun importLedgerDao(): ImportLedgerDao
+    abstract fun contentRatingDao(): ContentRatingDao
+    abstract fun readTitleDao(): ReadTitleDao
+    abstract fun chapterUpdateDao(): ChapterUpdateDao
 
     companion object {
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `novels` ADD COLUMN `contentHash` TEXT")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_novels_contentHash` ON `novels` (`contentHash`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `import_ledger` (`fingerprint` TEXT NOT NULL, `contentSha256` TEXT NOT NULL, `novelId` TEXT NOT NULL, `fileName` TEXT NOT NULL, `status` TEXT NOT NULL, `errorMsg` TEXT, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`fingerprint`))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_import_ledger_contentSha256` ON `import_ledger` (`contentSha256`)")
+            }
+        }
+
+        /** Only adds tables. No existing row is read, moved or changed. */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `content_ratings` (`novelId` TEXT NOT NULL, `detected` TEXT NOT NULL, `confidence` INTEGER NOT NULL, `reasons` TEXT NOT NULL, `userChoice` TEXT, `rulesVersion` INTEGER NOT NULL, `checkedAt` INTEGER NOT NULL, PRIMARY KEY(`novelId`))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_content_ratings_detected` ON `content_ratings` (`detected`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `read_titles` (`titleKey` TEXT NOT NULL, `title` TEXT NOT NULL, `author` TEXT NOT NULL, `origin` TEXT NOT NULL, `addedAt` INTEGER NOT NULL, PRIMARY KEY(`titleKey`))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `chapter_updates` (`chapterId` TEXT NOT NULL, `novelId` TEXT NOT NULL, `foundAt` INTEGER NOT NULL, PRIMARY KEY(`chapterId`))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_chapter_updates_foundAt` ON `chapter_updates` (`foundAt`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_chapter_updates_novelId` ON `chapter_updates` (`novelId`)")
+            }
+        }
+
+        val ALL_MIGRATIONS: Array<Migration>
+            get() = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+
         val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
@@ -84,6 +114,14 @@ abstract class VellumDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: VellumDatabase? = null
 
+        /** Only for tests, which start the app more than once in one process. */
+        internal fun closeInstance() {
+            synchronized(this) {
+                INSTANCE?.close()
+                INSTANCE = null
+            }
+        }
+
         fun getInstance(context: Context): VellumDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -92,8 +130,8 @@ abstract class VellumDatabase : RoomDatabase() {
                     "vellum_novel.db"
                 )
                     .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
-                    .addMigrations(MIGRATION_2_3)
-                    .fallbackToDestructiveMigration()
+                    // No destructive fallback: a missing migration must stop the app, never wipe the library.
+                    .addMigrations(*ALL_MIGRATIONS)
                     .build()
                     .also { INSTANCE = it }
             }

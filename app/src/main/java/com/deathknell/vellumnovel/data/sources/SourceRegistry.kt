@@ -33,11 +33,6 @@ class SourceRegistry(
     val scribbleHub = ScribbleHubSource(httpClient)
     val royalRoad = RoyalRoadSource(httpClient)
     val webNovel = WebNovelSource(httpClient)
-    val tapas = TapasFreeSource(httpClient)
-    val ao3 = Ao3Source(httpClient)
-    val spaceBattles = SpaceBattlesSource(httpClient)
-    val inkitt = InkittSource(httpClient)
-    val wattpad = WattpadSource(httpClient)
     val rssSerial = RssSerialSource(httpClient) { customFeedDao.getEnabledOnce() }
     val opds = OpdsSource(httpClient) { customFeedDao.getEnabledOnce() }
 
@@ -45,11 +40,6 @@ class SourceRegistry(
         scribbleHub,
         royalRoad,
         webNovel,
-        tapas,
-        ao3,
-        spaceBattles,
-        inkitt,
-        wattpad,
         rssSerial,
         opds
     )
@@ -107,11 +97,6 @@ class SourceRegistry(
             lower.contains("scribblehub.com/series/") -> "scribblehub"
             lower.contains("royalroad.com/fiction/") -> "royalroad"
             lower.contains("webnovel.com/book/") -> "webnovel"
-            lower.contains("tapas.io/series/") -> "tapas"
-            lower.contains("archiveofourown.org/works/") -> "ao3"
-            lower.contains("forums.spacebattles.com/threads/") || lower.contains("forums.sufficientvelocity.com/threads/") -> "spacebattles"
-            lower.contains("inkitt.com/stories/") -> "inkitt"
-            lower.contains("wattpad.com/story/") -> "wattpad"
             lower.startsWith("http") && (lower.contains(".xml") || lower.contains("/feed") || lower.contains("/rss")) -> "rss_serial"
             else -> null
         }

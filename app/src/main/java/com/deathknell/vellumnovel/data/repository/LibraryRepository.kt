@@ -8,10 +8,12 @@ import com.deathknell.vellumnovel.data.engine.EpubParser
 import com.deathknell.vellumnovel.data.engine.MetadataAutoFixer
 import com.deathknell.vellumnovel.data.local.AutoFixConfig
 import com.deathknell.vellumnovel.data.local.ChapterEntity
+import com.deathknell.vellumnovel.data.local.ChapterUpdateEntity
 import com.deathknell.vellumnovel.data.local.NovelEntity
 import com.deathknell.vellumnovel.data.local.VellumDatabase
 import com.deathknell.vellumnovel.data.network.BrowserCheckRequiredException
 import com.deathknell.vellumnovel.data.sources.NovelRichStats
+import com.deathknell.vellumnovel.data.sources.SourceNames
 import com.deathknell.vellumnovel.data.sources.SourceRegistry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -150,6 +152,13 @@ class LibraryRepository(
                 }
                 if (chapterEntities.isNotEmpty()) {
                     db.chapterDao().upsertAll(chapterEntities)
+                }
+                // Only chapters that appeared after the novel was first saved count as new.
+                if (existingList.isNotEmpty() && current.inLibrary) {
+                    val known = existingList.mapTo(HashSet()) { it.id }
+                    val found = chapterEntities.filter { it.id !in known }
+                        .map { ChapterUpdateEntity(chapterId = it.id, novelId = novelId, foundAt = now) }
+                    if (found.isNotEmpty()) db.chapterUpdateDao().insertAll(found)
                 }
             }
             db.novelDao().refreshChapterCounts(novelId)
@@ -464,8 +473,8 @@ class LibraryRepository(
     }
 
     companion object {
-        private val WEB_SERIAL_SOURCE_IDS = setOf("scribblehub", "royalroad", "webnovel", "tapas", "ao3", "spacebattles", "inkitt", "wattpad", "rss_serial")
-        private val ALL_ONLINE_SOURCE_IDS = setOf("scribblehub", "royalroad", "webnovel", "tapas", "ao3", "spacebattles", "inkitt", "wattpad", "rss_serial", "opds")
+        private val WEB_SERIAL_SOURCE_IDS = SourceNames.BUILT_IN + "rss_serial"
+        private val ALL_ONLINE_SOURCE_IDS = WEB_SERIAL_SOURCE_IDS + "opds"
 
         fun isWebSerialSource(sourceId: String): Boolean =
             sourceId in WEB_SERIAL_SOURCE_IDS || sourceId.startsWith("ext_")

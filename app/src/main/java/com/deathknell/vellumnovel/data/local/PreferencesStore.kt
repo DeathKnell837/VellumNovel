@@ -6,9 +6,13 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.vellumDataStore: DataStore<Preferences> by preferencesDataStore(name = "vellum_prefs")
@@ -53,6 +57,62 @@ data class AutoFixConfig(
     val autoSplitFlatBooks: Boolean = true
 )
 
+/** What to do with NSFW covers wherever they appear. */
+enum class NsfwCoverMode(val displayName: String) {
+    SHOW("Show"),
+    BLUR("Blur"),
+    HIDE("Hide")
+}
+
+/** Which part of the library is on screen. */
+enum class LibraryContentView(val displayName: String) {
+    ALL("All"),
+    SAFE("Not NSFW"),
+    NSFW("NSFW")
+}
+
+data class ContentPrefs(
+    val libraryView: LibraryContentView = LibraryContentView.ALL,
+    val coverMode: NsfwCoverMode = NsfwCoverMode.SHOW,
+    /** Leaves NSFW books out of Continue reading, history and new chapters. */
+    val hideNsfwInRecent: Boolean = false,
+    /** Leaves NSFW novels out of Discover. */
+    val hideNsfwInDiscover: Boolean = false,
+    val sortAfterImport: Boolean = true
+)
+
+/** What Discover should look for and leave out. Lists are lower-case tag names. */
+data class TastePrefs(
+    val completedOnly: Boolean = true,
+    val maleLeadOnly: Boolean = true,
+    val hideMachineTranslated: Boolean = true,
+    val hideHistorical: Boolean = true,
+    val hideAlreadyRead: Boolean = true,
+    val likedTags: List<String> = DEFAULT_LIKED_TAGS,
+    val avoidedTags: List<String> = emptyList(),
+    val minChapters: Int = 0
+) {
+    companion object {
+        val DEFAULT_LIKED_TAGS = listOf(
+            "psychological", "horror", "dark fantasy", "apocalypse", "litrpg",
+            "infinite flow", "world hopping", "time loop", "progression", "sci-fi"
+        )
+    }
+}
+
+enum class UpdateCheckInterval(val displayName: String, val hours: Long) {
+    OFF("Off", 0L),
+    TWICE_DAILY("Every 12 hours", 12L),
+    DAILY("Once a day", 24L),
+    WEEKLY("Once a week", 168L)
+}
+
+data class UpdatePrefs(
+    val interval: UpdateCheckInterval = UpdateCheckInterval.OFF,
+    val wifiOnly: Boolean = true,
+    val notify: Boolean = true
+)
+
 data class AppPreferences(
     val themeMode: AppThemeMode = AppThemeMode.OBSIDIAN_INK,
     val dynamicColor: Boolean = false,
@@ -75,6 +135,11 @@ data class AppPreferences(
     val ttsSpeed: Float = 1.0f,
     val ttsPitch: Float = 1.0f,
     val ttsVoiceName: String = "",
+    val content: ContentPrefs = ContentPrefs(),
+    val taste: TastePrefs = TastePrefs(),
+    val updates: UpdatePrefs = UpdatePrefs(),
+    /** Moves a book to Reading when it is opened and to Completed after its last chapter. */
+    val autoShelves: Boolean = true,
     val isLoaded: Boolean = false
 )
 
@@ -107,6 +172,27 @@ class PreferencesStore(private val context: Context) {
         val REMOVE_DUP_TITLE = booleanPreferencesKey("af_dup_title")
         val APPLY_REPLACE_RULES = booleanPreferencesKey("af_rules")
         val AUTO_SPLIT_FLAT = booleanPreferencesKey("af_auto_split")
+
+        val CONTENT_VIEW = stringPreferencesKey("content_view")
+        val NSFW_COVERS = stringPreferencesKey("nsfw_covers")
+        val NSFW_HIDE_RECENT = booleanPreferencesKey("nsfw_hide_recent")
+        val NSFW_HIDE_DISCOVER = booleanPreferencesKey("nsfw_hide_discover")
+        val NSFW_SORT_AFTER_IMPORT = booleanPreferencesKey("nsfw_sort_after_import")
+
+        val TASTE_COMPLETED = booleanPreferencesKey("taste_completed")
+        val TASTE_MALE_LEAD = booleanPreferencesKey("taste_male_lead")
+        val TASTE_NO_MTL = booleanPreferencesKey("taste_no_mtl")
+        val TASTE_NO_HISTORICAL = booleanPreferencesKey("taste_no_historical")
+        val TASTE_HIDE_READ = booleanPreferencesKey("taste_hide_read")
+        val TASTE_LIKED = stringPreferencesKey("taste_liked")
+        val TASTE_AVOIDED = stringPreferencesKey("taste_avoided")
+        val TASTE_MIN_CHAPTERS = intPreferencesKey("taste_min_chapters")
+
+        val UPDATE_INTERVAL = stringPreferencesKey("update_interval")
+        val UPDATE_WIFI_ONLY = booleanPreferencesKey("update_wifi_only")
+        val UPDATE_NOTIFY = booleanPreferencesKey("update_notify")
+        val AUTO_SHELVES = booleanPreferencesKey("auto_shelves")
+        val DONE_ONCE = stringSetPreferencesKey("done_once")
 
         val TTS_SPEED = floatPreferencesKey("tts_speed")
         val TTS_PITCH = floatPreferencesKey("tts_pitch")
@@ -149,8 +235,109 @@ class PreferencesStore(private val context: Context) {
             ttsSpeed = (p[Keys.TTS_SPEED] ?: 1.0f).coerceIn(0.5f, 2.5f),
             ttsPitch = (p[Keys.TTS_PITCH] ?: 1.0f).coerceIn(0.5f, 1.8f),
             ttsVoiceName = p[Keys.TTS_VOICE] ?: "",
+            content = readContent(p),
+            taste = readTaste(p),
+            updates = readUpdates(p),
+            autoShelves = p[Keys.AUTO_SHELVES] ?: true,
             isLoaded = true
         )
+    }
+
+    private fun readContent(p: Preferences) = ContentPrefs(
+        libraryView = enumOr(p[Keys.CONTENT_VIEW], LibraryContentView.ALL),
+        coverMode = enumOr(p[Keys.NSFW_COVERS], NsfwCoverMode.SHOW),
+        hideNsfwInRecent = p[Keys.NSFW_HIDE_RECENT] ?: false,
+        hideNsfwInDiscover = p[Keys.NSFW_HIDE_DISCOVER] ?: false,
+        sortAfterImport = p[Keys.NSFW_SORT_AFTER_IMPORT] ?: true
+    )
+
+    private fun readTaste(p: Preferences) = TastePrefs(
+        completedOnly = p[Keys.TASTE_COMPLETED] ?: true,
+        maleLeadOnly = p[Keys.TASTE_MALE_LEAD] ?: true,
+        hideMachineTranslated = p[Keys.TASTE_NO_MTL] ?: true,
+        hideHistorical = p[Keys.TASTE_NO_HISTORICAL] ?: true,
+        hideAlreadyRead = p[Keys.TASTE_HIDE_READ] ?: true,
+        likedTags = p[Keys.TASTE_LIKED]?.let(::splitTags) ?: TastePrefs.DEFAULT_LIKED_TAGS,
+        avoidedTags = p[Keys.TASTE_AVOIDED]?.let(::splitTags) ?: emptyList(),
+        minChapters = (p[Keys.TASTE_MIN_CHAPTERS] ?: 0).coerceIn(0, 5000)
+    )
+
+    private fun readUpdates(p: Preferences) = UpdatePrefs(
+        interval = enumOr(p[Keys.UPDATE_INTERVAL], UpdateCheckInterval.OFF),
+        wifiOnly = p[Keys.UPDATE_WIFI_ONLY] ?: true,
+        notify = p[Keys.UPDATE_NOTIFY] ?: true
+    )
+
+    private inline fun <reified T : Enum<T>> enumOr(name: String?, fallback: T): T =
+        enumValues<T>().firstOrNull { it.name == name } ?: fallback
+
+    private fun splitTags(csv: String): List<String> =
+        csv.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct()
+
+    suspend fun updateContent(transform: (ContentPrefs) -> ContentPrefs) = context.vellumDataStore.edit { p ->
+        val v = transform(readContent(p))
+        p[Keys.CONTENT_VIEW] = v.libraryView.name
+        p[Keys.NSFW_COVERS] = v.coverMode.name
+        p[Keys.NSFW_HIDE_RECENT] = v.hideNsfwInRecent
+        p[Keys.NSFW_HIDE_DISCOVER] = v.hideNsfwInDiscover
+        p[Keys.NSFW_SORT_AFTER_IMPORT] = v.sortAfterImport
+    }
+
+    suspend fun updateTaste(transform: (TastePrefs) -> TastePrefs) = context.vellumDataStore.edit { p ->
+        val v = transform(readTaste(p))
+        p[Keys.TASTE_COMPLETED] = v.completedOnly
+        p[Keys.TASTE_MALE_LEAD] = v.maleLeadOnly
+        p[Keys.TASTE_NO_MTL] = v.hideMachineTranslated
+        p[Keys.TASTE_NO_HISTORICAL] = v.hideHistorical
+        p[Keys.TASTE_HIDE_READ] = v.hideAlreadyRead
+        p[Keys.TASTE_LIKED] = v.likedTags.joinToString(",")
+        p[Keys.TASTE_AVOIDED] = v.avoidedTags.joinToString(",")
+        p[Keys.TASTE_MIN_CHAPTERS] = v.minChapters
+    }
+
+    suspend fun updateUpdates(transform: (UpdatePrefs) -> UpdatePrefs) = context.vellumDataStore.edit { p ->
+        val v = transform(readUpdates(p))
+        p[Keys.UPDATE_INTERVAL] = v.interval.name
+        p[Keys.UPDATE_WIFI_ONLY] = v.wifiOnly
+        p[Keys.UPDATE_NOTIFY] = v.notify
+    }
+
+    suspend fun updateAutoShelves(enabled: Boolean) = context.vellumDataStore.edit { it[Keys.AUTO_SHELVES] = enabled }
+
+    /** Runs [block] a single time in the life of the install, for one-off library repairs. */
+    suspend fun runOnce(name: String, block: suspend () -> Unit) {
+        val done = context.vellumDataStore.data.first()[Keys.DONE_ONCE].orEmpty()
+        if (name in done) return
+        block()
+        context.vellumDataStore.edit { it[Keys.DONE_ONCE] = it[Keys.DONE_ONCE].orEmpty() + name }
+    }
+
+    /** Every setting as text, for backups: name -> "type:value". */
+    suspend fun exportAll(): Map<String, String> =
+        context.vellumDataStore.data.first().asMap().entries.mapNotNull { (k, v) ->
+            when (v) {
+                is Boolean -> k.name to "b:$v"
+                is Float -> k.name to "f:$v"
+                is Int -> k.name to "i:$v"
+                is Long -> k.name to "l:$v"
+                is String -> k.name to "s:$v"
+                else -> null
+            }
+        }.toMap()
+
+    suspend fun importAll(values: Map<String, String>) {
+        context.vellumDataStore.edit { p ->
+            for ((name, encoded) in values) {
+                val raw = encoded.substringAfter(':')
+                when (encoded.substringBefore(':')) {
+                    "b" -> p[booleanPreferencesKey(name)] = raw == "true"
+                    "f" -> raw.toFloatOrNull()?.let { p[floatPreferencesKey(name)] = it }
+                    "i" -> raw.toIntOrNull()?.let { p[intPreferencesKey(name)] = it }
+                    "l" -> raw.toLongOrNull()?.let { p[longPreferencesKey(name)] = it }
+                    "s" -> p[stringPreferencesKey(name)] = raw
+                }
+            }
+        }
     }
 
     suspend fun updateThemeMode(mode: AppThemeMode) = context.vellumDataStore.edit { it[Keys.THEME_MODE] = mode.name }

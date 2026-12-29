@@ -2,14 +2,9 @@ package com.deathknell.vellumnovel
 
 import com.deathknell.vellumnovel.data.local.NovelEntity
 import com.deathknell.vellumnovel.data.network.ResilientHttpClient
-import com.deathknell.vellumnovel.data.sources.Ao3Source
-import com.deathknell.vellumnovel.data.sources.InkittSource
 import com.deathknell.vellumnovel.data.sources.OpdsSource
 import com.deathknell.vellumnovel.data.sources.RoyalRoadSource
 import com.deathknell.vellumnovel.data.sources.ScribbleHubSource
-import com.deathknell.vellumnovel.data.sources.SpaceBattlesSource
-import com.deathknell.vellumnovel.data.sources.TapasFreeSource
-import com.deathknell.vellumnovel.data.sources.WattpadSource
 import com.deathknell.vellumnovel.data.sources.WebArticleExtractor
 import com.deathknell.vellumnovel.data.sources.WebNovelSource
 import org.junit.Assert.assertEquals
@@ -150,20 +145,6 @@ class SourceParsersTest {
     }
 
     @Test
-    fun wattpadFiltersOutPaywalledStories() {
-        val wp = WattpadSource(client)
-        val json = """
-            {"stories":[
-                {"id":"1","title":"Free Tale","description":"Nice","user":{"name":"A"},"numParts":10,"readCount":500,"voteCount":30,"tags":["fantasy"],"completed":true,"isPaywalled":false},
-                {"id":"2","title":"Paid Tale","description":"No","user":{"name":"B"},"numParts":10,"isPaywalled":true}
-            ]}
-        """.trimIndent()
-        val parsed = wp.parseStoriesJson(json)
-        assertEquals(1, parsed.size)
-        assertEquals("Free Tale", parsed[0].title)
-    }
-
-    @Test
     fun webArticleExtractorPrunesNoiseAndKeepsProse() {
         val html = """
             <html><body>
@@ -180,21 +161,6 @@ class SourceParsersTest {
         assertTrue(extracted.contains("storm broke"))
         assertFalse(extracted.contains("Menu Home"))
         assertFalse(extracted.contains("Share on X"))
-    }
-
-    @Test
-    fun inkittParsesStoryCard() {
-        val ik = InkittSource(client)
-        val html = """
-            <div data-test-id="story-card" data-story-id="98765" data-title="Starfall Mage" data-cover-url="https://img.inkitt.com/cover.jpg" data-summary="Magic tale">
-                <a href="/stories/fantasy/98765">Starfall Mage</a>
-                <img src="https://img.inkitt.com/cover.jpg" alt="cover"/>
-            </div>
-        """.trimIndent()
-        val list = ik.parseCardsHtml(html)
-        assertEquals(1, list.size)
-        assertEquals("98765", list[0].externalId)
-        assertEquals("Starfall Mage", list[0].title)
     }
 
     @Test
@@ -244,80 +210,4 @@ class SourceParsersTest {
         assertEquals("Chapter 1: Awakening", chs[0].title)
     }
 
-    @Test
-    fun tapasFiltersOutPaidAndWufSeriesAndEpisodes() {
-        val tp = TapasFreeSource(client)
-        val json = """
-            {"data":{"items":[
-              {"seriesId":101,"title":"Free Guild Tale","bmType":"FREE","badgeList":[{"type":"FREE"}],"authorList":["Kai"],"genreList":[{"value":"Action Fantasy"}],"issueStatus":"ON_GOING"},
-              {"seriesId":102,"title":"Paid WUF Novel","bmType":"WUF","badgeList":[{"type":"WUF"}],"authorList":["Pay"]}
-            ]}}
-        """.trimIndent()
-        val items = tp.parseLandingJson(json)
-        assertEquals(1, items.size)
-        assertEquals("tp_101", items[0].id)
-        assertEquals("Free Guild Tale", items[0].title)
-
-        val epHtml = """
-            <li class="episode-list__item"><a class="episode-item" href="/episode/1" data-is-wait-or-pay="false" data-is-wuf="false" data-is-wuf-plus="false" data-is-charging="false"><span class="title">Ep 1 Free</span></a></li>
-            <li class="episode-list__item"><a class="episode-item" href="/episode/2" data-is-wait-or-pay="true" data-is-wuf="true"><span class="title">Ep 2 Locked</span></a></li>
-        """.trimIndent()
-        val eps = tp.parseEpisodesHtml(epHtml)
-        assertEquals(1, eps.size)
-        assertEquals("Ep 1 Free", eps[0].title)
-    }
-
-    @Test
-    fun ao3ParsesOriginalWorkCardsAndNavigateToc() {
-        val ao3 = Ao3Source(client)
-        val html = """
-            <ol class="work index group">
-              <li class="work blurb group">
-                <h4 class="heading"><a href="/works/778899">Clockwork Bastion</a> by <a rel="author" href="/users/test">E. Reed</a></h4>
-                <h5 class="fandoms"><a class="tag">Original Work</a></h5>
-                <ul class="tags"><li class="freeforms"><a class="tag">LitRPG</a></li><li class="freeforms"><a class="tag">Progression</a></li></ul>
-                <blockquote class="summary"><p>Tower climber rebuilds a dead city.</p></blockquote>
-                <dl class="stats"><dd class="chapters">45/?</dd><dd class="kudos">1200</dd><dd class="hits">18000</dd></dl>
-              </li>
-            </ol>
-        """.trimIndent()
-        val works = ao3.parseWorkCardsHtml(html)
-        assertEquals(1, works.size)
-        assertEquals("ao3_778899", works[0].id)
-        assertEquals("Clockwork Bastion", works[0].title)
-        assertEquals(45, works[0].totalChapters)
-        assertTrue(works[0].tags.contains("LitRPG"))
-
-        val navHtml = """<ol class="index"><li><a href="/works/778899/chapters/1001">1. Bell Tower</a></li><li><a href="/works/778899/chapters/1002">2. Iron Gate</a></li></ol>"""
-        val toc = ao3.parseNavigateChaptersHtml(navHtml)
-        assertEquals(2, toc.size)
-        assertEquals("1. Bell Tower", toc[0].title)
-    }
-
-    @Test
-    fun spaceBattlesParsesForumThreadsAndThreadmarks() {
-        val sb = SpaceBattlesSource(client)
-        val forumHtml = """
-            <div class="structItem structItem--thread">
-              <div class="structItem-title"><span class="label">Original Fiction</span> <a href="/threads/iron-sky.554433/">Iron Sky</a></div>
-              <div class="structItem-minor"><a class="username">SkyWriter</a></div>
-              <span class="structItem-threadmark-count">82</span>
-            </div>
-        """.trimIndent()
-        val threads = sb.parseForumThreadsHtml(forumHtml)
-        assertEquals(1, threads.size)
-        assertEquals("sb_554433", threads[0].id)
-        assertEquals("Iron Sky", threads[0].title)
-        assertEquals(82, threads[0].totalChapters)
-
-        val tmHtml = """
-            <div class="structItemContainer">
-              <div class="structItem structItem--threadmark"><div class="structItem-title"><a href="/threads/iron-sky.554433/post-101">Prologue: Launch</a></div></div>
-              <div class="structItem structItem--threadmark"><div class="structItem-title"><a href="/threads/iron-sky.554433/post-205">Chapter 1: Orbit</a></div></div>
-            </div>
-        """.trimIndent()
-        val chs = sb.parseThreadmarksHtml(tmHtml)
-        assertEquals(2, chs.size)
-        assertEquals("Chapter 1: Orbit", chs[1].title)
-    }
 }

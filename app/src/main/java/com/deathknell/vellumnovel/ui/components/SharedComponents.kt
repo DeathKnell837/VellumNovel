@@ -66,6 +66,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.size.Precision
 import com.deathknell.vellumnovel.data.local.NovelEntity
+import com.deathknell.vellumnovel.data.local.NsfwCoverMode
 import com.deathknell.vellumnovel.ui.theme.coverFallbackPalette
 import java.io.File
 
@@ -90,14 +91,25 @@ fun NovelCover(
             else -> null
         }
     }
-    val request = remember(model) {
-        if (model == null) null
-        else ImageRequest.Builder(context)
-            .data(model)
-            .size(280, 420)
-            .precision(Precision.INEXACT)
-            .crossfade(160)
-            .build()
+    val look = LocalContentLook.current
+    val coverMode = if (novel.id in look.nsfwIds) look.coverMode else NsfwCoverMode.SHOW
+    val request = remember(model, coverMode) {
+        when {
+            model == null || coverMode == NsfwCoverMode.HIDE -> null
+            // A 10 pixel copy stretched to full size reads as a blur and costs a slow phone nothing.
+            coverMode == NsfwCoverMode.BLUR -> ImageRequest.Builder(context)
+                .data(model)
+                .size(10, 15)
+                .precision(Precision.EXACT)
+                .memoryCacheKey("blur:$model")
+                .build()
+            else -> ImageRequest.Builder(context)
+                .data(model)
+                .size(280, 420)
+                .precision(Precision.INEXACT)
+                .crossfade(160)
+                .build()
+        }
     }
 
     Box(
@@ -209,7 +221,7 @@ fun SourceBadge(sourceId: String, modifier: Modifier = Modifier, customLabel: St
         sourceId == "wattpad" -> Triple("Wattpad", Color(0xFFFF9E64), Color(0xFF9C3D00))
         sourceId == "opds" -> Triple("OPDS", Color(0xFF72C6D9), Color(0xFF155E70))
         sourceId == "rss_serial" -> Triple("RSS Serial", Color(0xFFEA8A9E), Color(0xFF8A243C))
-        sourceId == "local" -> Triple("Local", Color(0xFFB4C58D), Color(0xFF42541C))
+        sourceId == "local" -> Triple("On this phone", Color(0xFFB4C58D), Color(0xFF42541C))
         sourceId == "tracked" -> Triple("Tracked", Color(0xFFFFB74D), Color(0xFF7A4500))
         sourceId.startsWith("ext_") -> {
             val formatted = customLabel?.takeIf { it.isNotBlank() } ?: sourceId
@@ -232,11 +244,11 @@ fun SourceBadge(sourceId: String, modifier: Modifier = Modifier, customLabel: St
         Text(
             text = label,
             color = tint,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+            style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             softWrap = false,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
         )
     }
 }

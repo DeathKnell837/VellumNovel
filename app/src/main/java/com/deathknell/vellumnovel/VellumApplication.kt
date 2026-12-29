@@ -5,7 +5,6 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
-import com.deathknell.vellumnovel.audio.AudioStreamController
 import com.deathknell.vellumnovel.audio.TtsController
 import com.deathknell.vellumnovel.data.engine.DictionaryService
 import com.deathknell.vellumnovel.data.engine.LocalBookImporter
@@ -17,9 +16,11 @@ import com.deathknell.vellumnovel.data.local.PreferencesStore
 import com.deathknell.vellumnovel.data.local.VellumDatabase
 import com.deathknell.vellumnovel.data.migration.BulkImportCoordinator
 import com.deathknell.vellumnovel.data.network.ResilientHttpClient
+import com.deathknell.vellumnovel.data.content.ContentRatingRepository
 import com.deathknell.vellumnovel.data.repository.LibraryRepository
 import com.deathknell.vellumnovel.data.repository.ReaderRepository
 import com.deathknell.vellumnovel.data.sources.SourceRegistry
+import com.deathknell.vellumnovel.data.taste.ReadTitleRepository
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -70,7 +71,8 @@ class AppContainer(application: Application) {
     val readerRepository: ReaderRepository = ReaderRepository(database, sourceRegistry)
     val bulkImportCoordinator: BulkImportCoordinator = BulkImportCoordinator(application, database, localBookImporter, appScope)
     val ttsController: TtsController by lazy { TtsController(application) }
-    val audioStreamController: AudioStreamController = AudioStreamController()
+    val contentRatings: ContentRatingRepository = ContentRatingRepository(database, appScope)
+    val readTitles: ReadTitleRepository = ReadTitleRepository(database, appScope)
 }
 
 class VellumApplication : Application(), ImageLoaderFactory {
@@ -84,6 +86,11 @@ class VellumApplication : Application(), ImageLoaderFactory {
         container.appScope.launch {
             SampleLibrarySeeder.seedIfNeeded(container.database)
         }
+    }
+
+    override fun onTerminate() {
+        super.onTerminate()
+        VellumDatabase.closeInstance()
     }
 
     override fun newImageLoader(): ImageLoader {
