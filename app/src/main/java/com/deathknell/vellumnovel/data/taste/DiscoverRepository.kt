@@ -97,8 +97,8 @@ class DiscoverRepository(
         }
     }
 
-    /** By hand. With [only] it asks just that site again, after its check was done. */
-    fun refreshPicks(taste: TastePrefs, only: String? = null) {
+    /** By hand. With [only] it asks just those sites again, after a check was done or a site gave no answer. */
+    fun refreshPicks(taste: TastePrefs, only: Set<String>? = null) {
         if (picksJob?.isActive == true && _picks.value.loading.isNotEmpty()) return
         _touched.value = emptyMap()
         picksJob = scope.launch(Dispatchers.IO) { fetchPicks(taste, only) }
@@ -107,17 +107,17 @@ class DiscoverRepository(
     /** The built-in sites that are switched on. The reader's own sources know no wishes. */
     private fun picksSites() = allSources().filter { it.meta.id in SourceNames.BUILT_IN }
 
-    private suspend fun fetchPicks(taste: TastePrefs, only: String?) {
+    private suspend fun fetchPicks(taste: TastePrefs, only: Set<String>?) {
         lastTry = now()
         lastWishes = wishesOf(taste)
         val turn = savedPicks.turn + 1
         val on = picksSites()
-        val sites = on.filter { only == null || it.meta.id == only }
+        val sites = on.filter { only == null || it.meta.id in only }
         val onIds = on.map { it.meta.id }
         _picks.update { p ->
             p.copy(
                 found = p.found.filter { it.novel.sourceId in onIds }, ready = true, loading = sites.mapTo(HashSet()) { it.meta.id }, sites = onIds,
-                problems = if (only == null) emptyList() else p.problems.filter { it.sourceId != only }
+                problems = if (only == null) emptyList() else p.problems.filter { it.sourceId !in only }
             )
         }
         val fresh = ConcurrentHashMap<String, List<FoundNovel>>()
@@ -224,12 +224,12 @@ class DiscoverRepository(
         }
     }
 
-    /** Asks every site of the open list again from the first page. With [only], just that one. */
-    fun refreshResults(taste: TastePrefs, only: String? = null) {
+    /** Asks every site of the open list again from the first page. With [only], just those. */
+    fun refreshResults(taste: TastePrefs, only: Set<String>? = null) {
         val s = _results.value ?: return
         if (s.isLoading) return
         if (only == null) _touched.value = emptyMap()
-        val sites = sitesFor(s.request).filter { only == null || it.meta.id == only }
+        val sites = sitesFor(s.request).filter { only == null || it.meta.id in only }
         if (sites.isEmpty()) return
         resultsJob = scope.launch(Dispatchers.IO) { load(s.ticket, s.request, taste, sites, firstPage = true) }
     }
@@ -246,6 +246,7 @@ class DiscoverRepository(
     fun showOnly(sites: Set<String>) = _results.update { it?.copy(request = it.request.copy(onlySites = sites)) }
 
     fun close() {
+        _linkTarget.value = null
         resultsJob?.cancel()
         _touched.value = emptyMap()
         _results.value = null

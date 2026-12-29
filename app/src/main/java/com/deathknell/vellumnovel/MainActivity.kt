@@ -217,20 +217,18 @@ class MainActivity : ComponentActivity() {
                     val targetUrl = uri.getQueryParameter("url").orEmpty().trim()
                     when (uri.host?.lowercase()) {
                         "add-repo" -> {
-                            container.sessionState.discoverShowExtensions = true
                             if (targetUrl.isNotBlank()) {
                                 container.sessionState.pendingExtensionRepoUrl = targetUrl
                             }
                             sharedUrlTickState.intValue++
-                            toast("Opening Extension Repo installer…")
+                            toast("Opening Sources")
                         }
                         "add-source" -> {
-                            container.sessionState.discoverShowExtensions = true
                             if (targetUrl.isNotBlank()) {
                                 container.sessionState.pendingExtensionSourceUrl = targetUrl
                             }
                             sharedUrlTickState.intValue++
-                            toast("Opening Custom Source importer…")
+                            toast("Opening Sources")
                         }
                     }
                 } else {
@@ -239,11 +237,9 @@ class MainActivity : ComponentActivity() {
             }
             Intent.ACTION_SEND -> {
                 val text = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
-                val url = Regex("https?://\\S+").find(text)?.value
-                if (!url.isNullOrBlank()) {
-                    container.sessionState.pendingSharedUrl = url
+                if (text.isNotBlank()) {
+                    container.sessionState.pendingSharedText = text
                     sharedUrlTickState.intValue++
-                    toast("Opening shared novel link…")
                 }
             }
         }

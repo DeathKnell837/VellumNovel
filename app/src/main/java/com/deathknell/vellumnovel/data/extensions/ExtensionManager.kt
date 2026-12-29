@@ -324,9 +324,6 @@ class ExtensionManager(
 
         private fun looksLikeAddress(s: String) =
             s.startsWith("http://", ignoreCase = true) || s.startsWith("https://", ignoreCase = true)
-
-        const val OFFICIAL_EXAMPLE_REPO_URL =
-            "https://raw.githubusercontent.com/DeathKnell837/VellumNovel/main/docs/extensions/index.json"
     }
 }
 

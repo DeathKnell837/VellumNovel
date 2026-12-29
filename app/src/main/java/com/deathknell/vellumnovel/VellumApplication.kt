@@ -15,7 +15,6 @@ import com.deathknell.vellumnovel.data.engine.LocalBookImporter
 import com.deathknell.vellumnovel.data.engine.MetadataAutoFixer
 import com.deathknell.vellumnovel.data.engine.SampleLibrarySeeder
 import com.deathknell.vellumnovel.data.extensions.ExtensionManager
-import com.deathknell.vellumnovel.data.local.NovelEntity
 import com.deathknell.vellumnovel.data.local.PreferencesStore
 import com.deathknell.vellumnovel.data.local.VellumDatabase
 import com.deathknell.vellumnovel.data.migration.BulkImportCoordinator
@@ -24,6 +23,7 @@ import com.deathknell.vellumnovel.data.content.ContentRatingRepository
 import com.deathknell.vellumnovel.data.repository.LibraryRepository
 import com.deathknell.vellumnovel.data.repository.ReaderRepository
 import com.deathknell.vellumnovel.data.sources.SourceRegistry
+import com.deathknell.vellumnovel.data.taste.DiscoverAsk
 import com.deathknell.vellumnovel.data.taste.DiscoverRepository
 import com.deathknell.vellumnovel.data.taste.ReadTitleRepository
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -41,18 +41,10 @@ class AppSessionState {
     var librarySearchQuery: String = ""
     var librarySortIndex: Int = 0
 
-    var discoverSourceId: String = "" // "" = QuickNovel-style Source Hub Grid
-    var discoverFederated: Boolean = false
-    var discoverShowExtensions: Boolean = false
-    var discoverQuery: String = ""
-    var discoverOrderBy: String? = null
-    var discoverTag: String? = null
-    var discoverListView: Boolean = true
-    var discoverResults: List<NovelEntity> = emptyList()
-    var discoverPage: Int = 1
-    var pendingLinkTargetNovelId: String? = null
-    /** Observable, so Discover also notices a shared link while it is already open. */
-    var pendingSharedUrl: String? by mutableStateOf(null)
+    /** Text shared from another app. Observable, so Discover also notices it while it is already open. */
+    var pendingSharedText: String? by mutableStateOf(null)
+    /** What another page wants Discover to show. */
+    var discoverAsk: DiscoverAsk? by mutableStateOf(null)
     var pendingExtensionRepoUrl: String? = null
     var pendingExtensionSourceUrl: String? = null
 }
@@ -86,7 +78,7 @@ class AppContainer(application: Application) {
         .also { libraryRepository.onSourceMature = it::saveSourceRating }
     val readTitles: ReadTitleRepository = ReadTitleRepository(database, appScope)
     val discover: DiscoverRepository by lazy {
-        DiscoverRepository({ sourceRegistry.allSources }, application.cacheDir.resolve("discover"), appScope)
+        DiscoverRepository({ sourceRegistry.allSources }, application.cacheDir.resolve("discover"), appScope, sourceRegistry::byId)
     }
 }
 
