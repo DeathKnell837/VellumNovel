@@ -1,5 +1,6 @@
 package com.deathknell.vellumnovel.data.taste
 
+import com.deathknell.vellumnovel.data.local.LeadWish
 import com.deathknell.vellumnovel.data.local.TastePrefs
 
 /** What is known about a novel from a list. Null means the site does not say. */
@@ -9,99 +10,115 @@ data class NovelFacts(
     val tags: List<String> = emptyList(),
     val completed: Boolean? = null,
     val chapters: Int = 0,
-    val rating: Float = 0f
+    val rating: Float = 0f,
+    /** True when the site takes only stories in the writer's own words, so nothing there is translated. */
+    val siteOfOriginals: Boolean = false
 )
 
 enum class Fit { KEEP, UNKNOWN, DROP }
 
-/** Why a novel is left out, in words the reader sees. */
-enum class DropReason(val text: String) {
-    NOT_COMPLETED("Not completed"),
-    FEMALE_LEAD("Female lead"),
-    MACHINE_TRANSLATED("Machine translated"),
-    HISTORICAL("Historical setting"),
-    AVOIDED_TAG("Has a tag you avoid"),
-    TOO_SHORT("Too short"),
-    MISSING_TAG("Does not have the tags"),
-    ALREADY_READ("Already read"),
-    IN_LIBRARY("In your library"),
-    NSFW("NSFW")
-}
+/** Why a novel is left out. */
+enum class DropReason { NOT_COMPLETED, OTHER_LEAD, MACHINE_TRANSLATED, AVOIDED_TAG, TOO_SHORT, NOT_STATED, MISSING_TAG, ALREADY_READ, IN_LIBRARY, NSFW }
 
 data class TasteVerdict(
     val fit: Fit,
     val reason: DropReason? = null,
-    /** What the site leaves open, such as "Lead not stated". Empty when everything asked for is known. */
+    /** What was asked for and the site leaves open, such as "lead". */
+    val notStated: List<String> = emptyList(),
+    /** Other things to know, as whole sentences. */
     val notes: List<String> = emptyList(),
     /** The liked tags it has, in the reader's own words. */
     val matched: List<String> = emptyList(),
     /** Liked tags that only its description mentions. */
     val mentioned: List<String> = emptyList(),
+    /** Set when the reader asked for a lead and the site confirms it. */
+    val leadText: String? = null,
     /** 0..100, higher is a better fit. */
     val score: Int = 0
 )
 
 /**
  * Decides if a novel fits the reader's wishes. It works only from what a site shows, so it never
- * claims more than that: what a site does not say ends up as a note, not as a yes.
+ * claims more than that: what a site does not say ends up as "not stated", not as a yes.
  */
 object TasteEngine {
-    const val NOTE_LEAD = "Lead not stated"
-    const val NOTE_LEAD_MAYBE_FEMALE = "Lead not stated, may be female"
-    const val NOTE_LEAD_BOTH = "Male and female leads"
-    const val NOTE_STATUS = "May not be completed"
-    const val NOTE_LENGTH = "Length not stated"
+    const val STATUS = "if it is finished"
+    const val LEAD = "lead"
+    const val TRANSLATION = "translation"
+    const val LENGTH = "length"
+    const val NOTE_BOTH = "Male and female leads"
+    const val NOTE_MAYBE_FEMALE = "Lead may be female"
+    const val NOTE_MAYBE_MALE = "Lead may be male"
     const val NOTE_HISTORICAL = "Tagged historical, but looks like a fantasy world"
 
     fun judge(facts: NovelFacts, prefs: TastePrefs): TasteVerdict {
         val means = TagWords.meaningsOf(facts.tags)
         val text = facts.title + "\n" + facts.synopsis
+        val notStated = mutableListOf<String>()
         val notes = mutableListOf<String>()
+        var leadText: String? = null
         var penalty = 0
         fun drop(r: DropReason) = TasteVerdict(Fit.DROP, r)
 
         if (prefs.completedOnly) when (facts.completed) {
             true -> Unit
             false -> return drop(DropReason.NOT_COMPLETED)
-            null -> { notes += NOTE_STATUS; penalty += 12 }
+            null -> { notStated += STATUS; penalty += 12 }
         }
-        if (prefs.hideMachineTranslated && isMachineTranslated(means, text)) return drop(DropReason.MACHINE_TRANSLATED)
-        if (prefs.maleLeadOnly) when (leadOf(means, facts.synopsis)) {
-            Lead.MALE -> Unit
-            Lead.FEMALE -> return drop(DropReason.FEMALE_LEAD)
-            Lead.BOTH -> { notes += NOTE_LEAD_BOTH; penalty += 14 }
-            Lead.MAYBE_MALE -> { notes += NOTE_LEAD; penalty += 9 }
-            Lead.MAYBE_FEMALE -> { notes += NOTE_LEAD_MAYBE_FEMALE; penalty += 28 }
-            Lead.NOT_STATED -> { notes += NOTE_LEAD; penalty += 14 }
+        if (prefs.hideMachineTranslated) {
+            if (isMachineTranslated(means, text)) return drop(DropReason.MACHINE_TRANSLATED)
+            if (!facts.siteOfOriginals && !saysHowTranslated(means, text)) { notStated += TRANSLATION; penalty += 3 }
         }
-        if (prefs.hideHistorical) when (historical(means, text)) {
-            true -> return drop(DropReason.HISTORICAL)
-            null -> { notes += NOTE_HISTORICAL; penalty += 12 }
-            false -> Unit
+        if (prefs.lead != LeadWish.ANY) {
+            val wantsMale = prefs.lead == LeadWish.MALE
+            when (val lead = leadOf(means, facts.synopsis)) {
+                Lead.MALE, Lead.FEMALE -> {
+                    if ((lead == Lead.MALE) != wantsMale) return drop(DropReason.OTHER_LEAD)
+                    leadText = if (wantsMale) "male lead" else "female lead"
+                }
+                Lead.BOTH -> { notes += NOTE_BOTH; penalty += 14 }
+                Lead.NOT_STATED -> { notStated += LEAD; penalty += 14 }
+                Lead.MAYBE_MALE, Lead.MAYBE_FEMALE -> {
+                    notStated += LEAD
+                    if ((lead == Lead.MAYBE_MALE) == wantsMale) penalty += 9 else {
+                        notes += if (wantsMale) NOTE_MAYBE_FEMALE else NOTE_MAYBE_MALE
+                        penalty += 28
+                    }
+                }
+            }
         }
-        if (prefs.avoidedTags.any { TagWords.has(means, it) }) return drop(DropReason.AVOIDED_TAG)
+        for (tag in prefs.avoidedTags) {
+            // A fantasy world of knights is often tagged historical. That is not what someone means who wants no real past.
+            if (TagWords.meaningsOf(tag) == setOf(TagWords.HISTORICAL)) when (historical(means, text)) {
+                true -> return drop(DropReason.AVOIDED_TAG)
+                null -> { notes += NOTE_HISTORICAL; penalty += 12 }
+                false -> Unit
+            } else if (TagWords.has(means, tag)) return drop(DropReason.AVOIDED_TAG)
+        }
         if (prefs.minChapters > 0) {
             if (facts.chapters in 1 until prefs.minChapters) return drop(DropReason.TOO_SHORT)
-            if (facts.chapters <= 0) { notes += NOTE_LENGTH; penalty += 6 }
+            if (facts.chapters <= 0) { notStated += LENGTH; penalty += 6 }
         }
+        if (notStated.isNotEmpty() && !prefs.showNotStated) return drop(DropReason.NOT_STATED)
 
         val matched = prefs.likedTags.filter { TagWords.has(means, it) }.distinctBy { TagWords.meaningsOf(it) }
         val mentioned = prefs.likedTags.filter { it !in matched && mentions(text, it) }.distinctBy { TagWords.meaningsOf(it) }
         return TasteVerdict(
-            fit = if (notes.isEmpty()) Fit.KEEP else Fit.UNKNOWN,
+            fit = if (notes.isEmpty() && notStated.isEmpty()) Fit.KEEP else Fit.UNKNOWN,
+            notStated = notStated,
             notes = notes,
             matched = matched,
             mentioned = mentioned,
+            leadText = leadText,
             score = score(facts, matched, mentioned, penalty)
         )
     }
 
-    /** Liked tags count, but together they count for more: "time loop" with "horror" beats either alone. */
+    /** Liked tags count, but together they count for more: two of them in one novel beat either alone. */
     private fun score(facts: NovelFacts, matched: List<String>, mentioned: List<String>, penalty: Int): Int {
         var s = if (facts.rating > 0f) ((facts.rating - 2.5f).coerceIn(0f, 2.5f) / 2.5f * 30f).toInt() else 12
         s += matched.size.coerceAtMost(4) * 9
         s += (matched.size - 1).coerceIn(0, 3) * 7
-        s += matched.count { TagWords.meaningsOf(it).any(rare::contains) }.coerceAtMost(2) * 4
         s += mentioned.size.coerceAtMost(2) * 4
         s += when {
             facts.chapters >= 300 -> 8
@@ -111,8 +128,6 @@ object TasteEngine {
         }
         return (s - penalty).coerceIn(0, 100)
     }
-
-    private val rare = setOf("infinite flow", "time loop", "world hopping", "eldritch", "death game", "game world")
 
     enum class Lead { MALE, FEMALE, BOTH, MAYBE_MALE, MAYBE_FEMALE, NOT_STATED }
 
@@ -144,6 +159,11 @@ object TasteEngine {
         TagWords.MACHINE_TRANSLATED in means || mtlWords.findAll(text).any { m ->
             !notMtl.containsMatchIn(text.substring((m.range.first - 24).coerceAtLeast(0), m.range.first))
         }
+
+    private val saysHow = Regex("\\b(translated by|translator|human[- ]translat|hand[- ]translat|original (english|web ?novel|story|work))\\b", RegexOption.IGNORE_CASE)
+
+    private fun saysHowTranslated(means: Set<String>, text: String) =
+        TagWords.ORIGINAL in means || saysHow.containsMatchIn(text) || mtlWords.containsMatchIn(text)
 
     private val realPeriod = Regex(
         "\\b(ancient (china|rome|greece|egypt|japan|korea)|(tang|song|ming|qing|han|qin|joseon|jin|yuan) (dynasty|empire)|" +
@@ -184,35 +204,20 @@ object TasteEngine {
         return m.isNotEmpty() && m.all { textWords[it]?.containsMatchIn(text) == true }
     }
 
-    /** "Completed, 412 chapters, time loop + horror" */
-    fun why(facts: NovelFacts, verdict: TasteVerdict): String {
-        val parts = mutableListOf<String>()
-        if (facts.completed == true) parts += "completed"
-        if (facts.chapters > 0) parts += chaptersText(facts.chapters)
-        when {
-            verdict.matched.isNotEmpty() -> parts += verdict.matched.take(3).joinToString(" + ") { inText(it) }
-            verdict.mentioned.isNotEmpty() -> parts += "mentions " + verdict.mentioned.take(2).joinToString(" and ") { inText(it) }
-        }
-        if (parts.isEmpty() && facts.rating > 0f) parts += "well rated"
+    /** "Male lead, time loop, horror": why it is in the list, or empty when nothing liked is in it. */
+    fun why(verdict: TasteVerdict): String {
+        val liked = verdict.matched.take(3).map(::inText)
+        val mentions = if (liked.isEmpty()) verdict.mentioned.take(2).map(::inText) else emptyList()
+        if (liked.isEmpty() && mentions.isEmpty()) return ""
+        val parts = listOfNotNull(verdict.leadText) + liked + listOfNotNull(mentions.takeIf { it.isNotEmpty() }?.let { "mentions " + it.joinToString(" and ") })
         return parts.joinToString(", ").replaceFirstChar { it.uppercase() }
     }
 
-    fun chaptersText(count: Int): String = if (count == 1) "1 chapter" else "$count chapters"
+    /** "Not stated: lead, translation. Lead may be female" or null. */
+    fun doubts(verdict: TasteVerdict): String? {
+        val open = verdict.notStated.takeIf { it.isNotEmpty() }?.let { "Not stated: " + it.joinToString(", ") }
+        return (listOfNotNull(open) + verdict.notes).joinToString(". ").ifEmpty { null }
+    }
 
     private fun inText(tag: String) = if (TagWords.compact(tag) == "litrpg") "LitRPG" else tag
-
-    /** "Completed, male lead, no machine translation": what is being looked for, for the line on Discover. */
-    fun describe(prefs: TastePrefs, hideNsfw: Boolean = false): String {
-        val parts = buildList {
-            if (prefs.completedOnly) add("completed")
-            if (prefs.maleLeadOnly) add("male lead")
-            if (prefs.minChapters > 0) add("${prefs.minChapters} chapters or more")
-            if (prefs.hideMachineTranslated) add("no machine translation")
-            if (prefs.hideHistorical) add("no historical settings")
-            if (hideNsfw) add("no NSFW")
-            if (prefs.avoidedTags.isNotEmpty()) add("no " + prefs.avoidedTags.take(2).joinToString(" or ") { inText(it) })
-            if (prefs.hideAlreadyRead) add("not read yet")
-        }
-        return if (parts.isEmpty()) "Everything the sites have" else parts.joinToString(", ").replaceFirstChar { it.uppercase() }
-    }
 }

@@ -1,8 +1,9 @@
 package com.deathknell.vellumnovel.data.taste
 
+import com.deathknell.vellumnovel.data.local.LeadWish
 import com.deathknell.vellumnovel.data.local.NovelEntity
 import com.deathknell.vellumnovel.data.local.TastePrefs
-import com.deathknell.vellumnovel.data.network.BrowserCheckRequiredException
+import com.deathknell.vellumnovel.data.network.PlainError
 import com.deathknell.vellumnovel.data.sources.DiscoverPage
 import com.deathknell.vellumnovel.data.sources.DiscoverQuery
 import com.deathknell.vellumnovel.data.sources.DiscoverSort
@@ -12,6 +13,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,15 +21,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
-import java.net.ConnectException
-import java.net.NoRouteToHostException
-import java.net.SocketException
 import java.net.SocketTimeoutException
-import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -40,6 +39,9 @@ class DiscoverRepository(
     private val allSources: () -> List<NovelSource>,
     private val folder: File,
     private val scope: CoroutineScope,
+    /** Finds a source also when it is switched off, for links the reader opens on purpose. */
+    private val byId: (String) -> NovelSource? = { id -> allSources().firstOrNull { it.meta.id == id } },
+    private val siteTimeout: Long = 40_000L,
     private val now: () -> Long = System::currentTimeMillis
 ) {
     private val _picks = MutableStateFlow(PicksState())
@@ -62,8 +64,8 @@ class DiscoverRepository(
     fun setLinkTarget(novelId: String?) { _linkTarget.value = novelId }
 
     /** What the page showed last. It draws this first when the reader comes back, so the place in the list is kept. */
-    @Volatile var shownPicks: Picks = Picks()
-    @Volatile var shownResults: Pair<Int, ArrangedResults>? = null
+    @Volatile var shownPicks: ShownList = ShownList()
+    @Volatile var shownResults: Pair<Int, ShownList>? = null
 
     private var picksJob: Job? = null
     private var resultsJob: Job? = null
@@ -74,12 +76,15 @@ class DiscoverRepository(
 
     fun touch(novelId: String, what: Touch?) = _touched.update { if (what == null) it - novelId else it + (novelId to what) }
 
-    // ---- For you and Hidden gems ----
+    // ---- For you ----
 
     /** Shows the last picks at once and asks the sites only when these are a day old or the wishes changed. */
     fun openPicks(taste: TastePrefs) {
-        if (picksJob?.isActive == true) return
+        val before = picksJob?.takeIf { it.isActive }
+        // A look that is under way goes on, unless the reader changed My taste meanwhile.
+        if (before != null && (lastWishes.isEmpty() || lastWishes == wishesOf(taste))) return
         picksJob = scope.launch(Dispatchers.IO) {
+            before?.cancelAndJoin()
             if (!_picks.value.ready) {
                 read(PICKS_FILE)?.let { savedPicks = it }
                 _picks.value = PicksState(found = savedPicks.found, savedAt = savedPicks.savedAt, ready = true)
@@ -87,23 +92,34 @@ class DiscoverRepository(
             val wishes = wishesOf(taste)
             val old = now() - savedPicks.savedAt > DAY && now() - lastTry > RETRY_AFTER
             val otherWishes = savedPicks.key != wishes && lastWishes != wishes
-            if (old || otherWishes) fetchPicks(taste, only = null)
+            val newSite = picksSites().any { it.meta.id !in savedPicks.pages } && now() - lastTry > RETRY_AFTER
+            if (old || otherWishes || newSite) fetchPicks(taste, only = null)
         }
     }
 
     /** By hand. With [only] it asks just that site again, after its check was done. */
     fun refreshPicks(taste: TastePrefs, only: String? = null) {
-        if (picksJob?.isActive == true && _picks.value.loading) return
+        if (picksJob?.isActive == true && _picks.value.loading.isNotEmpty()) return
         _touched.value = emptyMap()
         picksJob = scope.launch(Dispatchers.IO) { fetchPicks(taste, only) }
     }
+
+    /** The built-in sites that are switched on. The reader's own sources know no wishes. */
+    private fun picksSites() = allSources().filter { it.meta.id in SourceNames.BUILT_IN }
 
     private suspend fun fetchPicks(taste: TastePrefs, only: String?) {
         lastTry = now()
         lastWishes = wishesOf(taste)
         val turn = savedPicks.turn + 1
-        val sites = allSources().filter { it.meta.id in SourceNames.BUILT_IN && (only == null || it.meta.id == only) }
-        _picks.update { p -> p.copy(ready = true, loading = true, problems = if (only == null) emptyList() else p.problems.filter { it.sourceId != only }) }
+        val on = picksSites()
+        val sites = on.filter { only == null || it.meta.id == only }
+        val onIds = on.map { it.meta.id }
+        _picks.update { p ->
+            p.copy(
+                found = p.found.filter { it.novel.sourceId in onIds }, ready = true, loading = sites.mapTo(HashSet()) { it.meta.id }, sites = onIds,
+                problems = if (only == null) emptyList() else p.problems.filter { it.sourceId != only }
+            )
+        }
         val fresh = ConcurrentHashMap<String, List<FoundNovel>>()
         try {
             coroutineScope {
@@ -111,9 +127,9 @@ class DiscoverRepository(
                     val got = LinkedHashMap<String, FoundNovel>()
                     try {
                         for (q in picksQueries(taste, turn)) {
-                            // The second question looks for gems. When only that one fails, the first answer still counts.
+                            // The second question looks deeper. When only that one fails, the first answer still counts.
                             val page = try {
-                                site.discover(q)
+                                inTime { site.discover(q) }
                             } catch (e: Exception) {
                                 if (e is CancellationException || got.isEmpty()) throw e
                                 break
@@ -122,23 +138,23 @@ class DiscoverRepository(
                         }
                         fresh[site.meta.id] = got.values.toList()
                         _picks.update { p ->
-                            p.copy(found = p.found.filter { it.novel.sourceId != site.meta.id } + got.values)
+                            p.copy(found = p.found.filter { it.novel.sourceId != site.meta.id } + got.values, loading = p.loading - site.meta.id)
                         }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        _picks.update { it.copy(problems = it.problems + problemOf(site, e)) }
+                        _picks.update { it.copy(problems = it.problems + problemOf(site, e), loading = it.loading - site.meta.id) }
                     }
                 }
             }
             if (fresh.isNotEmpty()) {
                 val at = if (only == null || savedPicks.savedAt == 0L) now() else savedPicks.savedAt
-                savedPicks = SavedList(key = wishesOf(taste), savedAt = at, turn = turn, found = _picks.value.found)
+                savedPicks = SavedList(key = wishesOf(taste), savedAt = at, turn = turn, found = _picks.value.found, pages = onIds.associateWith { 1 })
                 _picks.update { it.copy(savedAt = at) }
                 write(PICKS_FILE, savedPicks)
             }
         } finally {
-            _picks.update { it.copy(loading = false) }
+            _picks.update { it.copy(loading = emptySet()) }
         }
     }
 
@@ -162,27 +178,24 @@ class DiscoverRepository(
 
     private fun unwanted(taste: TastePrefs): List<String> = buildList {
         addAll(taste.avoidedTags)
-        if (taste.maleLeadOnly) add("female lead")
-        if (taste.hideHistorical) add("historical")
+        when (taste.lead) {
+            LeadWish.ANY -> Unit
+            LeadWish.MALE -> add("female lead")
+            LeadWish.FEMALE -> add("male lead")
+        }
         if (taste.hideMachineTranslated) add("mtl")
     }
 
     private fun wishesOf(t: TastePrefs) =
-        listOf(t.completedOnly, t.maleLeadOnly, t.hideHistorical, t.hideMachineTranslated, t.minChapters, t.likedTags.sorted(), t.avoidedTags.sorted()).joinToString("|")
+        listOf(t.completedOnly, t.lead, t.hideMachineTranslated, t.minChapters, t.likedTags.sorted(), t.avoidedTags.sorted()).joinToString("|")
 
     // ---- Search and lists ----
 
-    /** The sites a request asks: every built-in one, and in a search also the reader's own. */
-    fun sitesFor(request: ResultsRequest): List<NovelSource> {
-        val chosen = request.filters.sites
-        val all = allSources()
-        return when {
-            request.kind == RequestKind.PICKS || request.kind == RequestKind.GEMS -> emptyList()
-            // A search asks everyone once. Choosing a site afterwards only sorts what is already here.
-            request.kind == RequestKind.SEARCH -> all.filter { it.meta.id in SourceNames.BUILT_IN || it.meta.id.startsWith("ext_") }
-            chosen.isNotEmpty() -> all.filter { it.meta.id in chosen }
-            else -> all.filter { it.meta.id in SourceNames.BUILT_IN }
-        }
+    /** The sources a request asks: the switched-on sites, and in a search also the reader's own. */
+    private fun sitesFor(request: ResultsRequest): List<NovelSource> = when (request.way) {
+        Way.SEARCH -> allSources().filter { it.meta.id in SourceNames.BUILT_IN || it.meta.id.startsWith("ext_") }
+        Way.SITE -> allSources().filter { it.meta.id == request.text }
+        else -> allSources().filter { it.meta.id in SourceNames.BUILT_IN }
     }
 
     fun open(request: ResultsRequest, taste: TastePrefs) {
@@ -229,12 +242,8 @@ class DiscoverRepository(
         resultsJob = scope.launch(Dispatchers.IO) { load(s.ticket, s.request, taste, sites, firstPage = false) }
     }
 
-    fun setFilters(filters: ResultFilters, taste: TastePrefs) {
-        val s = _results.value ?: return
-        val next = s.request.copy(filters = filters)
-        val askAgain = s.request.kind == RequestKind.BROWSE && keyOf(next, taste) != keyOf(s.request, taste)
-        if (askAgain) open(next, taste) else _results.update { if (it?.ticket == s.ticket) it.copy(request = next) else it }
-    }
+    /** Search only: shows one site's hits, or everyone's. Nothing is asked again. */
+    fun showOnly(sites: Set<String>) = _results.update { it?.copy(request = it.request.copy(onlySites = sites)) }
 
     fun close() {
         resultsJob?.cancel()
@@ -255,14 +264,14 @@ class DiscoverRepository(
                     val id = site.meta.id
                     val page = if (firstPage) 1 else (_results.value?.pages?.get(id) ?: 0) + 1
                     try {
-                        val got = ask(site, request, taste, page)
+                        val got = inTime { ask(site, request, taste, page) }
                         answered.set(true)
                         change { s ->
                             val others = if (firstPage) s.found.filter { it.novel.sourceId != id } else s.found
                             val known = others.mapTo(HashSet()) { it.novel.id }
                             val new = wrap(site, got, page).filter { it.novel.id !in known }
                             // A list that repeats itself has no next page, whatever it says.
-                            val ends = !got.hasMore || new.isEmpty()
+                            val ends = !got.hasMore || (got.novels.isNotEmpty() && new.isEmpty())
                             s.copy(
                                 found = others + new,
                                 pages = s.pages + (id to page),
@@ -293,29 +302,26 @@ class DiscoverRepository(
     }
 
     private suspend fun ask(site: NovelSource, request: ResultsRequest, taste: TastePrefs, page: Int): DiscoverPage {
-        val f = request.filters
-        if (request.kind == RequestKind.SEARCH) {
+        if (request.way == Way.SEARCH) {
             val list = site.search(request.text, page)
             return DiscoverPage(list, hasMore = list.size >= 8)
         }
-        if (site.meta.id !in SourceNames.BUILT_IN && f.withTags.isNotEmpty()) {
-            // The reader's own sources know no wishes. They may have a genre of that name, and else the word is searched.
-            val tag = f.withTags.first()
-            val genre = site.meta.genreTags.firstOrNull { TagWords.same(it.label, tag) }
-            return if (genre != null) DiscoverPage(site.browseFiltered(page, null, genre.value), setOf("tags"))
-            else DiscoverPage(site.search(tag, page))
-        }
+        val wishes = DiscoverPicker.wishesFor(request, taste)
         return site.discover(
             DiscoverQuery(
                 page = page,
-                sort = f.sort.asked,
-                completedOnly = f.completedOnly,
-                anyTags = f.withTags,
-                withoutTags = (f.withoutTags + if (f.useTaste) unwanted(taste) else emptyList()).distinct(),
-                minChapters = f.minChapters
+                sort = request.way.sort,
+                completedOnly = wishes.completedOnly,
+                anyTags = if (request.way == Way.TAG) listOf(request.text) else emptyList(),
+                withoutTags = if (request.followsTaste) unwanted(taste) else emptyList(),
+                minChapters = wishes.minChapters
             )
         )
     }
+
+    /** One slow site may not keep the page waiting for ever. */
+    private suspend fun <T : Any> inTime(block: suspend () -> T): T =
+        withTimeoutOrNull(siteTimeout) { block() } ?: throw SocketTimeoutException()
 
     // ---- Links ----
 
@@ -327,7 +333,7 @@ class DiscoverRepository(
 
     /** Finds the novel behind a pasted or shared link on the source with [sourceId]. */
     suspend fun openLink(sourceId: String, url: String): LinkAnswer = withContext(Dispatchers.IO) {
-        val site = allSources().firstOrNull { it.meta.id == sourceId } ?: return@withContext LinkAnswer.Nothing
+        val site = byId(sourceId) ?: return@withContext LinkAnswer.Nothing
         try {
             val scribble = scribbleLink.find(url)?.groupValues?.get(1)
             val novel = if (sourceId == "scribblehub" && scribble != null) {
@@ -353,7 +359,8 @@ class DiscoverRepository(
                 novel = if (n.synopsis.length > SYNOPSIS) n.copy(synopsis = n.synopsis.take(SYNOPSIS)) else n,
                 mature = site.isMature(n),
                 applied = page.applied,
-                rank = (number - 1) * PAGE + i + 1
+                rank = (number - 1) * PAGE + i + 1,
+                page = number
             )
         }
 
@@ -378,14 +385,8 @@ class DiscoverRepository(
     )
 
     /** Everything that changes what a site would answer. */
-    private fun keyOf(r: ResultsRequest, taste: TastePrefs): String {
-        val f = r.filters
-        return if (r.kind == RequestKind.SEARCH) "search|" + r.text.trim().lowercase()
-        else listOf(
-            r.kind, f.sites.sorted(), f.completedOnly, f.minChapters, f.sort.asked, f.withTags, f.withoutTags,
-            if (f.useTaste) unwanted(taste) else ""
-        ).joinToString("|")
-    }
+    private fun keyOf(r: ResultsRequest, taste: TastePrefs): String =
+        listOf(r.way, r.text.trim().lowercase(), if (r.followsTaste) wishesOf(taste) else "all").joinToString("|")
 
     private fun fileOf(key: String) = "list_" + Integer.toHexString(key.hashCode()) + ".json"
 
@@ -422,16 +423,13 @@ class DiscoverRepository(
         private fun problemOf(site: NovelSource, e: Exception): SiteProblem {
             val id = site.meta.id
             val name = if (id in SourceNames.BUILT_IN) SourceNames.of(id) else site.meta.displayName
-            val causes = generateSequence<Throwable>(e) { it.cause }.take(5).toList()
-            val message = e.message.orEmpty()
+            val check = PlainError.siteCheck(e)
             val kind = when {
-                causes.any { it is BrowserCheckRequiredException } -> ProblemKind.CHECK
-                causes.any { it is UnknownHostException || it is ConnectException || it is NoRouteToHostException || it is SocketTimeoutException || it is SocketException } -> ProblemKind.OFFLINE
-                message.startsWith("HTTP 429") || message.startsWith("HTTP 5") -> ProblemKind.BUSY
+                check != null -> ProblemKind.CHECK
+                PlainError.kind(e) == PlainError.Kind.OFFLINE -> ProblemKind.OFFLINE
                 else -> ProblemKind.OTHER
             }
-            val url = causes.filterIsInstance<BrowserCheckRequiredException>().firstOrNull()?.targetUrl.orEmpty()
-            return SiteProblem(id, name, kind, url.ifBlank { site.meta.webUrl })
+            return SiteProblem(id, name, kind, check?.targetUrl.orEmpty().ifBlank { site.meta.webUrl })
         }
     }
 }

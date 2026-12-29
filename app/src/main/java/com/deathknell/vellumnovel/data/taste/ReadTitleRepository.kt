@@ -3,44 +3,37 @@ package com.deathknell.vellumnovel.data.taste
 import com.deathknell.vellumnovel.data.local.ReadTitleEntity
 import com.deathknell.vellumnovel.data.local.VellumDatabase
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.withContext
 
-/** The already-read list. Discover and search use [keys] to leave novels out. */
+/** The already-read list. Discover uses [index] to leave novels out. */
 class ReadTitleRepository(private val db: VellumDatabase, appScope: CoroutineScope) {
     val items: Flow<List<ReadTitleEntity>> = db.readTitleDao().observeAll()
 
-    val keys: StateFlow<Set<String>> = items.map(::allKeys).stateIn(appScope, SharingStarted.Eagerly, emptySet())
+    val index: StateFlow<TitleIndex> = items.map(::indexOf).flowOn(Dispatchers.Default)
+        .stateIn(appScope, SharingStarted.Eagerly, TitleIndex())
 
-    fun isRead(title: String): Boolean = ReadTitleMatcher.keysOf(title).any { it in keys.value }
-
-    /** Returns how many were new. A title that is already there under another spelling is not added twice. */
-    suspend fun add(titles: List<String>, origin: String = MANUAL): Int = addAll(titles.map { it to "" }, origin)
-
-    /** Titles with their authors, empty when not known. */
-    suspend fun addAll(titles: List<Pair<String, String>>, origin: String = MANUAL): Int {
-        val known = HashSet(allKeys(db.readTitleDao().getAllOnce()))
-        val new = titles.mapNotNull { (rawTitle, author) ->
-            val title = rawTitle.trim()
-            val names = ReadTitleMatcher.keysOf(title)
-            if (names.isEmpty() || names.any { it in known }) return@mapNotNull null
-            known += names
-            ReadTitleEntity(titleKey = ReadTitleMatcher.keyOf(title), title = title, author = author.trim(), origin = origin)
-        }
+    /** Adds titles with their authors, empty when not known. Returns how many were new: another spelling is not added twice. */
+    suspend fun add(titles: List<ListedTitle>, origin: String = MANUAL): Int = withContext(Dispatchers.Default) {
+        val new = newOnes(titles, indexOf(db.readTitleDao().getAllOnce()))
+            .map { ReadTitleEntity(titleKey = ReadTitleMatcher.keyOf(it.title), title = it.title, author = it.author, origin = origin) }
         if (new.isNotEmpty()) db.readTitleDao().upsertAll(new)
-        return new.size
+        new.size
     }
 
     suspend fun remove(titleKey: String) = db.readTitleDao().deleteByKey(titleKey)
 
     /** Takes a novel off the list by any of its names. */
     suspend fun removeTitle(title: String) {
-        val names = ReadTitleMatcher.keysOf(title)
+        val names = TitleIndex(listOf(title))
         db.readTitleDao().getAllOnce()
-            .filter { it.titleKey in names || ReadTitleMatcher.keysOf(it.title).any(names::contains) }
+            .filter { it.title in names }
             .forEach { db.readTitleDao().deleteByKey(it.titleKey) }
     }
 
@@ -53,7 +46,12 @@ class ReadTitleRepository(private val db: VellumDatabase, appScope: CoroutineSco
         /** Not read, but the reader does not want to see it again. */
         const val HIDDEN = "HIDDEN"
 
-        private fun allKeys(list: List<ReadTitleEntity>): Set<String> =
-            list.flatMapTo(HashSet()) { ReadTitleMatcher.keysOf(it.title) + it.titleKey }
+        private fun indexOf(list: List<ReadTitleEntity>) = TitleIndex(list.map { it.title })
+
+        /** The titles that are not on the list yet, each once. */
+        fun newOnes(titles: List<ListedTitle>, known: TitleIndex): List<ListedTitle> = titles
+            .map { ListedTitle(it.title.trim(), it.author.trim()) }
+            .filter { ReadTitleMatcher.keyOf(it.title).isNotEmpty() && it.title !in known }
+            .distinctBy { TitleIndex.fold(ReadTitleMatcher.keyOf(it.title)) }
     }
 }

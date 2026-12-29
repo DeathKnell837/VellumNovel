@@ -1,7 +1,10 @@
 package com.deathknell.vellumnovel
 
 import com.deathknell.vellumnovel.data.taste.ReadTitleMatcher
+import com.deathknell.vellumnovel.data.taste.ReadTitleRepository
 import com.deathknell.vellumnovel.data.taste.ReadingListParser
+import com.deathknell.vellumnovel.data.taste.SharedLinks
+import com.deathknell.vellumnovel.data.taste.TitleIndex
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -43,6 +46,51 @@ class ReadTitleMatcherTest {
         ).forEach { assertFalse(it, same(name, it)) }
         assertFalse(same("Iron Oath 2", "Iron Oath 3"))
         assertFalse(same("Level 99 Hunter", "Level 9 Hunter"))
+    }
+
+    @Test
+    fun smallSpellingDifferencesAreSeenThrough() {
+        for ((a, b) in listOf(
+            "The Colour of Rust" to "The Color of Rust", "Grey Harbour" to "Gray Harbor", "Shadow Keep" to "Shadowkeep",
+            "The Organised Dungeon" to "The Organized Dungeon", "The Jewelled Crown" to "The Jeweled Crown", "Centre of the Maze" to "Center of the Maze",
+            "The Archivist of Ash" to "The Archivest of Ash", "Lord of the Mountain Gate" to "Lord of the Moutain Gate",
+            "The Forgotten Warden" to "The Forgotten Warden: An Endless Tower LitRPG",
+            "Reign of the Nightingale (Web Novel)" to "Reign of the Nightignale | Royal Road"
+        )) {
+            assertTrue("$a = $b", b in TitleIndex(listOf(a)))
+            assertTrue("$b = $a", a in TitleIndex(listOf(b)))
+        }
+    }
+
+    @Test
+    fun aSimilarTitleOfAnotherNovelIsNotHidden() {
+        for ((a, b) in listOf(
+            "The Last Hunter" to "The Lost Hunter", "Dragon Rider" to "Dragon Raider", "The Hunter of Gates" to "The Hunted of Gates",
+            "Level 99 Archivist Returns" to "Level 98 Archivist Returns", "Immortal King" to "Immoral King", "The Iron Door" to "The Iron Moor",
+            "Return of the Mage" to "Return of the Sage", "The Quiet Kingdom Falls" to "The Quiet Kingdoms Fall",
+            "Glass Tower" to "Glass Tower: Rise of the Weakest", "A Thousand Winter Nights" to "A Thousand Winter Knights",
+            "The Warrior Queen" to "The Warrior", "Song of the Commander" to "Song of the Commoner"
+        )) {
+            assertFalse("$a is not $b", b in TitleIndex(listOf(a)))
+            assertFalse("$b is not $a", a in TitleIndex(listOf(b)))
+        }
+        assertFalse("anything" in TitleIndex())
+    }
+
+    @Test
+    fun aListIsAddedOnceWhateverTheSpelling() {
+        val list = ReadingListParser.parse("Grey Harbour\nGray Harbor\nGlass Tower\nPale Station")
+        assertEquals(listOf("Grey Harbour", "Pale Station"), ReadTitleRepository.newOnes(list, TitleIndex(listOf("The Glass Tower"))).map { it.title })
+    }
+
+    @Test
+    fun linksAreFoundInSharedText() {
+        assertEquals(listOf("https://example.org/book/12"), SharedLinks.all("Read \"Glass Tower\" (https://example.org/book/12)!"))
+        assertEquals(listOf("https://www.example.org/a_(b)"), SharedLinks.all("so good www.example.org/a_(b)."))
+        assertEquals(listOf("https://a.example/one", "https://b.example/two?x=1"), SharedLinks.all("https://a.example/one,\nhttps://b.example/two?x=1"))
+        assertEquals(listOf("https://site.example/fiction/12"), SharedLinks.all(" site.example/fiction/12 "))
+        assertEquals(emptyList<String>(), SharedLinks.all("Glass Tower and/or Pale Station"))
+        assertEquals("Glass Tower", SharedLinks.words("\n \"Glass Tower\"\nby someone"))
     }
 
     @Test

@@ -18,6 +18,8 @@ object TagWords {
     const val MEDIEVAL = "medieval"
     const val FANTASY = "fantasy"
     const val ADULT = "adult"
+    /** Written in the language it is read in. */
+    const val ORIGINAL = "original"
 
     // Above the map, because filling the map uses them.
     private val accents = Regex("\\p{M}+")
@@ -88,13 +90,13 @@ object TagWords {
 
     /** Offered when the reader adds a tag. */
     val suggestions: List<String> = listOf(
-        "psychological", "horror", "thriller", "mystery", "supernatural", "cosmic horror",
-        "infinite flow", "time loop", "world hopping", "regression", "death game", "game world",
-        "apocalypse", "survival", "zombies", "litrpg", "hunters", "dungeons", "progression",
-        "dark fantasy", "dark cultivation", "cultivation", "martial arts", "sci-fi", "space opera",
-        "cyberpunk", "anti-hero", "isekai", "reincarnation", "urban fantasy", "fantasy",
-        "action", "adventure", "tragedy", "strategy", "comedy", "romance", "harem",
-        "slice of life", "fan fiction", "school life"
+        "fantasy", "action", "adventure", "romance", "comedy", "mystery", "sci-fi", "horror",
+        "slice of life", "drama", "magic", "isekai", "litrpg", "progression", "cultivation", "academy",
+        "anti-hero", "apocalypse", "cosmic horror", "cyberpunk", "dark fantasy", "death game", "dungeons",
+        "fan fiction", "game world", "gender bender", "girls love", "boys love", "harem", "historical", "hunters",
+        "infinite flow", "martial arts", "military", "monsters", "psychological", "regression", "reincarnation",
+        "space opera", "sports", "strategy", "supernatural", "survival", "thriller", "time loop", "tragedy",
+        "urban fantasy", "vampires", "virtual reality", "world hopping", "zombies"
     )
 
     /** "Sci-Fi" and "SCIFI" become the same. */

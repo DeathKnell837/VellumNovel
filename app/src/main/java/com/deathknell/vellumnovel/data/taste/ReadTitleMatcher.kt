@@ -8,12 +8,22 @@ import java.text.Normalizer
  */
 object ReadTitleMatcher {
     /** "The Devil's Cage [Completed] | Some Site" and "devils cage" give the same key. */
-    fun keyOf(title: String): String = split(title).main
+    fun keyOf(title: String): String = keysFor(title).main
 
     /** The key of the title and of every other name it carries, as in "Name / Other Name" and "Name (Other Name)". */
-    fun keysOf(title: String): Set<String> = split(title).let { it.others + it.main }.filterTo(LinkedHashSet()) { it.isNotEmpty() }
+    fun keysOf(title: String): Set<String> = keysFor(title).all
 
-    private class Keys(val main: String, val others: Set<String>)
+    private class Keys(val main: String, others: Set<String>) {
+        val all: Set<String> = (others + main).filterTo(LinkedHashSet()) { it.isNotEmpty() }
+    }
+
+    /** Working a title out takes a dozen patterns, and lists ask for the same ones again and again. */
+    private val seen = java.util.concurrent.ConcurrentHashMap<String, Keys>()
+
+    private fun keysFor(title: String): Keys = seen[title] ?: split(title).also {
+        if (seen.size > 4000) seen.clear()
+        seen[title] = it
+    }
 
     private val fileEnding = Regex("\\.(epub|txt|pdf|fb2|mobi|azw3)$", RegexOption.IGNORE_CASE)
     private val spaces = Regex("\\s+")
@@ -51,6 +61,7 @@ object ReadTitleMatcher {
         "portal", "psychological", "thriller", "space", "opera", "grimdark", "comedy", "academy", "kingdom", "building", "base"
     )
     private val kindMust = setOf("litrpg", "gamelit", "novel", "serial", "story", "webnovel", "progression")
+    private val kindEnd = setOf("litrpg", "gamelit", "adventure", "story", "novel", "serial", "fantasy", "romance", "apocalypse", "isekai")
     private val apostrophes = Regex("['\\u2018\\u2019`\\u00B4\\u02BC]")
     private val accents = Regex("\\p{M}+")
     private val notWord = Regex("[^\\p{L}\\p{N}]+")
@@ -132,7 +143,10 @@ object ReadTitleMatcher {
     /** "A LitRPG Adventure" says what kind of story it is and is not part of its name. */
     private fun isKind(s: String): Boolean {
         val words = s.lowercase().split(notWord).filter { it.isNotEmpty() }
-        if (words.isEmpty() || !words.all { it in kindWords }) return false
+        if (words.isEmpty()) return false
+        // "An Endless Tower LitRPG" describes the story, whatever the words in between are.
+        if (words.size in 3..8 && (words[0] == "a" || words[0] == "an") && words.last() in kindEnd) return true
+        if (!words.all { it in kindWords }) return false
         return words.any { it in kindMust } || (words.size > 1 && (words[0] == "a" || words[0] == "an"))
     }
 }

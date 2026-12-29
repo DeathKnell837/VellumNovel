@@ -81,25 +81,23 @@ data class ContentPrefs(
     val sortAfterImport: Boolean = true
 )
 
-/** What Discover should look for and leave out. Lists are lower-case tag names. */
+/** Who a novel should be about. */
+enum class LeadWish { ANY, MALE, FEMALE }
+
+/** What Discover should look for and leave out. Everything starts open, except that finished reading stays away. */
 data class TastePrefs(
-    val completedOnly: Boolean = true,
-    val maleLeadOnly: Boolean = true,
-    val hideMachineTranslated: Boolean = true,
-    val hideHistorical: Boolean = true,
+    val completedOnly: Boolean = false,
+    val lead: LeadWish = LeadWish.ANY,
+    val hideMachineTranslated: Boolean = false,
     val hideAlreadyRead: Boolean = true,
-    val hideInLibrary: Boolean = true,
-    val likedTags: List<String> = DEFAULT_LIKED_TAGS,
+    val hideInLibrary: Boolean = false,
+    /** Also show novels whose site does not say who the lead is, how they were translated or how long they are. */
+    val showNotStated: Boolean = true,
+    /** Lower-case tag names. */
+    val likedTags: List<String> = emptyList(),
     val avoidedTags: List<String> = emptyList(),
     val minChapters: Int = 0
-) {
-    companion object {
-        val DEFAULT_LIKED_TAGS = listOf(
-            "psychological", "horror", "dark fantasy", "apocalypse", "litrpg",
-            "infinite flow", "world hopping", "time loop", "progression", "sci-fi"
-        )
-    }
-}
+)
 
 enum class UpdateCheckInterval(val displayName: String, val hours: Long) {
     OFF("Off", 0L),
@@ -185,9 +183,9 @@ class PreferencesStore(private val context: Context) {
         val NSFW_SORT_AFTER_IMPORT = booleanPreferencesKey("nsfw_sort_after_import")
 
         val TASTE_COMPLETED = booleanPreferencesKey("taste_completed")
-        val TASTE_MALE_LEAD = booleanPreferencesKey("taste_male_lead")
+        val TASTE_LEAD = stringPreferencesKey("taste_lead")
         val TASTE_NO_MTL = booleanPreferencesKey("taste_no_mtl")
-        val TASTE_NO_HISTORICAL = booleanPreferencesKey("taste_no_historical")
+        val TASTE_NOT_STATED = booleanPreferencesKey("taste_show_not_stated")
         val TASTE_HIDE_READ = booleanPreferencesKey("taste_hide_read")
         val TASTE_HIDE_LIBRARY = booleanPreferencesKey("taste_hide_library")
         val TASTE_LIKED = stringPreferencesKey("taste_liked")
@@ -262,13 +260,13 @@ class PreferencesStore(private val context: Context) {
     )
 
     private fun readTaste(p: Preferences) = TastePrefs(
-        completedOnly = p[Keys.TASTE_COMPLETED] ?: true,
-        maleLeadOnly = p[Keys.TASTE_MALE_LEAD] ?: true,
-        hideMachineTranslated = p[Keys.TASTE_NO_MTL] ?: true,
-        hideHistorical = p[Keys.TASTE_NO_HISTORICAL] ?: true,
+        completedOnly = p[Keys.TASTE_COMPLETED] ?: false,
+        lead = LeadWish.entries.firstOrNull { it.name == p[Keys.TASTE_LEAD] } ?: LeadWish.ANY,
+        hideMachineTranslated = p[Keys.TASTE_NO_MTL] ?: false,
         hideAlreadyRead = p[Keys.TASTE_HIDE_READ] ?: true,
-        hideInLibrary = p[Keys.TASTE_HIDE_LIBRARY] ?: true,
-        likedTags = p[Keys.TASTE_LIKED]?.let(::splitTags) ?: TastePrefs.DEFAULT_LIKED_TAGS,
+        hideInLibrary = p[Keys.TASTE_HIDE_LIBRARY] ?: false,
+        showNotStated = p[Keys.TASTE_NOT_STATED] ?: true,
+        likedTags = p[Keys.TASTE_LIKED]?.let(::splitTags) ?: emptyList(),
         avoidedTags = p[Keys.TASTE_AVOIDED]?.let(::splitTags) ?: emptyList(),
         minChapters = (p[Keys.TASTE_MIN_CHAPTERS] ?: 0).coerceIn(0, 5000)
     )
@@ -297,9 +295,9 @@ class PreferencesStore(private val context: Context) {
     suspend fun updateTaste(transform: (TastePrefs) -> TastePrefs) = context.vellumDataStore.edit { p ->
         val v = transform(readTaste(p))
         p[Keys.TASTE_COMPLETED] = v.completedOnly
-        p[Keys.TASTE_MALE_LEAD] = v.maleLeadOnly
+        p[Keys.TASTE_LEAD] = v.lead.name
         p[Keys.TASTE_NO_MTL] = v.hideMachineTranslated
-        p[Keys.TASTE_NO_HISTORICAL] = v.hideHistorical
+        p[Keys.TASTE_NOT_STATED] = v.showNotStated
         p[Keys.TASTE_HIDE_READ] = v.hideAlreadyRead
         p[Keys.TASTE_HIDE_LIBRARY] = v.hideInLibrary
         p[Keys.TASTE_LIKED] = v.likedTags.joinToString(",")
