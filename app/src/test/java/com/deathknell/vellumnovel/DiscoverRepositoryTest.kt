@@ -149,7 +149,7 @@ class DiscoverRepositoryTest {
 
         wn.error = null
         wn.pages = mapOf(1 to listOf(novel("webnovel", 1)))
-        r.refreshResults(taste, only = "webnovel")
+        r.refreshResults(taste, only = setOf("webnovel"))
         until("site back after its check") { r.results.value!!.problems.isEmpty() && r.quiet }
         assertEquals("only that site was asked", 2, rr.asked.size)
         assertEquals(11, r.results.value!!.found.size)
