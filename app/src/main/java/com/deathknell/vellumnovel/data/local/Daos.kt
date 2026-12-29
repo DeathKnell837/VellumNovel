@@ -147,6 +147,10 @@ interface ChapterDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(chapters: List<ChapterEntity>)
 
+    /** Writes only the fixed text, so a chapter marked read in the meantime stays read. */
+    @Query("UPDATE chapters SET cleanedContent = :text, wordCount = :words, autoFixCount = :fixes WHERE id = :chapterId")
+    suspend fun saveFixedText(chapterId: String, text: String, words: Int, fixes: Int)
+
     @Query("UPDATE chapters SET isRead = :isRead WHERE id = :chapterId")
     suspend fun markRead(chapterId: String, isRead: Boolean)
 
@@ -278,6 +282,12 @@ interface ReadingSessionDao {
 
     @Query("SELECT DISTINCT dateIso FROM reading_sessions ORDER BY dateIso DESC")
     fun observeAllActiveDates(): Flow<List<String>>
+
+    @Query("SELECT dateIso, SUM(durationSeconds) AS seconds, SUM(wordsRead) AS words, SUM(chaptersCompleted) AS chapters FROM reading_sessions WHERE dateIso >= :fromIso GROUP BY dateIso")
+    fun observeDaysSince(fromIso: String): Flow<List<DayReading>>
+
+    @Query("SELECT s.novelId, n.title, n.coverUrl, n.localCoverPath, SUM(s.durationSeconds) AS seconds FROM reading_sessions s INNER JOIN novels n ON n.id = s.novelId GROUP BY s.novelId HAVING seconds >= 60 ORDER BY seconds DESC LIMIT :limit")
+    fun observeMostRead(limit: Int): Flow<List<BookReading>>
 
     @Query("SELECT COALESCE(SUM(durationSeconds), 0) FROM reading_sessions")
     fun observeTotalSeconds(): Flow<Long>
