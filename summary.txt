@@ -1,0 +1,3 @@
+== compile: ./gradlew compileDebugKotlin compileDebugUnitTestKotlin --continue --stacktrace
+OK   compile
+== tests: ./gradlew testDebugUnitTest -Dvellum.captureScreenshots=true --continue
