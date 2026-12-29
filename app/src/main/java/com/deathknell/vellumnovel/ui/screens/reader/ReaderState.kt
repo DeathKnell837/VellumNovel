@@ -30,7 +30,6 @@ import com.deathknell.vellumnovel.data.reader.ReaderProblem
 import com.deathknell.vellumnovel.data.reader.ReadingMath
 import com.deathknell.vellumnovel.data.reader.ReadingMeter
 import com.deathknell.vellumnovel.data.reader.Spot
-import com.deathknell.vellumnovel.data.reader.TextBlock
 import com.deathknell.vellumnovel.data.repository.LoadedChapter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -69,7 +68,7 @@ internal class PageLeaf(
     val key: Long = chapter.index * 100_000L + if (page == null) 99_999L else number.toLong()
 }
 
-internal enum class Panel { NONE, TEXT, THEME, LISTEN }
+internal enum class Panel { NONE, TEXT }
 
 internal enum class Sheet { NONE, CONTENTS, MORE, SEARCH, FIX_TEXT, VOICES }
 
@@ -154,7 +153,7 @@ internal class ReaderState(
     /** Where the reader was before a jump, to come back to. */
     var returnSpot by mutableStateOf<Spot?>(null)
 
-    var highlights by mutableStateOf<Map<Long, HighlightNoteEntity>>(emptyMap())
+    var highlights by mutableStateOf<Map<Long, List<HighlightNoteEntity>>>(emptyMap())
         private set
     var highlightList by mutableStateOf<List<HighlightNoteEntity>>(emptyList())
         private set
@@ -163,8 +162,9 @@ internal class ReaderState(
     var bookmarkHere by mutableStateOf<BookmarkEntity?>(null)
         private set
 
+    /** What the voice does with this book. Set from [watchVoice]. */
     var listening by mutableStateOf(TtsState())
-        private set
+        internal set
     var followVoice by mutableStateOf(true)
 
     val paged: Boolean by derivedStateOf { prefs.pagedMode }
@@ -177,6 +177,7 @@ internal class ReaderState(
     private val readToEnd = HashSet<String>()
     private var previousMissing = false
 
+    private var opening: Int? = null
     private var openJob: Job? = null
     private var windowJob: Job? = null
     private var endJob: Job? = null
@@ -184,6 +185,14 @@ internal class ReaderState(
     private var draggingText = false
 
     val place: Spot? get() = anchor
+
+    /** The chapter to open again after Android closed the app. It may still be loading. */
+    val chapterToKeep: Int get() = opening ?: chapterIndex
+
+    val here: LoadedChapter? get() = window.firstOrNull { it.index == chapterIndex }
+
+    /** Share of the whole book that lies behind the reader. */
+    val bookPart: Float get() = if (titles.isEmpty()) 0f else ((numberOf(chapterIndex) - 1 + fraction) / titles.size).coerceIn(0f, 1f)
 
     // ---- Settings -------------------------------------------------------------------------------
 
@@ -264,6 +273,7 @@ internal class ReaderState(
         openJob?.cancel()
         windowJob?.cancel()
         problem = null
+        opening = chapter
         openJob = scope.launch {
             // Text that is on the phone is there in a blink, so a spinner would only flicker.
             val spinner = launch {
@@ -295,6 +305,7 @@ internal class ReaderState(
         leaves = emptyList()
         loading = false
         problem = null
+        opening = null
         moved = false
         arriveAt(chapter, spot)
         if (firstOfBook) {
@@ -334,6 +345,7 @@ internal class ReaderState(
     /** Leaves a problem page for the chapter that was open before it. */
     fun dismissProblem() {
         openJob?.cancel()
+        opening = null
         problem = null
         loading = false
     }
@@ -353,6 +365,9 @@ internal class ReaderState(
         }
         val there = window.firstOrNull { it.index == spot.chapter }
         if (there != null && problem == null) {
+            openJob?.cancel()
+            opening = null
+            loading = false
             moved = true
             arriveAt(there, near(there))
             fillWindow()
@@ -372,7 +387,10 @@ internal class ReaderState(
     fun slideTo(part: Float) {
         val c = window.firstOrNull { it.index == chapterIndex } ?: return
         val (p, ch) = c.text.placeAt(part)
+        returnSpot = anchor
+        if (listening.isActive) followVoice = false
         arriveAt(c, Spot(c.index, p, ch))
+        saveSpot()
     }
 
     fun nextChapter(after: Int = chapterIndex): ChapterTitleRef? = titles.firstOrNull { it.chapterIndex > after }
@@ -625,8 +643,11 @@ internal class ReaderState(
             visible = IntRange.EMPTY
             fillWindow()
         }
+        val newChapter = anchor?.chapter != c.index
         if (top != anchor) moved = true
         anchor = top
+        // The app may be closed right after a chapter ends, so this doesn't wait for the next save.
+        if (newChapter) saveSpot()
         fraction = part
         percent = (part * 100f).toInt()
         if (visible != paragraphs) {
@@ -719,14 +740,14 @@ internal class ReaderState(
         launch {
             container.database.highlightDao().observeByNovel(novelId).collect { all ->
                 highlightList = all
-                highlights = all.associateBy { markKey(it.chapterIndex, it.paragraphIndex) }
+                highlights = all.groupBy { markKey(it.chapterIndex, it.paragraphIndex) }
             }
         }
     }
 
     fun markKey(chapter: Int, paragraph: Int): Long = chapter * 1_000_000L + paragraph
 
-    fun highlightAt(spot: Spot): HighlightNoteEntity? = highlights[markKey(spot.chapter, spot.paragraph)]
+    fun highlightsAt(spot: Spot): List<HighlightNoteEntity> = highlights[markKey(spot.chapter, spot.paragraph)].orEmpty()
 
     fun bookmarkAt(spot: Spot): BookmarkEntity? = bookmarks.firstOrNull { it.chapterIndex == spot.chapter && it.paragraphIndex == spot.paragraph }
 
@@ -746,6 +767,30 @@ internal class ReaderState(
                 repository.addBookmark(novelId, spot, c.title, c.text.paragraphs.getOrElse(spot.paragraph) { c.title })
                 say("Bookmark saved")
             }
+        }
+    }
+
+    fun removeBookmark(bookmark: BookmarkEntity) {
+        scope.launch { repository.removeBookmark(bookmark) }
+    }
+
+    fun saveHighlight(highlight: HighlightNoteEntity) {
+        scope.launch { repository.saveHighlight(highlight) }
+    }
+
+    fun removeHighlight(highlight: HighlightNoteEntity) {
+        scope.launch { repository.removeHighlight(highlight) }
+    }
+
+    /** Opens the paragraph a highlight sits in, also when it is far from here. */
+    fun openHighlight(highlight: HighlightNoteEntity) {
+        scope.launch {
+            val c = repository.loadChapter(novelId, highlight.chapterIndex, prefs.autoFixConfig, onPhoneOnly = true).getOrNull()
+            val p = c?.text?.nearestWith(highlight.quoteText.take(60), highlight.paragraphIndex)
+            picked = PickedParagraph(
+                Spot(highlight.chapterIndex, highlight.paragraphIndex), c?.title.orEmpty(),
+                p?.let { c.text.paragraphs.getOrNull(it) } ?: highlight.quoteText
+            )
         }
     }
 
@@ -845,6 +890,11 @@ internal class ReaderState(
             if (listening.isPlaying) touched()
             if (listening.sentence != old.sentence || !old.isActive) followSentence()
         }
+    }
+
+    /** The reader took over, so the page stops running after the voice. */
+    fun movedByHand() {
+        if (listening.isActive) followVoice = false
     }
 
     fun followAgain() {

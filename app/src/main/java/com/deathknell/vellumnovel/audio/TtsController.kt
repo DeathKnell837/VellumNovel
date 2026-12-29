@@ -100,8 +100,8 @@ class TtsController(context: Context) {
 
     fun toggle() = if (state.value.isPlaying) pause() else resume()
 
-    fun nextSentence() = player.next()
-    fun previousSentence() = player.previous()
+    fun nextParagraph() = player.next()
+    fun previousParagraph() = player.previous()
 
     fun stop() {
         pendingStart = null

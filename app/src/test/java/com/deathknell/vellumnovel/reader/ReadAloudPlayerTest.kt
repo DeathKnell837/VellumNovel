@@ -65,11 +65,11 @@ class ReadAloudPlayerTest {
 
     @Test
     fun oldReportsAfterASkipAreIgnored() {
-        player.start(FakeBook(mapOf(0 to listOf("One. Two. Three. Four."))), 0, 0, 0)
+        player.start(FakeBook(mapOf(0 to listOf("One. Two.", "Three. Four."))), 0, 0, 0)
         val old = engine.line.first().first
         player.next()
         player.onDone(old)
-        assertEquals("Two.", player.state.value.sentence?.text)
+        assertEquals("a skip goes to the next paragraph", "Three.", player.state.value.sentence?.text)
         player.previous()
         assertEquals("One.", player.state.value.sentence?.text)
         assertEquals("one more waits in line", 2, engine.line.size)

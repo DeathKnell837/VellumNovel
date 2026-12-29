@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.deathknell.vellumnovel.data.reader.AutoShelf
+import com.deathknell.vellumnovel.data.reader.QuoteRange
 import com.deathknell.vellumnovel.data.reader.Spot
 import com.deathknell.vellumnovel.data.repository.LoadedChapter
 import com.deathknell.vellumnovel.ui.components.MainButton
@@ -149,16 +150,31 @@ private fun BlockText(state: ReaderState, chapter: LoadedChapter, index: Int, lo
             else (s.start.coerceAtLeast(block.start) - block.start to s.end.coerceAtMost(block.end) - block.start).takeIf { it.first < it.second }
         }
     }
-    val mark by remember(state, chapter, block) {
-        derivedStateOf { state.highlights[state.markKey(chapter.index, block.paragraph)]?.colorHex }
+    val marks by remember(state, chapter, block) {
+        derivedStateOf { state.highlights[state.markKey(chapter.index, block.paragraph)].orEmpty() }
     }
-    val base = remember(look, block) { look.textOf(block) }
+    val base = remember(look, block, marks, paper) {
+        val whole = look.textOf(block)
+        val parts = marks.mapNotNull { m ->
+            val r = QuoteRange.of(chapter.text.paragraphs[block.paragraph], m.quoteText)
+            val from = r.first.coerceAtLeast(block.start) - block.start
+            val to = (r.last + 1).coerceAtMost(block.end) - block.start
+            if (QuoteRange.isWhole(chapter.text.paragraphs[block.paragraph], r) || from >= to) null else Triple(m.colorHex, from, to)
+        }
+        if (parts.isEmpty()) whole else AnnotatedString.Builder(whole).apply {
+            parts.forEach { (hex, from, to) -> addStyle(SpanStyle(background = highlightColor(hex, paper)), from, to) }
+        }.toAnnotatedString()
+    }
     val shown = spoken?.let { (from, to) ->
         remember(base, from, to, spokenColor) {
             AnnotatedString.Builder(base).apply { addStyle(SpanStyle(background = spokenColor), from, to) }.toAnnotatedString()
         }
     } ?: base
-    val back = mark?.let { highlightColor(it, paper) } ?: if (state.pickMode) pickColor else null
+    val whole = remember(marks) {
+        val paragraph = chapter.text.paragraphs[block.paragraph]
+        marks.lastOrNull { QuoteRange.isWhole(paragraph, QuoteRange.of(paragraph, it.quoteText)) }?.colorHex
+    }
+    val back = whole?.let { highlightColor(it, paper) } ?: if (state.pickMode) pickColor else null
 
     BasicText(
         text = shown,
@@ -180,7 +196,7 @@ private fun Modifier.behindText(color: Color) = drawBehind {
 @Composable
 private fun NoteLine(state: ReaderState, chapter: Int, paragraph: Int) {
     val note by remember(state, chapter, paragraph) {
-        derivedStateOf { state.highlights[state.markKey(chapter, paragraph)]?.noteText.orEmpty() }
+        derivedStateOf { state.highlights[state.markKey(chapter, paragraph)].orEmpty().map { it.noteText.trim() }.filter { it.isNotEmpty() }.joinToString("\n") }
     }
     if (note.isBlank()) return
     Row(modifier = Modifier.padding(top = 8.dp), verticalAlignment = Alignment.Top) {

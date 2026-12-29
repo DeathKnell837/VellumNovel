@@ -53,8 +53,8 @@ class ReadAloudService : Service() {
             setCallback(object : MediaSession.Callback() {
                 override fun onPlay() = voice.resume()
                 override fun onPause() = voice.pause()
-                override fun onSkipToNext() = voice.nextSentence()
-                override fun onSkipToPrevious() = voice.previousSentence()
+                override fun onSkipToNext() = voice.nextParagraph()
+                override fun onSkipToPrevious() = voice.previousParagraph()
                 override fun onStop() = voice.stop()
             })
             isActive = true
@@ -66,8 +66,8 @@ class ReadAloudService : Service() {
         showInFront(state)
         when (intent?.action) {
             ACTION_TOGGLE -> voice.toggle()
-            ACTION_NEXT -> voice.nextSentence()
-            ACTION_PREVIOUS -> voice.previousSentence()
+            ACTION_NEXT -> voice.nextParagraph()
+            ACTION_PREVIOUS -> voice.previousParagraph()
             ACTION_STOP -> voice.stop()
         }
         if (following == null) following = scope.launch {
@@ -144,12 +144,12 @@ class ReadAloudService : Service() {
             .setShowWhen(false)
             .setCategory(Notification.CATEGORY_TRANSPORT)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .addAction(action(android.R.drawable.ic_media_previous, "Previous sentence", ACTION_PREVIOUS))
+            .addAction(action(android.R.drawable.ic_media_previous, "Previous paragraph", ACTION_PREVIOUS))
             .addAction(
                 if (state.isPlaying) action(android.R.drawable.ic_media_pause, "Pause", ACTION_TOGGLE)
                 else action(android.R.drawable.ic_media_play, "Play", ACTION_TOGGLE)
             )
-            .addAction(action(android.R.drawable.ic_media_next, "Next sentence", ACTION_NEXT))
+            .addAction(action(android.R.drawable.ic_media_next, "Next paragraph", ACTION_NEXT))
             .addAction(action(android.R.drawable.ic_menu_close_clear_cancel, "Stop", ACTION_STOP))
             .setStyle(Notification.MediaStyle().setMediaSession(session.sessionToken).setShowActionsInCompactView(0, 1, 2))
             .build()

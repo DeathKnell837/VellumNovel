@@ -29,7 +29,7 @@ class ReaderMemory(context: Context) {
         }
 
     var statusLine: Boolean
-        get() = store.getBoolean(STATUS, true)
+        get() = store.getBoolean(STATUS, false)
         set(value) {
             store.edit().putBoolean(STATUS, value).apply()
         }

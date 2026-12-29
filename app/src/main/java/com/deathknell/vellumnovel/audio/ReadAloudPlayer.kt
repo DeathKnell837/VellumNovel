@@ -237,17 +237,28 @@ class ReadAloudPlayer(private val engine: SpeechEngine, private val scope: Corou
         if (_state.value.sentence == null || sentences.isEmpty()) load(_state.value.chapterIndex) { 0 } else playFrom(index)
     }
 
+    /** On to the next paragraph, or the next chapter after the last one. */
     fun next() {
         if (!_state.value.isActive || sentences.isEmpty()) return
-        if (index >= sentences.lastIndex) {
+        val here = sentences[index].paragraph
+        val to = (index..sentences.lastIndex).firstOrNull { sentences[it].paragraph != here }
+        if (to == null) {
             engine.silence()
             chapterDone()
-        } else playFrom(index + 1)
+        } else playFrom(to)
     }
 
+    /** To the start of this paragraph, or of the one before when it is there already. */
     fun previous() {
         if (!_state.value.isActive || sentences.isEmpty()) return
-        playFrom((index - 1).coerceAtLeast(0))
+        val start = startOfParagraph(index)
+        playFrom(if (start < index || start == 0) start else startOfParagraph(start - 1))
+    }
+
+    private fun startOfParagraph(i: Int): Int {
+        var at = i
+        while (at > 0 && sentences[at - 1].paragraph == sentences[i].paragraph) at--
+        return at
     }
 
     fun stop() {
