@@ -73,6 +73,24 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val pickExtensionJsonLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            lifecycleScope.launch {
+                runCatching {
+                    val raw = withContext(Dispatchers.IO) {
+                        contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                            ?: error("Could not read file")
+                    }
+                    container.extensionManager.importFromTextOrUrl(raw).getOrThrow()
+                }.onSuccess { count ->
+                    toast("Installed $count custom source(s)!")
+                }.onFailure { err ->
+                    toast("Extension import failed: ${err.message}")
+                }
+            }
+        }
+    }
+
     private val linkLocalEpubLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         val targetId = pendingLinkNovelId
         pendingLinkNovelId = null
@@ -157,6 +175,9 @@ class MainActivity : ComponentActivity() {
                     onImportQuickNovelBackup = {
                         importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                     },
+                    onPickExtensionJsonFile = {
+                        pickExtensionJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                    },
                     onLinkLocalEpubToNovel = { novelId ->
                         pendingLinkNovelId = novelId
                         linkLocalEpubLauncher.launch(arrayOf("application/epub+zip", "text/plain", "*/*"))
@@ -184,7 +205,32 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIncomingIntent(intent: Intent?) {
         when (intent?.action) {
-            Intent.ACTION_VIEW -> intent.data?.let { handleImportUri(it) }
+            Intent.ACTION_VIEW -> {
+                val uri = intent.data ?: return
+                if (uri.scheme.equals("vellumnovel", ignoreCase = true)) {
+                    val targetUrl = uri.getQueryParameter("url").orEmpty().trim()
+                    when (uri.host?.lowercase()) {
+                        "add-repo" -> {
+                            container.sessionState.discoverShowExtensions = true
+                            if (targetUrl.isNotBlank()) {
+                                container.sessionState.pendingExtensionRepoUrl = targetUrl
+                            }
+                            sharedUrlTickState.intValue++
+                            toast("Opening Extension Repo installer…")
+                        }
+                        "add-source" -> {
+                            container.sessionState.discoverShowExtensions = true
+                            if (targetUrl.isNotBlank()) {
+                                container.sessionState.pendingExtensionSourceUrl = targetUrl
+                            }
+                            sharedUrlTickState.intValue++
+                            toast("Opening Custom Source importer…")
+                        }
+                    }
+                } else {
+                    handleImportUri(uri)
+                }
+            }
             Intent.ACTION_SEND -> {
                 val text = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
                 val url = Regex("https?://\\S+").find(text)?.value

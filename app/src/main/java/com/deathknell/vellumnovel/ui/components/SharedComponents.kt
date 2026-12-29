@@ -191,22 +191,32 @@ private fun CoverFallbackArt(title: String, author: String, compact: Boolean) {
 
 /** WCAG AA contrast-safe source badge across BOTH dark and light/sepia/e-ink themes. */
 @Composable
-fun SourceBadge(sourceId: String, modifier: Modifier = Modifier) {
+fun SourceBadge(sourceId: String, modifier: Modifier = Modifier, customLabel: String? = null) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val (label, darkTint, lightTint) = when (sourceId) {
-        "scribblehub" -> Triple("Scribble Hub", Color(0xFF63B3ED), Color(0xFF1A4B8C))
-        "royalroad" -> Triple("Royal Road", Color(0xFF81A1F8), Color(0xFF1E3A8A))
-        "webnovel" -> Triple("WebNovel", Color(0xFF7FA6FF), Color(0xFF1D40AF))
-        "tapas" -> Triple("Tapas", Color(0xFFFFD54F), Color(0xFF8A5A00))
-        "ao3" -> Triple("AO3", Color(0xFFF28B82), Color(0xFF8E1B1B))
-        "spacebattles" -> Triple("SpaceBattles", Color(0xFF90CAF9), Color(0xFF1B4F8A))
-        "inkitt" -> Triple("Inkitt", Color(0xFF68D391), Color(0xFF1B5E3A))
-        "wattpad" -> Triple("Wattpad", Color(0xFFFF9E64), Color(0xFF9C3D00))
-        "opds" -> Triple("OPDS", Color(0xFF72C6D9), Color(0xFF155E70))
-        "rss_serial" -> Triple("RSS Serial", Color(0xFFEA8A9E), Color(0xFF8A243C))
-        "local" -> Triple("Local", Color(0xFFB4C58D), Color(0xFF42541C))
-        "tracked" -> Triple("Tracked", Color(0xFFFFB74D), Color(0xFF7A4500))
-        else -> Triple(sourceId.take(12), MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primary)
+    val (label, darkTint, lightTint) = when {
+        sourceId == "scribblehub" -> Triple("Scribble Hub", Color(0xFF63B3ED), Color(0xFF1A4B8C))
+        sourceId == "royalroad" -> Triple("Royal Road", Color(0xFF81A1F8), Color(0xFF1E3A8A))
+        sourceId == "webnovel" -> Triple("WebNovel", Color(0xFF7FA6FF), Color(0xFF1D40AF))
+        sourceId == "tapas" -> Triple("Tapas", Color(0xFFFFD54F), Color(0xFF8A5A00))
+        sourceId == "ao3" -> Triple("AO3", Color(0xFFF28B82), Color(0xFF8E1B1B))
+        sourceId == "spacebattles" -> Triple("SpaceBattles", Color(0xFF90CAF9), Color(0xFF1B4F8A))
+        sourceId == "inkitt" -> Triple("Inkitt", Color(0xFF68D391), Color(0xFF1B5E3A))
+        sourceId == "wattpad" -> Triple("Wattpad", Color(0xFFFF9E64), Color(0xFF9C3D00))
+        sourceId == "opds" -> Triple("OPDS", Color(0xFF72C6D9), Color(0xFF155E70))
+        sourceId == "rss_serial" -> Triple("RSS Serial", Color(0xFFEA8A9E), Color(0xFF8A243C))
+        sourceId == "local" -> Triple("Local", Color(0xFFB4C58D), Color(0xFF42541C))
+        sourceId == "tracked" -> Triple("Tracked", Color(0xFFFFB74D), Color(0xFF7A4500))
+        sourceId.startsWith("ext_") -> {
+            val formatted = customLabel?.takeIf { it.isNotBlank() } ?: sourceId
+                .removePrefix("ext_")
+                .split('_')
+                .filter { it.isNotBlank() }
+                .joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
+                .take(14)
+                .ifBlank { "Extension" }
+            Triple(formatted, Color(0xFFB794F4), Color(0xFF553C9A))
+        }
+        else -> Triple(customLabel?.takeIf { it.isNotBlank() } ?: sourceId.take(12), MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primary)
     }
     val tint = if (isDark) darkTint else lightTint
     Surface(

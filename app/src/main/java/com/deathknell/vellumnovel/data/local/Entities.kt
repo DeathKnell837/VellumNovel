@@ -172,6 +172,37 @@ data class CustomFeedEntity(
 )
 
 @Serializable
+@Entity(
+    tableName = "extension_repos",
+    indices = [Index(value = ["url"], unique = true)]
+)
+data class ExtensionRepoEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val name: String,
+    val url: String,
+    val description: String = "",
+    val sourceCount: Int = 0,
+    val lastSyncedAt: Long = 0L,
+    val lastError: String? = null,
+    val enabled: Boolean = true
+)
+
+@Serializable
+@Entity(tableName = "installed_extensions")
+data class InstalledExtensionEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val version: Int = 1,
+    val lang: String = "en",
+    val baseUrl: String,
+    val repoUrl: String = "",
+    val specJson: String,
+    val enabled: Boolean = true,
+    val installedAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Serializable
 @Entity(tableName = "source_health")
 data class SourceHealthEntity(
     @PrimaryKey val sourceId: String,

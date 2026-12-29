@@ -30,7 +30,11 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.drawToBitmap
 import androidx.test.core.app.ApplicationProvider
 import com.deathknell.vellumnovel.data.engine.SampleLibrarySeeder
+import com.deathknell.vellumnovel.data.extensions.ExtensionRepoParser
+import com.deathknell.vellumnovel.data.extensions.VellumExtensionSpec
 import com.deathknell.vellumnovel.data.local.ChapterEntity
+import com.deathknell.vellumnovel.data.local.ExtensionRepoEntity
+import com.deathknell.vellumnovel.data.local.InstalledExtensionEntity
 import com.deathknell.vellumnovel.data.local.NovelEntity
 import com.deathknell.vellumnovel.data.local.ReadingSessionEntity
 import com.deathknell.vellumnovel.data.local.SourceHealthEntity
@@ -573,16 +577,70 @@ class ReadmeScreenshotCaptureTest {
         waitForAnyText("Chronicles of the Aether Archivist")
         capture(outDir, "01_library.png")
 
-        // 2. Discover Source Hub Grid
+        // 2. Discover Source Hub Grid (with 1 installed custom extension)
+        val demoSpecInstalled = VellumExtensionSpec(
+            id = "standard_ebooks",
+            name = "Standard Ebooks",
+            shortName = "Std Ebooks",
+            iconLabel = "SE",
+            accentColor = "#5E9B8A",
+            version = 1,
+            lang = "en",
+            description = "Carefully formatted public-domain classics & fiction.",
+            baseUrl = "https://standardebooks.org"
+        )
+        val demoSpecUpdate = demoSpecInstalled.copy(version = 2)
+        val demoSpecAvailable = VellumExtensionSpec(
+            id = "standard_ebooks_sff",
+            name = "SE Fantasy & Sci-Fi",
+            shortName = "SE Sci-Fi",
+            iconLabel = "SF",
+            accentColor = "#6366F1",
+            version = 1,
+            lang = "en",
+            description = "Public-domain science fiction & fantasy editions.",
+            baseUrl = "https://standardebooks.org"
+        )
+        runBlocking {
+            val repoId = db.extensionRepoDao().upsert(
+                ExtensionRepoEntity(
+                    name = "VellumNovel Examples",
+                    url = "https://raw.githubusercontent.com/DeathKnell837/VellumNovel/main/docs/extensions/index.json",
+                    description = "Free public-domain JSON example sources",
+                    sourceCount = 2,
+                    lastSyncedAt = now
+                )
+            )
+            db.installedExtensionDao().upsert(
+                InstalledExtensionEntity(
+                    id = demoSpecInstalled.normalizedId(),
+                    name = demoSpecInstalled.name,
+                    version = 1,
+                    lang = "en",
+                    baseUrl = demoSpecInstalled.baseUrl,
+                    specJson = ExtensionRepoParser.encodeSpec(demoSpecInstalled)
+                )
+            )
+            container.extensionManager.seedCatalogForPreview(repoId, listOf(demoSpecUpdate, demoSpecAvailable))
+            container.sourceRegistry.refreshDynamicSources()
+        }
+
         composeRule.runOnUiThread {
             container.sessionState.discoverSourceId = ""
             container.sessionState.discoverFederated = false
+            container.sessionState.discoverShowExtensions = false
             container.sessionState.discoverResults = emptyList()
             screenIndex = 1
         }
         settle(500L)
         waitForAnyText("ScribbleHub")
         capture(outDir, "02_discover_hub.png")
+
+        // 9. Tachiyomi-style Extensions Hub Tab
+        composeRule.onNodeWithText("Extensions", substring = true).performClick()
+        settle(500L)
+        waitForAnyText("VellumNovel Examples")
+        capture(outDir, "09_extensions_hub.png")
 
         // 3. Scribble Hub Rich Catalog Cards (Tags, Ratings, Synopses)
         composeRule.runOnUiThread {

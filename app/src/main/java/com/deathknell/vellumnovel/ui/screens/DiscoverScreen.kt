@@ -87,14 +87,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.deathknell.vellumnovel.AppContainer
+import com.deathknell.vellumnovel.data.extensions.DynamicJsonSource
+import com.deathknell.vellumnovel.data.extensions.ExtensionManager
+import com.deathknell.vellumnovel.data.extensions.VellumExtensionSpec
 import com.deathknell.vellumnovel.data.local.CustomFeedEntity
 import com.deathknell.vellumnovel.data.local.NovelEntity
 import com.deathknell.vellumnovel.data.network.BrowserCheckRequiredException
 import com.deathknell.vellumnovel.data.sources.FederatedSearchResult
 import com.deathknell.vellumnovel.data.sources.NovelSource
 import com.deathknell.vellumnovel.data.sources.RssSerialSource
+import com.deathknell.vellumnovel.ui.components.AddExtensionRepoDialog
+import com.deathknell.vellumnovel.ui.components.CustomSourceBuilderSheet
 import com.deathknell.vellumnovel.ui.components.EmptyStatePanel
+import com.deathknell.vellumnovel.ui.components.ExtensionsHubContent
 import com.deathknell.vellumnovel.ui.components.HealthDot
+import com.deathknell.vellumnovel.ui.components.ImportExtensionJsonDialog
 import com.deathknell.vellumnovel.ui.components.NovelCover
 import com.deathknell.vellumnovel.ui.components.SourceBadge
 import com.deathknell.vellumnovel.ui.components.SourceBrowserDialog
@@ -114,14 +121,21 @@ fun DiscoverScreen(
     container: AppContainer,
     onOpenNovel: (String) -> Unit,
     onOpenImportHub: () -> Unit,
+    onPickExtensionJsonFile: () -> Unit = {},
     onMessage: (String) -> Unit
 ) {
     val scope = rememberCoroutineScope()
     val healthList by container.database.sourceHealthDao().observeAll().collectAsStateWithLifecycle(initialValue = emptyList())
     val healthMap = remember(healthList) { healthList.associateBy { it.sourceId } }
+    val allSources by container.sourceRegistry.sourcesFlow.collectAsStateWithLifecycle()
+    val extRepos by container.extensionManager.observeRepos().collectAsStateWithLifecycle(initialValue = emptyList())
+    val installedExts by container.extensionManager.observeInstalled().collectAsStateWithLifecycle(initialValue = emptyList())
+    val catalogByRepo by container.extensionManager.catalogByRepo.collectAsStateWithLifecycle()
+    val isSyncingRepos by container.extensionManager.syncingRepos.collectAsStateWithLifecycle()
 
     var activeSourceId by remember { mutableStateOf(container.sessionState.discoverSourceId) }
     var federatedMode by remember { mutableStateOf(container.sessionState.discoverFederated) }
+    var showExtensionsTab by remember { mutableStateOf(container.sessionState.discoverShowExtensions) }
     var query by remember { mutableStateOf(container.sessionState.discoverQuery) }
     var selectedOrderBy by remember { mutableStateOf(container.sessionState.discoverOrderBy) }
     var selectedTag by remember { mutableStateOf(container.sessionState.discoverTag) }
@@ -140,8 +154,22 @@ fun DiscoverScreen(
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var activeJob by remember { mutableStateOf<Job?>(null) }
 
+    var showAddRepoDialog by remember { mutableStateOf(false) }
+    var pendingRepoUrl by remember { mutableStateOf("") }
+    var showImportJsonDialog by remember { mutableStateOf(false) }
+    var pendingSourceImportUrl by remember { mutableStateOf("") }
+    var showCustomBuilder by remember { mutableStateOf(false) }
+    var editingExtSpec by remember { mutableStateOf<VellumExtensionSpec?>(null) }
+
     val inSourceHub = activeSourceId.isEmpty() && !federatedMode
-    val activeSource = remember(activeSourceId) { container.sourceRegistry.byId(activeSourceId) }
+    val activeSource = remember(activeSourceId, allSources) { container.sourceRegistry.byId(activeSourceId) }
+    val extUpdatesCount = remember(installedExts, catalogByRepo) {
+        val byId = installedExts.associateBy { it.id }
+        catalogByRepo.values.flatten().distinctBy { it.normalizedId() }.count { spec ->
+            val cur = byId[spec.normalizedId()]
+            cur != null && spec.version > cur.version
+        }
+    }
 
     BackHandler(enabled = !inSourceHub) {
         activeJob?.cancel()
@@ -187,7 +215,9 @@ fun DiscoverScreen(
                     results = merged
                     federatedResults = emptyList()
                     page = targetPage
-                    canLoadMore = items.size >= 8 && targetSourceId in setOf("scribblehub", "royalroad", "webnovel", "tapas", "ao3", "spacebattles", "inkitt", "wattpad")
+                    val supportsPaging = targetSourceId in setOf("scribblehub", "royalroad", "webnovel", "tapas", "ao3", "spacebattles", "inkitt", "wattpad") ||
+                        (src is DynamicJsonSource && src.spec.supportsPagination)
+                    canLoadMore = items.size >= 8 && supportsPaging
                     container.sessionState.discoverResults = merged
                     container.sessionState.discoverPage = targetPage
                     if (merged.isEmpty() && !append) {
@@ -214,22 +244,26 @@ fun DiscoverScreen(
         val trimmed = rawInput.trim()
         query = trimmed
         container.sessionState.discoverQuery = trimmed
-        val routedSource = routeUrlToSource(trimmed)
+        val routedSource = container.sourceRegistry.routeUrl(trimmed)
         if (routedSource != null) {
             activeSourceId = routedSource
             federatedMode = false
+            showExtensionsTab = false
             selectedOrderBy = null
             selectedTag = null
             container.sessionState.discoverSourceId = routedSource
             container.sessionState.discoverFederated = false
+            container.sessionState.discoverShowExtensions = false
             container.sessionState.discoverOrderBy = null
             container.sessionState.discoverTag = null
             fetchSource(routedSource, trimmed, 1, federated = false, orderBy = null, tag = null)
         } else if (trimmed.isNotBlank() && (inSourceHub || federatedMode || forceFederatedIfEmpty)) {
             federatedMode = true
             activeSourceId = ""
+            showExtensionsTab = false
             container.sessionState.discoverFederated = true
             container.sessionState.discoverSourceId = ""
+            container.sessionState.discoverShowExtensions = false
             fetchSource("", trimmed, 1, federated = true)
         } else if (!inSourceHub) {
             fetchSource(activeSourceId, trimmed, 1, federated = false)
@@ -237,20 +271,42 @@ fun DiscoverScreen(
     }
 
     LaunchedEffect(Unit) {
+        val deepRepoUrl = container.sessionState.pendingExtensionRepoUrl
+        if (!deepRepoUrl.isNullOrBlank()) {
+            container.sessionState.pendingExtensionRepoUrl = null
+            activeSourceId = ""
+            federatedMode = false
+            showExtensionsTab = true
+            pendingRepoUrl = deepRepoUrl
+            showAddRepoDialog = true
+            return@LaunchedEffect
+        }
+        val deepSourceUrl = container.sessionState.pendingExtensionSourceUrl
+        if (!deepSourceUrl.isNullOrBlank()) {
+            container.sessionState.pendingExtensionSourceUrl = null
+            activeSourceId = ""
+            federatedMode = false
+            showExtensionsTab = true
+            pendingSourceImportUrl = deepSourceUrl
+            showImportJsonDialog = true
+            return@LaunchedEffect
+        }
         val shared = container.sessionState.pendingSharedUrl
         if (!shared.isNullOrBlank()) {
             container.sessionState.pendingSharedUrl = null
             submitQuery(shared, forceFederatedIfEmpty = true)
             return@LaunchedEffect
         }
-        // Pick up navigation requests from Detail tag tap or QuickNovel link search
+        // Pick up navigation requests from Detail tag tap, Settings -> Extensions, or QuickNovel link search
         val sessionSrc = container.sessionState.discoverSourceId
         val sessionFed = container.sessionState.discoverFederated
+        val sessionShowExt = container.sessionState.discoverShowExtensions
         val sessionQ = container.sessionState.discoverQuery
         val sessionTag = container.sessionState.discoverTag
         val sessionOrder = container.sessionState.discoverOrderBy
         activeSourceId = sessionSrc
         federatedMode = sessionFed
+        showExtensionsTab = sessionShowExt
         query = sessionQ
         selectedTag = sessionTag
         selectedOrderBy = sessionOrder
@@ -339,7 +395,7 @@ fun DiscoverScreen(
                             Text(
                                 text = when {
                                     inSourceHub -> "Search all or paste URL…"
-                                    federatedMode -> "Search all 6 sources…"
+                                    federatedMode -> "Search all ${allSources.size} sources…"
                                     else -> "Search ${activeSource?.meta?.shortName ?: "source"}…"
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
@@ -438,13 +494,162 @@ fun DiscoverScreen(
         }
 
         if (inSourceHub) {
+            // 360dp-safe 2-tab pill switcher: Sources | Extensions
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    color = if (!showExtensionsTab) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(36.dp)
+                        .clip(CircleShape)
+                        .clickable {
+                            showExtensionsTab = false
+                            container.sessionState.discoverShowExtensions = false
+                        }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            "Sources (${allSources.size})",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (!showExtensionsTab) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+                Surface(
+                    color = if (showExtensionsTab) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(36.dp)
+                        .clip(CircleShape)
+                        .clickable {
+                            showExtensionsTab = true
+                            container.sessionState.discoverShowExtensions = true
+                        }
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            if (installedExts.isNotEmpty()) "Extensions (${installedExts.size})" else "Extensions",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (showExtensionsTab) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        if (extUpdatesCount > 0) {
+                            Spacer(Modifier.width(5.dp))
+                            Surface(color = MaterialTheme.colorScheme.primary, shape = CircleShape) {
+                                Text(
+                                    "$extUpdatesCount",
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (showExtensionsTab) {
+                ExtensionsHubContent(
+                    repos = extRepos,
+                    installed = installedExts,
+                    catalogByRepo = catalogByRepo,
+                    isSyncing = isSyncingRepos,
+                    onAddRepoClick = {
+                        pendingRepoUrl = ""
+                        showAddRepoDialog = true
+                    },
+                    onAddExampleRepo = {
+                        scope.launch {
+                            onMessage("Adding official example repo…")
+                            container.extensionManager.addRepo(ExtensionManager.OFFICIAL_EXAMPLE_REPO_URL)
+                                .onSuccess { onMessage("Added ${it.name} (${it.sourceCount} sources)") }
+                                .onFailure { onMessage("Repo error: ${it.message}") }
+                        }
+                    },
+                    onRefreshAllRepos = {
+                        scope.launch {
+                            val (synced, total) = container.extensionManager.refreshAllRepos()
+                            onMessage("Synced $synced repo(s) · $total source(s)")
+                        }
+                    },
+                    onRefreshRepo = { repo ->
+                        scope.launch {
+                            container.extensionManager.refreshRepo(repo)
+                                .onSuccess { count -> onMessage("Synced ${repo.name} ($count sources)") }
+                                .onFailure { onMessage("Sync failed: ${it.message}") }
+                        }
+                    },
+                    onRemoveRepo = { repo ->
+                        scope.launch {
+                            container.extensionManager.removeRepo(repo)
+                            onMessage("Removed ${repo.name}")
+                        }
+                    },
+                    onCreateCustomClick = {
+                        editingExtSpec = null
+                        showCustomBuilder = true
+                    },
+                    onImportJsonClick = {
+                        pendingSourceImportUrl = ""
+                        showImportJsonDialog = true
+                    },
+                    onInstallSpec = { spec, repoUrl ->
+                        scope.launch {
+                            container.extensionManager.installSpec(spec, repoUrl)
+                                .onSuccess { onMessage("Installed ${it.name} v${it.version}") }
+                                .onFailure { onMessage("Install failed: ${it.message}") }
+                        }
+                    },
+                    onToggleInstalled = { ext, enabled ->
+                        container.extensionManager.setEnabled(ext.id, enabled)
+                    },
+                    onEditInstalled = { ext ->
+                        editingExtSpec = container.extensionManager.parseEntitySpec(ext)
+                        showCustomBuilder = true
+                    },
+                    onTestInstalled = { ext ->
+                        val spec = container.extensionManager.parseEntitySpec(ext)
+                        if (spec != null) {
+                            scope.launch {
+                                onMessage("Testing ${ext.name}…")
+                                val rep = container.extensionManager.testSpec(spec)
+                                onMessage(rep.message)
+                            }
+                        }
+                    },
+                    onDeleteInstalled = { ext ->
+                        scope.launch {
+                            container.extensionManager.uninstall(ext.id)
+                            onMessage("Uninstalled ${ext.name}")
+                        }
+                    },
+                    onMessage = onMessage,
+                    modifier = Modifier.weight(1f)
+                )
+            } else {
             // QUICKNOVEL-STYLE 3-COLUMN SOURCE HUB GRID (tuned for 360dp!)
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
-                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 112.dp),
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 112.dp),
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxSize().navigationBarsPadding()
+                modifier = Modifier.weight(1f).fillMaxWidth().navigationBarsPadding()
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Row(
@@ -455,7 +660,7 @@ fun DiscoverScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Sources", style = MaterialTheme.typography.headlineSmall, maxLines = 1)
                             Text(
-                                "Legitimate web-novel platforms with tags & reviews",
+                                "Built-in platforms & your custom extensions",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -470,9 +675,14 @@ fun DiscoverScreen(
                     }
                 }
 
-                items(container.sourceRegistry.allSources, key = { it.meta.id }) { src ->
+                items(allSources, key = { it.meta.id }) { src ->
                     val status = healthMap[src.meta.id]?.status ?: "UNKNOWN"
                     val accent = Color(src.meta.accentColorHex)
+                    val tileSubtitle = when {
+                        src is DynamicJsonSource -> "Ext · v${src.spec.version}"
+                        src.meta.supportsReviews -> "Reviews · Tags"
+                        else -> "Feeds · EPUB"
+                    }
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainer,
                         shape = RoundedCornerShape(14.dp),
@@ -529,7 +739,7 @@ fun DiscoverScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = if (src.meta.supportsReviews) "Reviews · Tags" else "Feeds · EPUB",
+                                    text = tileSubtitle,
                                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -559,6 +769,7 @@ fun DiscoverScreen(
                         }
                     }
                 }
+            }
             }
         } else {
             // INSIDE A SOURCE OR FEDERATED SEARCH
@@ -876,6 +1087,58 @@ fun DiscoverScreen(
             }
         )
     }
+
+    if (showAddRepoDialog) {
+        AddExtensionRepoDialog(
+            initialUrl = pendingRepoUrl,
+            onDismiss = { showAddRepoDialog = false },
+            onAdd = { url ->
+                showAddRepoDialog = false
+                scope.launch {
+                    onMessage("Syncing repo…")
+                    container.extensionManager.addRepo(url)
+                        .onSuccess { onMessage("Added ${it.name} (${it.sourceCount} sources)") }
+                        .onFailure { onMessage("Repo error: ${it.message}") }
+                }
+            }
+        )
+    }
+
+    if (showImportJsonDialog) {
+        ImportExtensionJsonDialog(
+            initialInput = pendingSourceImportUrl,
+            onDismiss = { showImportJsonDialog = false },
+            onPickFile = onPickExtensionJsonFile,
+            onImport = { input ->
+                showImportJsonDialog = false
+                scope.launch {
+                    container.extensionManager.importFromTextOrUrl(input)
+                        .onSuccess { count -> onMessage("Installed $count custom source(s)!") }
+                        .onFailure { err -> onMessage("Import failed: ${err.message}") }
+                }
+            }
+        )
+    }
+
+    if (showCustomBuilder) {
+        CustomSourceBuilderSheet(
+            extensionManager = container.extensionManager,
+            initialSpec = editingExtSpec,
+            onDismiss = {
+                showCustomBuilder = false
+                editingExtSpec = null
+            },
+            onSaved = { spec ->
+                showCustomBuilder = false
+                editingExtSpec = null
+                scope.launch {
+                    container.extensionManager.installSpec(spec)
+                        .onSuccess { onMessage("Saved & installed ${it.name}!") }
+                        .onFailure { err -> onMessage("Save failed: ${err.message}") }
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -1047,22 +1310,6 @@ private fun DiscoverGridCard(novel: NovelEntity, onClick: () -> Unit) {
                 }
             }
         }
-    }
-}
-
-private fun routeUrlToSource(input: String): String? {
-    val lower = input.lowercase()
-    return when {
-        lower.contains("scribblehub.com/series/") -> "scribblehub"
-        lower.contains("royalroad.com/fiction/") -> "royalroad"
-        lower.contains("webnovel.com/book/") -> "webnovel"
-        lower.contains("tapas.io/series/") -> "tapas"
-        lower.contains("archiveofourown.org/works/") -> "ao3"
-        lower.contains("forums.spacebattles.com/threads/") || lower.contains("forums.sufficientvelocity.com/threads/") -> "spacebattles"
-        lower.contains("inkitt.com/stories/") -> "inkitt"
-        lower.contains("wattpad.com/story/") -> "wattpad"
-        lower.startsWith("http") && (lower.contains(".xml") || lower.contains("/feed") || lower.contains("/rss")) -> "rss_serial"
-        else -> null
     }
 }
 

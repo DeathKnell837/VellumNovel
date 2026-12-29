@@ -302,6 +302,66 @@ interface CustomFeedDao {
 }
 
 @Dao
+interface ExtensionRepoDao {
+    @Query("SELECT * FROM extension_repos ORDER BY name ASC, id ASC")
+    fun observeAll(): Flow<List<ExtensionRepoEntity>>
+
+    @Query("SELECT * FROM extension_repos ORDER BY name ASC, id ASC")
+    suspend fun getAllOnce(): List<ExtensionRepoEntity>
+
+    @Query("SELECT * FROM extension_repos WHERE url = :url LIMIT 1")
+    suspend fun getByUrl(url: String): ExtensionRepoEntity?
+
+    @Upsert
+    suspend fun upsert(repo: ExtensionRepoEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(repos: List<ExtensionRepoEntity>)
+
+    @Update
+    suspend fun update(repo: ExtensionRepoEntity)
+
+    @Delete
+    suspend fun delete(repo: ExtensionRepoEntity)
+
+    @Query("SELECT COUNT(*) FROM extension_repos")
+    suspend fun count(): Int
+}
+
+@Dao
+interface InstalledExtensionDao {
+    @Query("SELECT * FROM installed_extensions ORDER BY name ASC")
+    fun observeAll(): Flow<List<InstalledExtensionEntity>>
+
+    @Query("SELECT * FROM installed_extensions WHERE enabled = 1 ORDER BY name ASC")
+    fun observeEnabled(): Flow<List<InstalledExtensionEntity>>
+
+    @Query("SELECT * FROM installed_extensions ORDER BY name ASC")
+    suspend fun getAllOnce(): List<InstalledExtensionEntity>
+
+    @Query("SELECT * FROM installed_extensions WHERE enabled = 1 ORDER BY name ASC")
+    suspend fun getEnabledOnce(): List<InstalledExtensionEntity>
+
+    @Query("SELECT * FROM installed_extensions WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): InstalledExtensionEntity?
+
+    @Upsert
+    suspend fun upsert(ext: InstalledExtensionEntity)
+
+    @Upsert
+    suspend fun upsertAll(items: List<InstalledExtensionEntity>)
+
+    @Query("UPDATE installed_extensions SET enabled = :enabled WHERE id = :id")
+    suspend fun setEnabled(id: String, enabled: Boolean)
+
+    @Query("DELETE FROM installed_extensions WHERE id = :id")
+    suspend fun deleteById(id: String)
+
+    @Query("SELECT COUNT(*) FROM installed_extensions")
+    suspend fun count(): Int
+}
+
+@Dao
 interface SourceHealthDao {
     @Query("SELECT * FROM source_health ORDER BY displayName ASC")
     fun observeAll(): Flow<List<SourceHealthEntity>>

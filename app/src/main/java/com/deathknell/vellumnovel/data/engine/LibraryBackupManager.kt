@@ -4,7 +4,9 @@ import com.deathknell.vellumnovel.data.local.BookmarkEntity
 import com.deathknell.vellumnovel.data.local.CategoryEntity
 import com.deathknell.vellumnovel.data.local.ChapterEntity
 import com.deathknell.vellumnovel.data.local.CustomFeedEntity
+import com.deathknell.vellumnovel.data.local.ExtensionRepoEntity
 import com.deathknell.vellumnovel.data.local.HighlightNoteEntity
+import com.deathknell.vellumnovel.data.local.InstalledExtensionEntity
 import com.deathknell.vellumnovel.data.local.NovelEntity
 import com.deathknell.vellumnovel.data.local.ReplaceRuleEntity
 import com.deathknell.vellumnovel.data.local.VellumDatabase
@@ -22,7 +24,9 @@ data class VellumBackupSnapshot(
     val bookmarks: List<BookmarkEntity> = emptyList(),
     val highlights: List<HighlightNoteEntity> = emptyList(),
     val replaceRules: List<ReplaceRuleEntity> = emptyList(),
-    val customFeeds: List<CustomFeedEntity> = emptyList()
+    val customFeeds: List<CustomFeedEntity> = emptyList(),
+    val extensionRepos: List<ExtensionRepoEntity> = emptyList(),
+    val installedExtensions: List<InstalledExtensionEntity> = emptyList()
 )
 
 object LibraryBackupManager {
@@ -52,7 +56,9 @@ object LibraryBackupManager {
             bookmarks = db.bookmarkDao().getAllOnce(),
             highlights = db.highlightDao().getAllOnce(),
             replaceRules = db.replaceRuleDao().getAllOnce(),
-            customFeeds = db.customFeedDao().getAllOnce()
+            customFeeds = db.customFeedDao().getAllOnce(),
+            extensionRepos = db.extensionRepoDao().getAllOnce(),
+            installedExtensions = db.installedExtensionDao().getAllOnce()
         )
         return encodeSnapshot(snapshot)
     }
@@ -66,6 +72,8 @@ object LibraryBackupManager {
         if (snapshot.highlights.isNotEmpty()) db.highlightDao().insertAll(snapshot.highlights)
         if (snapshot.replaceRules.isNotEmpty()) db.replaceRuleDao().insertAll(snapshot.replaceRules)
         if (snapshot.customFeeds.isNotEmpty()) db.customFeedDao().insertAll(snapshot.customFeeds)
+        if (snapshot.extensionRepos.isNotEmpty()) db.extensionRepoDao().insertAll(snapshot.extensionRepos)
+        if (snapshot.installedExtensions.isNotEmpty()) db.installedExtensionDao().upsertAll(snapshot.installedExtensions)
         return snapshot.novels.size
     }
 }

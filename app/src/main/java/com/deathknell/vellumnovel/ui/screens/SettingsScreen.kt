@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Cookie
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.HistoryEdu
 import androidx.compose.material.icons.rounded.Restore
@@ -76,6 +77,7 @@ fun SettingsScreen(
     container: AppContainer,
     onOpenImportHub: () -> Unit,
     onImportQuickNovelBackup: () -> Unit,
+    onOpenExtensions: () -> Unit,
     onExportBackup: () -> Unit,
     onRestoreBackup: () -> Unit,
     onMessage: (String) -> Unit
@@ -84,6 +86,8 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val prefs by container.preferencesStore.preferencesFlow.collectAsStateWithLifecycle(initialValue = AppPreferences())
     val feeds by container.database.customFeedDao().observeAll().collectAsStateWithLifecycle(initialValue = emptyList())
+    val extRepos by container.extensionManager.observeRepos().collectAsStateWithLifecycle(initialValue = emptyList())
+    val installedExts by container.extensionManager.observeInstalled().collectAsStateWithLifecycle(initialValue = emptyList())
     var cacheBytes by remember { mutableLongStateOf(0L) }
     var showAddFeedDialog by remember { mutableStateOf(false) }
     var feedToDelete by remember { mutableStateOf<CustomFeedEntity?>(null) }
@@ -201,6 +205,28 @@ fun SettingsScreen(
                     }
                     ToggleRow("Paged Horizontal Mode", "Swipe left/right instead of vertical scroll", prefs.pagedMode) {
                         scope.launch { container.preferencesStore.updatePagedMode(it) }
+                    }
+                }
+            }
+        }
+
+        // Extension Repos & Custom Sources
+        item {
+            Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Rounded.Extension, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text("Extension Repos & Sources", style = MaterialTheme.typography.titleLarge)
+                    }
+                    Text(
+                        "${installedExts.size} custom source(s) installed · ${extRepos.size} repo(s) synced. Add Tachiyomi-style JSON repos or build custom sources with Auto-Detect.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedButton(onClick = onOpenExtensions, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Rounded.Extension, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Manage Extensions", maxLines = 1, softWrap = false)
                     }
                 }
             }

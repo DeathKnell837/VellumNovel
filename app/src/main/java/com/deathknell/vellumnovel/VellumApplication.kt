@@ -11,6 +11,7 @@ import com.deathknell.vellumnovel.data.engine.DictionaryService
 import com.deathknell.vellumnovel.data.engine.LocalBookImporter
 import com.deathknell.vellumnovel.data.engine.MetadataAutoFixer
 import com.deathknell.vellumnovel.data.engine.SampleLibrarySeeder
+import com.deathknell.vellumnovel.data.extensions.ExtensionManager
 import com.deathknell.vellumnovel.data.local.NovelEntity
 import com.deathknell.vellumnovel.data.local.PreferencesStore
 import com.deathknell.vellumnovel.data.local.VellumDatabase
@@ -34,6 +35,7 @@ class AppSessionState {
 
     var discoverSourceId: String = "" // "" = QuickNovel-style Source Hub Grid
     var discoverFederated: Boolean = false
+    var discoverShowExtensions: Boolean = false
     var discoverQuery: String = ""
     var discoverOrderBy: String? = null
     var discoverTag: String? = null
@@ -42,6 +44,8 @@ class AppSessionState {
     var discoverPage: Int = 1
     var pendingLinkTargetNovelId: String? = null
     var pendingSharedUrl: String? = null
+    var pendingExtensionRepoUrl: String? = null
+    var pendingExtensionSourceUrl: String? = null
 }
 
 class AppContainer(application: Application) {
@@ -52,7 +56,13 @@ class AppContainer(application: Application) {
     val database: VellumDatabase = VellumDatabase.getInstance(application)
     val preferencesStore: PreferencesStore = PreferencesStore(application)
     val httpClient: ResilientHttpClient = ResilientHttpClient(database.sourceHealthDao())
-    val sourceRegistry: SourceRegistry = SourceRegistry(httpClient, database.customFeedDao())
+    val sourceRegistry: SourceRegistry = SourceRegistry(
+        httpClient = httpClient,
+        customFeedDao = database.customFeedDao(),
+        installedExtensionDao = database.installedExtensionDao(),
+        appScope = appScope
+    )
+    val extensionManager: ExtensionManager = ExtensionManager(database, httpClient, sourceRegistry, appScope)
     val metadataAutoFixer: MetadataAutoFixer = MetadataAutoFixer(httpClient)
     val dictionaryService: DictionaryService = DictionaryService(database.dictionaryCacheDao(), httpClient)
     val localBookImporter: LocalBookImporter = LocalBookImporter(application, database)

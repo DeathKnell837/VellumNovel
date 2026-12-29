@@ -65,7 +65,7 @@ object SourceMigrationEngine {
         val currentCh = currentNovel.totalChapters.coerceAtLeast(0)
 
         val targetSources = sources.allSources.filter {
-            it.meta.id in enabledSourceIds && it.meta.id != currentNovel.sourceId
+            (it.meta.id in enabledSourceIds || it.meta.id.startsWith("ext_")) && it.meta.id != currentNovel.sourceId
         }
 
         val perSource = coroutineScope {

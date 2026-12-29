@@ -33,6 +33,24 @@ Captured directly from real Jetpack Compose screens at `360×806dp` (`720×1612`
 | <img src="docs/screenshots/05_reader_live_preview.png" width="195" alt="Live Preview Reader" /> | <img src="docs/screenshots/06_autofix_hub.png" width="195" alt="Auto-Fix Everything Hub" /> | <img src="docs/screenshots/07_bulk_import.png" width="195" alt="250+ EPUB Bulk Import" /> | <img src="docs/screenshots/08_updates_history.png" width="195" alt="Updates, History & Stats" /> |
 | QuickNovel-matched `14sp` Sans Scroll Mode with non-scrimmed real-time appearance panel | Duplicate library merger, duplicate file remover & already-read `Download/` cleaner | One-tap Auto-Scan `Download/Epub` + QuickNovel/NeoQN backup migration & SAF picker | Streak, reading time & words strip, dual `Updates \| History` tabs & 1-tap resume |
 
+### Tachiyomi-Style Extensions Hub
+
+<p align="center">
+  <img src="docs/screenshots/09_extensions_hub.png" width="220" alt="Tachiyomi-Style Extensions Hub" /><br/>
+  <sub>Add JSON repos, install/update sources in one tap, or build custom sources with Auto-Detect &amp; live testing — zero APK installs</sub>
+</p>
+
+---
+
+## What's New in v1.3.0
+
+### Tachiyomi-Style Extension Repos & Custom Source Builder
+- **One-Tap JSON Extension Repositories** (`Discover → Extensions`) — paste any VellumNovel `index.json` repo URL (or open a `vellumnovel://add-repo?url=...` deep link) to browse, install, enable/disable, and update custom sources in one tap with zero APK installs or arbitrary code execution.
+- **Visual `+ Custom` Source Builder with Auto-Detect** — paste a website URL and tap **Detect** to auto-classify **Madara / WordPress**, **Novel Catalog**, or **Blog / Web Serial** layouts, pick a badge color, customize CSS selectors if needed, verify with **Test Live**, and **Save & Install** immediately.
+- **Import / Export JSON Sharing** — import a `.json` file, raw URL, or pasted JSON spec (`vellumnovel://add-source?url=...`), or tap **JSON** on any installed extension to copy and share it. Clear guidance is shown if a Tachiyomi APK or LNReader JS repo URL is pasted.
+- **Full Integration Everywhere** — installed custom extensions automatically appear in Discover's Source Hub, federated search, URL paste routing, background update checks, Smart Source Migration, and Library backups (with non-destructive Room **v2 → v3** migration).
+- **Official Example Repo** — see [`docs/extensions/index.json`](docs/extensions/index.json) and [`docs/extensions/README.md`](docs/extensions/README.md) (featuring public-domain **Standard Ebooks** sources).
+
 ---
 
 ## What's New in v1.2.0

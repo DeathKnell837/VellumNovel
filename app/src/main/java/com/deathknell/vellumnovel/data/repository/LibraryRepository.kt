@@ -119,7 +119,7 @@ class LibraryRepository(
             db.novelDao().upsert(mergedNovel)
 
             val hasUnpackedMulti = existingList.size > 1 && existingList.any { it.isDownloaded }
-            val isWebSerial = source.meta.id in WEB_SERIAL_SOURCE_IDS
+            val isWebSerial = isWebSerialSource(source.meta.id)
             if (isWebSerial || (source.meta.id == "opds" && !hasUnpackedMulti) || !hasUnpackedMulti) {
                 val now = System.currentTimeMillis()
                 val chapterEntities = details.chapters.map { ref ->
@@ -407,7 +407,7 @@ class LibraryRepository(
         _updateCheckRunning.value = true
         try {
             val novels = db.novelDao().getLibraryOnce()
-                .filter { it.sourceId in ALL_ONLINE_SOURCE_IDS }
+                .filter { isOnlineSource(it.sourceId) }
             var newChaptersCount = 0
             for (novel in novels) {
                 val before = db.chapterDao().countForNovel(novel.id)
@@ -466,5 +466,11 @@ class LibraryRepository(
     companion object {
         private val WEB_SERIAL_SOURCE_IDS = setOf("scribblehub", "royalroad", "webnovel", "tapas", "ao3", "spacebattles", "inkitt", "wattpad", "rss_serial")
         private val ALL_ONLINE_SOURCE_IDS = setOf("scribblehub", "royalroad", "webnovel", "tapas", "ao3", "spacebattles", "inkitt", "wattpad", "rss_serial", "opds")
+
+        fun isWebSerialSource(sourceId: String): Boolean =
+            sourceId in WEB_SERIAL_SOURCE_IDS || sourceId.startsWith("ext_")
+
+        fun isOnlineSource(sourceId: String): Boolean =
+            sourceId in ALL_ONLINE_SOURCE_IDS || sourceId.startsWith("ext_")
     }
 }

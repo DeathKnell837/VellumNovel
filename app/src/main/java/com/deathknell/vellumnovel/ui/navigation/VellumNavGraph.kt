@@ -93,6 +93,7 @@ fun VellumNavGraph(
     onImportMultipleBooks: () -> Unit,
     onImportFolder: () -> Unit,
     onImportQuickNovelBackup: () -> Unit,
+    onPickExtensionJsonFile: () -> Unit,
     onLinkLocalEpubToNovel: (String) -> Unit,
     onExportBackup: () -> Unit,
     onRestoreBackup: () -> Unit
@@ -115,9 +116,12 @@ fun VellumNavGraph(
         }
     }
 
-    // Auto-route ACTION_SEND shared novel URLs directly to Discover
+    // Auto-route ACTION_SEND shared novel URLs & vellumnovel:// extension deep links to Discover
     LaunchedEffect(pendingSharedUrlTick) {
-        if (!container.sessionState.pendingSharedUrl.isNullOrBlank()) {
+        if (!container.sessionState.pendingSharedUrl.isNullOrBlank() ||
+            !container.sessionState.pendingExtensionRepoUrl.isNullOrBlank() ||
+            !container.sessionState.pendingExtensionSourceUrl.isNullOrBlank()
+        ) {
             navController.navigate("discover") {
                 popUpTo("library") { saveState = true }
                 launchSingleTop = true
@@ -159,6 +163,7 @@ fun VellumNavGraph(
                         container = container,
                         onOpenNovel = { id -> navController.navigate("detail/${Uri.encode(id)}") },
                         onOpenImportHub = { showImportHub = true },
+                        onPickExtensionJsonFile = onPickExtensionJsonFile,
                         onMessage = showMessage
                     )
                 }
@@ -183,6 +188,16 @@ fun VellumNavGraph(
                         container = container,
                         onOpenImportHub = { showImportHub = true },
                         onImportQuickNovelBackup = onImportQuickNovelBackup,
+                        onOpenExtensions = {
+                            container.sessionState.discoverSourceId = ""
+                            container.sessionState.discoverFederated = false
+                            container.sessionState.discoverShowExtensions = true
+                            navController.navigate("discover") {
+                                popUpTo("library") { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
                         onExportBackup = onExportBackup,
                         onRestoreBackup = onRestoreBackup,
                         onMessage = showMessage
@@ -213,7 +228,7 @@ fun VellumNavGraph(
                             }
                         },
                         onSearchTag = { sourceId, tag ->
-                            val isWeb = sourceId in setOf("scribblehub", "royalroad", "webnovel", "tapas", "ao3", "spacebattles", "inkitt", "wattpad")
+                            val isWeb = sourceId in setOf("scribblehub", "royalroad", "webnovel", "tapas", "ao3", "spacebattles", "inkitt", "wattpad") || sourceId.startsWith("ext_")
                             container.sessionState.discoverSourceId = if (isWeb) sourceId else ""
                             container.sessionState.discoverFederated = true
                             container.sessionState.discoverQuery = tag
