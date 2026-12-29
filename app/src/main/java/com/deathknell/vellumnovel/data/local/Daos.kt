@@ -112,6 +112,10 @@ interface ChapterDao {
     @Query("SELECT * FROM chapters WHERE novelId = :novelId ORDER BY chapterIndex ASC LIMIT 1")
     suspend fun getFirstChapter(novelId: String): ChapterEntity?
 
+    /** One piece of a chapter's text. A whole book in one chapter can be too big for a single read. */
+    @Query("SELECT SUBSTR(CASE WHEN cleanedContent != '' THEN cleanedContent ELSE rawContent END, :from, :length) FROM chapters WHERE id = :id")
+    suspend fun getTextPiece(id: String, from: Int, length: Int): String?
+
     @Query("UPDATE chapters SET isRead = :isRead WHERE novelId = :novelId")
     suspend fun markAll(novelId: String, isRead: Boolean)
 
@@ -492,6 +496,31 @@ interface ContentRatingDao {
             updateUserChoice(id, choice)
         }
     }
+
+    /** Library books the app still has to look at. Books the reader answered for are left alone. */
+    @Query(
+        """
+        SELECT COUNT(*) FROM novels n LEFT JOIN content_ratings r ON r.novelId = n.id
+        WHERE n.inLibrary = 1 AND r.userChoice IS NULL
+          AND (r.rulesVersion IS NULL OR r.rulesVersion != :done AND (r.rulesVersion != :noText OR n.downloadedChapters > 0))
+        """
+    )
+    fun observeWaiting(done: Int, noText: Int): Flow<Int>
+
+    /** The same books, the ones never looked at first. */
+    @Query(
+        """
+        SELECT n.id FROM novels n LEFT JOIN content_ratings r ON r.novelId = n.id
+        WHERE n.inLibrary = 1 AND r.userChoice IS NULL
+          AND (r.rulesVersion IS NULL OR r.rulesVersion != :done AND (r.rulesVersion != :noText OR n.downloadedChapters > 0))
+        ORDER BY r.rulesVersion IS NOT NULL AND r.rulesVersion = :firstLook, n.lastReadAt DESC, n.addedAt DESC
+        """
+    )
+    suspend fun getWaiting(done: Int, noText: Int, firstLook: Int): List<String>
+
+    /** Makes every book count as not looked at. What is known stays until there is a new answer. */
+    @Query("UPDATE content_ratings SET rulesVersion = 0")
+    suspend fun forgetChecks()
 
     @Upsert
     suspend fun upsertAll(items: List<ContentRatingEntity>)
