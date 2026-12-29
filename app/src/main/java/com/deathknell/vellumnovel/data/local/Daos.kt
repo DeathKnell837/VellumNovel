@@ -81,6 +81,18 @@ interface NovelDao {
     @Query("DELETE FROM novels WHERE id = :novelId")
     suspend fun deleteById(novelId: String)
 
+    @Query("SELECT * FROM novels WHERE sourceId = 'local' AND inLibrary = 1 AND totalChapters = :chapters")
+    suspend fun getLocalByChapterCount(chapters: Int): List<NovelEntity>
+
+    @Query("UPDATE novels SET categoryId = 2 WHERE categoryId = 1 AND inLibrary = 1 AND lastReadAt = 0 AND lastReadChapterIndex = 0 AND lastReadParagraphIndex = 0")
+    suspend fun movePlannedOutOfReading(): Int
+
+    @Query("UPDATE novels SET title = :title WHERE id = :novelId")
+    suspend fun updateTitle(novelId: String, title: String)
+
+    @Query("UPDATE novels SET tagsCsv = :tagsCsv WHERE id = :novelId")
+    suspend fun updateTags(novelId: String, tagsCsv: String)
+
     @Query("SELECT COUNT(*) FROM novels")
     suspend fun countAll(): Int
 
@@ -103,6 +115,10 @@ interface ChapterDao {
     @Query("SELECT * FROM chapters WHERE novelId = :novelId ORDER BY chapterIndex ASC LIMIT 1")
     suspend fun getFirstChapter(novelId: String): ChapterEntity?
 
+    /** One piece of a chapter's text. A whole book in one chapter can be too big for a single read. */
+    @Query("SELECT SUBSTR(CASE WHEN cleanedContent != '' THEN cleanedContent ELSE rawContent END, :from, :length) FROM chapters WHERE id = :id")
+    suspend fun getTextPiece(id: String, from: Int, length: Int): String?
+
     @Query("UPDATE chapters SET isRead = :isRead WHERE novelId = :novelId")
     suspend fun markAll(novelId: String, isRead: Boolean)
 
@@ -114,6 +130,12 @@ interface ChapterDao {
 
     @Query("SELECT chapterIndex, title FROM chapters WHERE novelId = :novelId ORDER BY chapterIndex ASC")
     suspend fun getChapterTitlesOnce(novelId: String): List<ChapterTitleRef>
+
+    @Query("SELECT COUNT(*) FROM chapters WHERE novelId = :novelId AND isDownloaded = 1")
+    suspend fun countDownloaded(novelId: String): Int
+
+    @Query("SELECT chapterIndex FROM chapters WHERE novelId = :novelId AND isRead = 1")
+    suspend fun getReadIndices(novelId: String): List<Int>
 
     @Query("SELECT COUNT(*) FROM chapters WHERE novelId = :novelId")
     suspend fun countForNovel(novelId: String): Int
@@ -129,6 +151,10 @@ interface ChapterDao {
 
     @Query("SELECT * FROM chapters WHERE novelId = :novelId AND (cleanedContent LIKE '%' || :query || '%' OR title LIKE '%' || :query || '%') ORDER BY chapterIndex ASC")
     suspend fun searchInNovel(novelId: String, query: String): List<ChapterEntity>
+
+    /** Chapters that hold [query], without their text. The caller escapes %, _ and \\ with a backslash. */
+    @Query("SELECT chapterIndex FROM chapters WHERE novelId = :novelId AND (cleanedContent LIKE '%' || :query || '%' ESCAPE '\\' OR title LIKE '%' || :query || '%' ESCAPE '\\') ORDER BY chapterIndex ASC LIMIT :limit")
+    suspend fun findChaptersWith(novelId: String, query: String, limit: Int): List<Int>
 
     @Query(
         """
@@ -171,6 +197,22 @@ interface ChapterDao {
 
     @Query("DELETE FROM chapters WHERE novelId = :novelId")
     suspend fun deleteByNovelId(novelId: String)
+
+    /** Moves every chapter out of the way, so new places can be given without two chapters meeting on one. */
+    @Query("UPDATE chapters SET chapterIndex = -chapterIndex - 1 WHERE novelId = :novelId AND chapterIndex >= 0")
+    suspend fun setPlacesAside(novelId: String)
+
+    @Query("UPDATE chapters SET chapterIndex = :index, title = :title, sourceUrl = :sourceUrl WHERE id = :chapterId")
+    suspend fun updatePlace(chapterId: String, index: Int, title: String, sourceUrl: String)
+
+    @Query("UPDATE chapters SET rawContent = :raw, cleanedContent = :cleaned, isDownloaded = 1, wordCount = :words, autoFixCount = :fixes, updatedAt = :at WHERE id = :chapterId")
+    suspend fun saveText(chapterId: String, raw: String, cleaned: String, words: Int, fixes: Int, at: Long)
+
+    @Query("UPDATE chapters SET cleanedContent = :cleaned, wordCount = :words, autoFixCount = :fixes WHERE id = :chapterId")
+    suspend fun saveCleanedText(chapterId: String, cleaned: String, words: Int, fixes: Int)
+
+    @Query("DELETE FROM chapters WHERE id IN (:chapterIds)")
+    suspend fun deleteByIds(chapterIds: List<String>)
 
     @Query("SELECT COALESCE(SUM(LENGTH(rawContent) + LENGTH(cleanedContent)), 0) FROM chapters WHERE novelId NOT IN (SELECT id FROM novels WHERE inLibrary = 1)")
     suspend fun estimateClearableTextCacheBytes(): Long
@@ -492,6 +534,31 @@ interface ContentRatingDao {
             updateUserChoice(id, choice)
         }
     }
+
+    /** Library books the app still has to look at. Books the reader answered for are left alone. */
+    @Query(
+        """
+        SELECT COUNT(*) FROM novels n LEFT JOIN content_ratings r ON r.novelId = n.id
+        WHERE n.inLibrary = 1 AND r.userChoice IS NULL
+          AND (r.rulesVersion IS NULL OR r.rulesVersion != :done AND (r.rulesVersion != :noText OR n.downloadedChapters > 0))
+        """
+    )
+    fun observeWaiting(done: Int, noText: Int): Flow<Int>
+
+    /** The same books, the ones never looked at first. */
+    @Query(
+        """
+        SELECT n.id FROM novels n LEFT JOIN content_ratings r ON r.novelId = n.id
+        WHERE n.inLibrary = 1 AND r.userChoice IS NULL
+          AND (r.rulesVersion IS NULL OR r.rulesVersion != :done AND (r.rulesVersion != :noText OR n.downloadedChapters > 0))
+        ORDER BY r.rulesVersion IS NOT NULL AND r.rulesVersion = :firstLook, n.lastReadAt DESC, n.addedAt DESC
+        """
+    )
+    suspend fun getWaiting(done: Int, noText: Int, firstLook: Int): List<String>
+
+    /** Makes every book count as not looked at. What is known stays until there is a new answer. */
+    @Query("UPDATE content_ratings SET rulesVersion = 0")
+    suspend fun forgetChecks()
 
     @Upsert
     suspend fun upsertAll(items: List<ContentRatingEntity>)

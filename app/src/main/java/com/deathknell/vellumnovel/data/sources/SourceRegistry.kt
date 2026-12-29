@@ -6,29 +6,40 @@ import com.deathknell.vellumnovel.data.local.CustomFeedDao
 import com.deathknell.vellumnovel.data.local.InstalledExtensionDao
 import com.deathknell.vellumnovel.data.local.InstalledExtensionEntity
 import com.deathknell.vellumnovel.data.local.NovelEntity
+import com.deathknell.vellumnovel.data.network.BrowserCheckRequiredException
+import com.deathknell.vellumnovel.data.network.OfflineException
+import com.deathknell.vellumnovel.data.network.PlainError
+import com.deathknell.vellumnovel.data.network.PlainException
 import com.deathknell.vellumnovel.data.network.ResilientHttpClient
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 data class FederatedSearchResult(
     val sourceId: String,
     val sourceName: String,
     val novels: List<NovelEntity>,
-    val error: String? = null
+    val error: String? = null,
+    val siteCheck: BrowserCheckRequiredException? = null
 )
 
 class SourceRegistry(
     val httpClient: ResilientHttpClient,
     private val customFeedDao: CustomFeedDao,
     private val installedExtensionDao: InstalledExtensionDao? = null,
-    appScope: CoroutineScope? = null
+    appScope: CoroutineScope? = null,
+    /** Built-in sources the reader switched off. */
+    switchedOff: Flow<Set<String>> = flowOf(emptySet())
 ) {
     val scribbleHub = ScribbleHubSource(httpClient)
     val royalRoad = RoyalRoadSource(httpClient)
@@ -36,65 +47,76 @@ class SourceRegistry(
     val rssSerial = RssSerialSource(httpClient) { customFeedDao.getEnabledOnce() }
     val opds = OpdsSource(httpClient) { customFeedDao.getEnabledOnce() }
 
-    val builtInSources: List<NovelSource> = listOf(
-        scribbleHub,
-        royalRoad,
-        webNovel,
-        rssSerial,
-        opds
-    )
+    /** The three sites the app reads by itself. */
+    val sites: List<NovelSource> = listOf(royalRoad, scribbleHub, webNovel)
 
-    private val _sourcesFlow = MutableStateFlow<List<NovelSource>>(builtInSources)
+    /** The sites plus the two kinds of feeds, which only show something once the reader added one. */
+    val builtInSources: List<NovelSource> = sites + listOf(rssSerial, opds)
+
+    private val _sourcesFlow = MutableStateFlow(sites)
+    /** The sources that are switched on: what Discover and search look through. */
     val sourcesFlow: StateFlow<List<NovelSource>> = _sourcesFlow.asStateFlow()
-
-    @Volatile
-    private var disabledDynamicCache: Map<String, NovelSource> = emptyMap()
 
     val allSources: List<NovelSource>
         get() = _sourcesFlow.value
 
+    /** Every source the reader added, also switched-off ones, so saved novels keep working. */
+    @Volatile
+    private var added: Map<String, NovelSource> = emptyMap()
+
+    @Volatile
+    private var off: Set<String> = emptySet()
+
+    @Volatile
+    private var feedKinds: Set<String> = emptySet()
+
     init {
-        if (installedExtensionDao != null && appScope != null) {
-            appScope.launch(Dispatchers.IO) {
-                runCatching {
-                    installedExtensionDao.observeAll().collect { entities ->
-                        applyExtensionEntities(entities)
-                    }
-                }
-            }
+        appScope?.launch(Dispatchers.IO) {
+            val extensions = installedExtensionDao?.observeAll() ?: flowOf(emptyList())
+            combine(extensions, customFeedDao.observeAll(), switchedOff) { entities, feeds, hidden ->
+                off = hidden
+                feedKinds = feeds.filter { it.enabled }.mapTo(HashSet()) { it.feedType.uppercase() }
+                apply(entities)
+            }.collect {}
         }
     }
 
     suspend fun refreshDynamicSources() {
         val dao = installedExtensionDao ?: return
-        runCatching { applyExtensionEntities(dao.getAllOnce()) }
+        apply(dao.getAllOnce())
     }
 
-    private fun applyExtensionEntities(entities: List<InstalledExtensionEntity>) {
-        val enabled = mutableListOf<NovelSource>()
-        val disabled = mutableMapOf<String, NovelSource>()
-        for (entity in entities) {
-            val spec = ExtensionRepoParser.decodeSpec(entity.specJson).getOrNull() ?: continue
-            val src = DynamicJsonSource(spec, httpClient)
-            if (entity.enabled) {
-                enabled.add(src)
-            } else {
-                disabled[src.meta.id] = src
-            }
-        }
-        disabledDynamicCache = disabled
-        _sourcesFlow.value = builtInSources + enabled
+    @Synchronized
+    private fun apply(entities: List<InstalledExtensionEntity>) {
+        val mine = entities.mapNotNull { e -> ExtensionRepoParser.decodeSpec(e.specJson).getOrNull()?.let { e to DynamicJsonSource(it, httpClient) } }
+        added = mine.associate { (_, source) -> source.meta.id to source }
+        _sourcesFlow.value = sites.filter { it.meta.id !in off } +
+            listOfNotNull(rssSerial.takeIf { "RSS" in feedKinds }, opds.takeIf { "OPDS" in feedKinds }) +
+            mine.filter { (e, _) -> e.enabled }.map { it.second }
     }
 
+    /** Finds a source by id, switched on or off. Null for books on the phone and for sources that are gone. */
     fun byId(sourceId: String): NovelSource? =
-        _sourcesFlow.value.firstOrNull { it.meta.id == sourceId }
-            ?: disabledDynamicCache[sourceId]
+        builtInSources.firstOrNull { it.meta.id == sourceId } ?: added[sourceId]
+
+    /** The source behind a saved novel, or an error that says kindly why there is none. */
+    fun requireOnline(sourceId: String): NovelSource = byId(sourceId) ?: throw PlainException(
+        when {
+            SourceNames.isOnPhone(sourceId) -> "This book is already on your phone."
+            SourceNames.isRetired(sourceId) ->
+                "The app doesn't get new chapters from ${SourceNames.of(sourceId)} anymore. Your saved chapters still open. " +
+                    "To get the rest, move this novel to another source."
+            else -> "The source of this novel isn't in the app anymore. Your saved chapters still open. " +
+                "Add the source again, or move this novel to another one."
+        },
+        PlainError.Kind.SITE_GONE
+    )
 
     fun routeUrl(input: String): String? {
         val trimmed = input.trim()
         val lower = trimmed.lowercase()
         val builtIn = when {
-            lower.contains("scribblehub.com/series/") -> "scribblehub"
+            lower.contains("scribblehub.com/series/") || lower.contains("scribblehub.com/read/") -> "scribblehub"
             lower.contains("royalroad.com/fiction/") -> "royalroad"
             lower.contains("webnovel.com/book/") -> "webnovel"
             lower.startsWith("http") && (lower.contains(".xml") || lower.contains("/feed") || lower.contains("/rss")) -> "rss_serial"
@@ -102,7 +124,7 @@ class SourceRegistry(
         }
         if (builtIn != null) return builtIn
         if (trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true)) {
-            return _sourcesFlow.value
+            return added.values
                 .filterIsInstance<DynamicJsonSource>()
                 .firstOrNull { it.matchesHost(trimmed) }
                 ?.meta?.id
@@ -114,10 +136,11 @@ class SourceRegistry(
         allSources.map { source ->
             async {
                 try {
-                    val items = source.search(query, page = 1)
-                    FederatedSearchResult(source.meta.id, source.meta.displayName, items, null)
+                    FederatedSearchResult(source.meta.id, source.meta.displayName, source.search(query, page = 1))
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
-                    FederatedSearchResult(source.meta.id, source.meta.displayName, emptyList(), e.message ?: "Error")
+                    FederatedSearchResult(source.meta.id, source.meta.displayName, emptyList(), PlainError.of(e), PlainError.siteCheck(e))
                 }
             }
         }.awaitAll()
@@ -126,12 +149,26 @@ class SourceRegistry(
     suspend fun checkSourceHealth(source: NovelSource): Pair<Boolean, Long> =
         httpClient.headOk(source.meta.healthCheckUrl, source.meta.id, source.meta.displayName)
 
+    /**
+     * Asks a source for a real list and reads it, which is what counts for the reader. The answer is
+     * saved, so the Sources page still shows it later. Being offline says nothing about the site and is thrown.
+     */
+    suspend fun check(source: NovelSource) {
+        if (ResilientHttpClient.looksOnline() == false) throw OfflineException()
+        val start = System.currentTimeMillis()
+        val problem: String? = try {
+            if (source.browse(1).isEmpty()) PlainError.Kind.SITE_CHANGED.name else null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: OfflineException) {
+            throw e
+        } catch (e: Exception) {
+            if (PlainError.siteCheck(e) != null) ResilientHttpClient.HEALTH_SITE_CHECK else PlainError.kind(e).name
+        }
+        httpClient.recordHealth(source.meta.id, source.meta.displayName, problem == null, System.currentTimeMillis() - start, problem)
+    }
+
     suspend fun runHealthDiagnostics(): Map<String, Pair<Boolean, Long>> = coroutineScope {
-        allSources.map { source ->
-            async {
-                val res = checkSourceHealth(source)
-                source.meta.id to res
-            }
-        }.awaitAll().toMap()
+        allSources.map { source -> async { source.meta.id to checkSourceHealth(source) } }.awaitAll().toMap()
     }
 }

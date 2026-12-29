@@ -1,16 +1,16 @@
 package com.deathknell.vellumnovel.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,97 +18,113 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.automirrored.rounded.Sort
-import androidx.compose.material.icons.automirrored.rounded.ViewQuilt
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.DoneAll
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.DownloadDone
-import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.SelectAll
-import androidx.compose.material.icons.rounded.ViewAgenda
-import androidx.compose.material.icons.rounded.ViewComfy
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.deathknell.vellumnovel.AppContainer
+import com.deathknell.vellumnovel.data.content.ContentScanState
+import com.deathknell.vellumnovel.data.engine.TitleChanges
 import com.deathknell.vellumnovel.data.local.AppPreferences
-import com.deathknell.vellumnovel.data.local.CategoryEntity
+import com.deathknell.vellumnovel.data.local.ContentRating
+import com.deathknell.vellumnovel.data.local.LibraryContentView
 import com.deathknell.vellumnovel.data.local.LibraryLayoutMode
 import com.deathknell.vellumnovel.data.local.NovelEntity
+import com.deathknell.vellumnovel.data.local.Shelves
+import com.deathknell.vellumnovel.data.local.shelfName
+import com.deathknell.vellumnovel.data.local.wasOpened
+import com.deathknell.vellumnovel.data.migration.BulkImportState
+import com.deathknell.vellumnovel.data.repository.DownloadProgress
+import com.deathknell.vellumnovel.data.sources.SourceNames
+import com.deathknell.vellumnovel.ui.components.ConfirmDialog
+import com.deathknell.vellumnovel.ui.components.Dimens
 import com.deathknell.vellumnovel.ui.components.EmptyStatePanel
+import com.deathknell.vellumnovel.ui.components.LocalContentLook
+import com.deathknell.vellumnovel.ui.components.MainButton
+import com.deathknell.vellumnovel.ui.components.Notice
 import com.deathknell.vellumnovel.ui.components.NovelCover
-import com.deathknell.vellumnovel.ui.components.SourceBadge
+import com.deathknell.vellumnovel.ui.components.NsfwTag
+import com.deathknell.vellumnovel.ui.components.Pill
+import com.deathknell.vellumnovel.ui.components.SecondButton
 import com.deathknell.vellumnovel.ui.components.SourceBrowserDialog
-import com.deathknell.vellumnovel.ui.components.pressScale
-import com.deathknell.vellumnovel.ui.theme.rememberCoverAuraColor
+import com.deathknell.vellumnovel.ui.components.TabHeader
+import com.deathknell.vellumnovel.ui.components.VellumSheet
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import java.io.File
+import kotlinx.coroutines.withContext
+import java.util.Locale
 
-private enum class LibrarySort(val label: String) {
-    RECENT("Recently Read"),
-    UNREAD("Most Unread"),
-    TITLE("Title A–Z"),
-    CHAPTERS("Most Chapters"),
-    ADDED("Date Added")
+/** Actions that ask first, with the books they are about. */
+private data class PendingStep(val kind: Kind, val books: List<NovelEntity>) {
+    enum class Kind { NOT_STARTED, REMOVE }
 }
 
 @Composable
@@ -118,918 +134,949 @@ fun LibraryScreen(
     onResumeReading: (String, Int) -> Unit,
     onGoDiscover: () -> Unit,
     onOpenImportHub: () -> Unit,
-    onMessage: (String) -> Unit
+    onMessage: (String) -> Unit,
+    onOpenSorting: (() -> Unit)? = null
 ) {
     val scope = rememberCoroutineScope()
-    val libraryNovels by container.database.novelDao().observeLibrary().collectAsStateWithLifecycle(initialValue = emptyList())
-    val lastReadNovel by container.database.novelDao().observeLastReadNovel().collectAsStateWithLifecycle(initialValue = null)
-    val categories by container.database.categoryDao().observeAll().collectAsStateWithLifecycle(initialValue = emptyList())
+    val context = LocalContext.current
+    val libraryFlow = remember(container) { container.database.novelDao().observeLibrary() }
+    val shelvesFlow = remember(container) { container.database.categoryDao().observeAll() }
+    // Null until the first answer, so an empty library is never shown for a moment by mistake.
+    val loadedBooks by libraryFlow.collectAsStateWithLifecycle(initialValue = null)
+    val categories by shelvesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val prefs by container.preferencesStore.preferencesFlow.collectAsStateWithLifecycle(initialValue = AppPreferences())
+    val ratings by container.contentRatings.ratings.collectAsStateWithLifecycle()
+    val sorting by container.contentRatings.scan.collectAsStateWithLifecycle()
     val importState by container.bulkImportCoordinator.state.collectAsStateWithLifecycle()
+    val newTitles by TitleChanges.toShow.collectAsStateWithLifecycle()
     val downloads by container.libraryRepository.downloads.collectAsStateWithLifecycle()
 
-    var selectedShelfKey by remember { mutableStateOf(container.sessionState.selectedShelfKey) }
-    var searchQuery by remember { mutableStateOf(container.sessionState.librarySearchQuery) }
-    var sortIndex by remember { mutableIntStateOf(container.sessionState.librarySortIndex) }
-    var sortMenuExpanded by remember { mutableStateOf(false) }
-    var selectedIds by remember { mutableStateOf(setOf<String>()) }
-    var showNewCategoryDialog by remember { mutableStateOf(false) }
-    var showMoveCategoryDialog by remember { mutableStateOf(false) }
-    var showDeleteConfirmDialog by remember { mutableStateOf(false) }
-    var editingCategory by remember { mutableStateOf<CategoryEntity?>(null) }
-    var browserTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var search by rememberSaveable { mutableStateOf("") }
+    var selectedIds by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var selecting by rememberSaveable { mutableStateOf(false) }
+    var sortNoticeClosed by rememberSaveable { mutableStateOf(false) }
+    var showFilters by remember { mutableStateOf(false) }
+    var showShelves by remember { mutableStateOf(false) }
+    var menuBookId by remember { mutableStateOf<String?>(null) }
+    var moving by remember { mutableStateOf<List<String>>(emptyList()) }
+    var showMore by remember { mutableStateOf(false) }
+    var pending by remember { mutableStateOf<PendingStep?>(null) }
+    var siteCheck by remember { mutableStateOf<DownloadProgress?>(null) }
 
-    val sortMode = LibrarySort.entries.getOrElse(sortIndex) { LibrarySort.RECENT }
-    val multiSelectActive = selectedIds.isNotEmpty()
+    val library = loadedBooks
+    if (library == null || !prefs.isLoaded) {
+        Box(Modifier.fillMaxSize()) { TabHeader("Library") }
+        return
+    }
 
-    BackHandler(enabled = multiSelectActive || searchQuery.isNotBlank()) {
-        if (multiSelectActive) selectedIds = emptySet()
-        else {
-            searchQuery = ""
-            container.sessionState.librarySearchQuery = ""
+    val choices = remember(prefs.libraryChoices) { LibraryChoices.decode(prefs.libraryChoices) }
+    val view = prefs.content.libraryView
+    var worked by remember { mutableStateOf<LibraryPage?>(null) }
+    LaunchedEffect(library, ratings, categories, view, choices, search) {
+        worked = withContext(Dispatchers.Default) {
+            buildLibraryPage(library, { ratings[it]?.effective ?: ContentRating.UNCHECKED }, categories, view, choices, search)
         }
     }
+    val page = worked
+    if (page == null) {
+        Box(Modifier.fillMaxSize()) { TabHeader("Library") }
+        return
+    }
+    val nsfwIds = LocalContentLook.current.nsfwIds
+    val columns = when (prefs.libraryLayout) {
+        LibraryLayoutMode.LIST -> 1
+        LibraryLayoutMode.BENTO -> 2
+        else -> 3
+    }
+    val searchingOrFiltering = search.isNotBlank() || choices.filterCount > 0
+    val onAllShelf = page.shelves.none { it.id == choices.shelf } || choices.shelf == LibraryChoices.ALL_SHELVES
+    val continueWith = remember(library, nsfwIds, prefs.content.hideNsfwInRecent, view, searchingOrFiltering) {
+        if (searchingOrFiltering) null
+        else continueReading(library, nsfwIds, prefs.content.hideNsfwInRecent || view == LibraryContentView.SAFE)
+    }
 
-    val categoryCounts = remember(libraryNovels) {
-        libraryNovels.groupingBy { it.categoryId }.eachCount()
-    }
-    val downloadedCount = remember(libraryNovels) {
-        libraryNovels.count { it.downloadedChapters > 0 }
-    }
-    val trackedNeedsEpubCount = remember(libraryNovels) {
-        libraryNovels.count { it.isTrackedOnly }
+    // The card on top already shows that book, so the list goes on with the next one.
+    val listed = remember(page.books, continueWith, onAllShelf, choices.sort, selecting) {
+        val top = continueWith?.id
+        if (top == null || selecting || !onAllShelf || choices.sort != LibrarySort.LAST_READ) page.books
+        else page.books.filter { it.id != top }
     }
 
-    val filteredNovels = remember(libraryNovels, selectedShelfKey, searchQuery, sortMode) {
-        val q = searchQuery.trim().lowercase()
-        val base = libraryNovels.filter { novel ->
-            val shelfOk = when {
-                selectedShelfKey == "ALL" -> true
-                selectedShelfKey == "DOWNLOADS" -> novel.downloadedChapters > 0
-                selectedShelfKey == "NEEDS_EPUB" -> novel.isTrackedOnly
-                selectedShelfKey.startsWith("CAT:") -> novel.categoryId == selectedShelfKey.removePrefix("CAT:").toLongOrNull()
-                else -> true
-            }
-            val qOk = q.isEmpty() ||
-                novel.title.lowercase().contains(q) ||
-                novel.author.lowercase().contains(q) ||
-                novel.tagsCsv.lowercase().contains(q)
-            shelfOk && qOk
+    fun choose(next: LibraryChoices) {
+        scope.launch { container.preferencesStore.updateLibraryChoices(next.encode()) }
+    }
+    fun stopSelecting() {
+        selecting = false
+        selectedIds = emptyList()
+    }
+    fun toggle(id: String) {
+        selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+        if (selectedIds.isEmpty()) selecting = false
+    }
+    fun selectedBooks() = selectedIds.toHashSet().let { ids -> library.filter { it.id in ids } }
+
+    fun rate(ids: List<String>, rating: ContentRating) = scope.launch {
+        container.contentRatings.setUserChoice(ids, rating)
+        onMessage("${booksText(ids.size)} marked as ${if (rating == ContentRating.NSFW) "NSFW" else "not NSFW"}")
+    }
+    fun finish(books: List<NovelEntity>) = scope.launch {
+        for (book in books) container.database.chapterDao().markAll(book.id, true)
+        books.map { it.id }.chunked(500).forEach { container.database.novelDao().moveNovelsToCategory(it, Shelves.FINISHED) }
+        onMessage(if (books.size == 1) "Marked as finished" else "${booksText(books.size)} marked as finished")
+    }
+    fun startOver(books: List<NovelEntity>) = scope.launch {
+        for (book in books) {
+            container.database.novelDao().updateReadProgress(book.id, 0, 0, 0L)
+            container.database.chapterDao().markAll(book.id, false)
         }
-        when (sortMode) {
-            LibrarySort.RECENT -> base.sortedByDescending { maxOf(it.lastReadAt, it.updatedAt) }
-            LibrarySort.UNREAD -> base.sortedByDescending { it.unreadChapters }
-            LibrarySort.TITLE -> base.sortedBy { it.title.lowercase() }
-            LibrarySort.CHAPTERS -> base.sortedByDescending { it.totalChapters }
-            LibrarySort.ADDED -> base.sortedByDescending { it.addedAt }
-        }
+        books.map { it.id }.chunked(500).forEach { container.database.novelDao().moveNovelsToCategory(it, Shelves.PLAN_TO_READ) }
+        onMessage(if (books.size == 1) "Marked as not started" else "${booksText(books.size)} marked as not started")
+    }
+    fun askOrStartOver(books: List<NovelEntity>) {
+        if (books.any { it.wasOpened || it.categoryId == Shelves.FINISHED }) pending = PendingStep(PendingStep.Kind.NOT_STARTED, books) else startOver(books)
+    }
+    fun remove(books: List<NovelEntity>) = scope.launch {
+        books.map { it.id }.chunked(500).forEach { container.database.novelDao().removeFromLibrary(it) }
+        onMessage("${booksText(books.size)} removed from the library")
+    }
+    fun saveOffline(books: List<NovelEntity>) {
+        val online = books.filter(::canSaveOffline)
+        online.forEach { container.libraryRepository.startDownload(container.appScope, it.id, prefs.autoFixConfig) }
+        onMessage(if (online.isEmpty()) "Those books are already on this phone" else "Saving ${booksText(online.size)} for offline reading")
     }
 
-    val listBottomPadding = 98.dp
+    BackHandler(enabled = selecting || search.isNotEmpty()) { if (selecting) stopSelecting() else search = "" }
+
+    val gridState = rememberLazyGridState()
+    // A new order or shelf starts at its top. Without this the list would stay with the book that was on top.
+    var shownFor by rememberSaveable { mutableStateOf("") }
+    val showing = "${view.name};${choices.encode()};$columns"
+    LaunchedEffect(showing) {
+        if (shownFor.isNotEmpty() && shownFor != showing) gridState.scrollToItem(0)
+        shownFor = showing
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
             .imePadding()
+            .statusBarsPadding()
     ) {
-        if (multiSelectActive) {
-            Surface(
-                color = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 4.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = { selectedIds = emptySet() }, modifier = Modifier.size(38.dp)) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Clear selection", modifier = Modifier.size(20.dp))
-                    }
-                    Text(
-                        text = "${selectedIds.size}",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 1
+        if (selecting) {
+            SelectionHeader(
+                count = selectedIds.size,
+                allSelected = page.books.isNotEmpty() && selectedIds.toHashSet().let { ids -> page.books.all { it.id in ids } },
+                onSelectAll = { all -> selectedIds = if (all) (selectedIds + page.books.map { it.id }).distinct() else emptyList() },
+                onClose = ::stopSelecting
+            )
+        }
+
+        if (library.isEmpty()) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                TabHeader("Library")
+                Column(modifier = Modifier.padding(horizontal = Dimens.Page)) { ImportCard(importState, container, onOpenImportHub) }
+                EmptyStatePanel(
+                    icon = Icons.AutoMirrored.Rounded.MenuBook,
+                    title = "Your library is empty",
+                    subtitle = "Add the books that are already on this phone, or find new ones online.",
+                    action = {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            MainButton("Add books", onClick = onOpenImportHub, icon = Icons.Rounded.Add)
+                            TextButton(onClick = onGoDiscover, modifier = Modifier.heightIn(min = Dimens.Touch)) { Text("Find novels online") }
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            return@Column
+        }
+
+        if (!selecting) SearchBar(
+            text = search,
+            onText = { search = it },
+            hint = "Search ${booksText(library.size)}",
+            filterCount = choices.filterCount,
+            onAdd = onOpenImportHub,
+            onOpenFilters = { showFilters = true }
+        )
+
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(columns),
+            state = gridState,
+            contentPadding = PaddingValues(start = Side, end = Side, top = 4.dp, bottom = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(if (columns == 1) 10.dp else 16.dp),
+            modifier = Modifier.weight(1f).fillMaxWidth()
+        ) {
+            fun wide(key: String, visible: Boolean = true, content: @Composable () -> Unit) = fullWidth(key, visible, content)
+
+            wide("pills") {
+                LibraryPills(
+                    page = page,
+                    view = view,
+                    shelf = if (onAllShelf) LibraryChoices.ALL_SHELVES else choices.shelf,
+                    onAll = {
+                        choose(choices.copy(shelf = LibraryChoices.ALL_SHELVES))
+                        scope.launch { container.preferencesStore.updateContent { it.copy(libraryView = LibraryContentView.ALL) } }
+                    },
+                    onView = { next -> scope.launch { container.preferencesStore.updateContent { it.copy(libraryView = next) } } },
+                    onShelf = { choose(choices.copy(shelf = it)) }
+                )
+            }
+            wide("import", importState.isActive || importState.summaryMessage != null) {
+                ImportCard(importState, container, onOpenImportHub)
+            }
+            val download = downloads.values.firstOrNull { it.isActive } ?: downloads.values.firstOrNull { it.error != null }
+            wide("download", download != null) {
+                download?.let {
+                    DownloadCard(
+                        download = it,
+                        bookTitle = library.firstOrNull { b -> b.id == it.novelId }?.title ?: "a novel",
+                        waiting = downloads.values.count { d -> d.isActive } - 1,
+                        onStop = { container.libraryRepository.cancelDownload(it.novelId) },
+                        onRetry = { container.libraryRepository.startDownload(container.appScope, it.novelId, prefs.autoFixConfig) },
+                        onSiteCheck = { siteCheck = it },
+                        onDismiss = { container.libraryRepository.dismissDownloadBanner(it.novelId) }
                     )
-                    IconButton(onClick = {
-                        selectedIds = if (selectedIds.size == filteredNovels.size) emptySet()
-                        else filteredNovels.map { it.id }.toSet()
-                    }, modifier = Modifier.size(38.dp)) {
-                        Icon(Icons.Rounded.SelectAll, contentDescription = "Select all", modifier = Modifier.size(20.dp))
-                    }
-                    IconButton(onClick = {
-                        val ids = selectedIds.toList()
-                        val onlineIds = libraryNovels.filter { it.id in ids && it.sourceId !in setOf("local", "tracked") }.map { it.id }
-                        selectedIds = emptySet()
-                        onlineIds.forEach { id -> container.libraryRepository.startDownload(container.appScope, id, prefs.autoFixConfig) }
-                        onMessage(if (onlineIds.isNotEmpty()) "Queued ${onlineIds.size} downloads" else "No online novels selected")
-                    }, modifier = Modifier.size(38.dp)) {
-                        Icon(Icons.Rounded.Download, contentDescription = "Batch download", modifier = Modifier.size(20.dp))
-                    }
-                    IconButton(onClick = {
-                        val ids = selectedIds.toList()
-                        selectedIds = emptySet()
-                        scope.launch {
-                            val now = System.currentTimeMillis()
-                            for (id in ids) {
-                                val n = container.database.novelDao().getById(id) ?: continue
-                                if (n.totalChapters > 0) {
-                                    container.database.chapterDao().markReadUpTo(id, n.totalChapters - 1)
-                                    container.database.novelDao().updateReadProgress(id, n.totalChapters - 1, 0, now)
-                                }
-                            }
-                            onMessage("Marked ${ids.size} as read")
-                        }
-                    }, modifier = Modifier.size(38.dp)) {
-                        Icon(Icons.Rounded.DoneAll, contentDescription = "Mark all read", modifier = Modifier.size(20.dp))
-                    }
-                    IconButton(onClick = { showMoveCategoryDialog = true }, modifier = Modifier.size(38.dp)) {
-                        Icon(Icons.AutoMirrored.Rounded.DriveFileMove, contentDescription = "Move shelf", modifier = Modifier.size(20.dp))
-                    }
-                    IconButton(onClick = {
-                        val ids = selectedIds.toList()
-                        selectedIds = emptySet()
-                        container.appScope.launch {
-                            var fixes = 0
-                            for (id in ids) fixes += container.libraryRepository.autoFixNovel(id, prefs.autoFixConfig).second
-                            onMessage("Auto-Fixed ${ids.size} ${if (ids.size == 1) "book" else "books"} ($fixes fixes)")
-                        }
-                    }, modifier = Modifier.size(38.dp)) {
-                        Icon(Icons.Rounded.AutoFixHigh, contentDescription = "Auto-fix selected", modifier = Modifier.size(20.dp))
-                    }
-                    IconButton(onClick = { showDeleteConfirmDialog = true }, modifier = Modifier.size(38.dp)) {
-                        Icon(Icons.Rounded.Delete, contentDescription = "Remove selected", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
-                    }
                 }
             }
-        } else {
-            // Sleek QuickNovel-style pill search bar with embedded + Migrate/Import, Sort, and Layout toggle
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shape = CircleShape,
-                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
-                    .height(50.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxSize().padding(start = 14.dp, end = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        Icons.Rounded.Search,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
+            wide("continue", continueWith != null && !selecting) {
+                continueWith?.let { ContinueCard(it) { onResumeReading(it.id, it.lastReadChapterIndex) } }
+            }
+            wide("titles", newTitles.isNotEmpty() && !selecting) {
+                Notice(
+                    title = if (newTitles.size == 1) "1 title was tidied" else "%,d titles were tidied".format(Locale.US, newTitles.size),
+                    text = "Website names were taken off. \"${newTitles.first().before}\" is now \"${newTitles.first().after}\".",
+                    actionLabel = "Put them back",
+                    onAction = {
+                        scope.launch {
+                            val count = TitleChanges.putBack(context, container.database)
+                            onMessage(if (count == 1) "1 title put back" else "$count titles put back")
+                        }
+                    },
+                    onDismiss = { scope.launch { TitleChanges.markSeen(context) } }
+                )
+            }
+            wide("sorting", !selecting && (sorting.running || (!sortNoticeClosed && page.unchecked + page.unsure > 0))) {
+                SortingNotice(
+                    scan = sorting,
+                    unchecked = page.unchecked,
+                    unsure = page.unsure,
+                    onSort = { container.contentRatings.startScan() },
+                    onStop = { container.contentRatings.cancelScan() },
+                    onReview = onOpenSorting,
+                    onClose = { sortNoticeClosed = true }
+                )
+            }
+            wide("filters", choices.filterCount > 0) {
+                ActiveFilters(choices, page.books.size) { choose(choices.withoutFilters()) }
+            }
+            if (page.books.isEmpty()) {
+                wide("nothing") {
+                    NothingHere(
+                        search = search.trim(),
+                        shelf = page.shelves.firstOrNull { it.id == choices.shelf && !onAllShelf }?.name,
+                        view = view,
+                        filtered = choices.filterCount > 0,
+                        unsorted = page.unchecked > 0,
+                        onShowAll = {
+                            search = ""
+                            choose(choices.withoutFilters().copy(shelf = LibraryChoices.ALL_SHELVES))
+                            scope.launch { container.preferencesStore.updateContent { it.copy(libraryView = LibraryContentView.ALL) } }
+                        }
                     )
-                    Spacer(Modifier.width(10.dp))
-                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                        if (searchQuery.isEmpty()) {
+                }
+            }
+            items(listed, key = { it.id }, contentType = { if (columns == 1) "row" else "cover" }) { book ->
+                val selected = selecting && book.id in selectedIds
+                val onClick = { if (selecting) toggle(book.id) else onOpenNovel(book.id) }
+                val onLongClick = {
+                    selecting = true
+                    if (book.id !in selectedIds) selectedIds = selectedIds + book.id
+                }
+                if (columns == 1) {
+                    BookRow(
+                        book = book,
+                        showTag = view == LibraryContentView.ALL,
+                        showAuthor = choices.sort == LibrarySort.AUTHOR,
+                        selecting = selecting,
+                        selected = selected,
+                        onClick = onClick,
+                        onLongClick = onLongClick,
+                        onMenu = { menuBookId = book.id }
+                    )
+                } else {
+                    BookCover(
+                        book = book,
+                        showTag = view == LibraryContentView.ALL,
+                        withMenu = columns == 2,
+                        selecting = selecting,
+                        selected = selected,
+                        onClick = onClick,
+                        onLongClick = onLongClick,
+                        onMenu = { menuBookId = book.id }
+                    )
+                }
+            }
+        }
+
+        if (selecting) {
+            SelectionBar(
+                onMove = { moving = selectedIds },
+                onNsfw = { rate(selectedIds, ContentRating.NSFW); stopSelecting() },
+                onNotNsfw = { rate(selectedIds, ContentRating.SAFE); stopSelecting() },
+                onFinished = { finish(selectedBooks()); stopSelecting() },
+                onMore = { showMore = true }
+            )
+        }
+    }
+
+    if (showFilters) {
+        VellumSheet("Sort and filter", onDismiss = { showFilters = false }) {
+            FilterSheetBody(
+                choices = choices,
+                layout = prefs.libraryLayout,
+                sites = page.sites,
+                hasNeedsFile = page.hasNeedsFile,
+                allOffline = page.allOffline,
+                onChange = ::choose,
+                onLayout = { scope.launch { container.preferencesStore.updateLibraryLayout(it) } },
+                onEditShelves = { showFilters = false; showShelves = true }
+            )
+        }
+    }
+
+    library.firstOrNull { it.id == menuBookId }?.let { book ->
+        val close = { menuBookId = null }
+        VellumSheet(book.title, onDismiss = close) {
+            BookMenuBody(
+                book = book,
+                isNsfw = book.id in nsfwIds,
+                onRead = { close(); onResumeReading(book.id, book.lastReadChapterIndex) },
+                onOpen = { close(); onOpenNovel(book.id) },
+                onMove = { close(); moving = listOf(book.id) },
+                onFinished = { close(); finish(listOf(book)) },
+                onNotStarted = { close(); askOrStartOver(listOf(book)) },
+                onRate = { close(); rate(listOf(book.id), it) },
+                onSaveOffline = { close(); saveOffline(listOf(book)) },
+                onSelect = { close(); selecting = true; selectedIds = listOf(book.id) },
+                onRemove = { close(); pending = PendingStep(PendingStep.Kind.REMOVE, listOf(book)) }
+            )
+        }
+    }
+
+    if (showMore) {
+        VellumSheet("${selectedIds.size} selected", onDismiss = { showMore = false }) {
+            SelectionMoreBody(
+                canSaveOffline = selectedBooks().any(::canSaveOffline),
+                onNotStarted = { showMore = false; askOrStartOver(selectedBooks()); if (pending == null) stopSelecting() },
+                onSaveOffline = { showMore = false; saveOffline(selectedBooks()); stopSelecting() },
+                onRemove = { showMore = false; pending = PendingStep(PendingStep.Kind.REMOVE, selectedBooks()) }
+            )
+        }
+    }
+
+    if (moving.isNotEmpty()) {
+        MoveToShelfSheet(
+            shelves = categories,
+            currentShelf = moving.singleOrNull()?.let { id -> library.firstOrNull { it.id == id }?.categoryId },
+            title = if (moving.size == 1) "Move to a shelf" else "Move ${booksText(moving.size)}",
+            onNewShelf = { name -> container.database.categoryDao().insert(newShelf(name, categories)) },
+            onPick = { shelfId, name ->
+                val ids = moving
+                moving = emptyList()
+                stopSelecting()
+                scope.launch {
+                    ids.chunked(500).forEach { container.database.novelDao().moveNovelsToCategory(it, shelfId) }
+                    onMessage("Moved to $name")
+                }
+            },
+            onDismiss = { moving = emptyList() }
+        )
+    }
+
+    if (showShelves) {
+        EditShelvesSheet(
+            shelves = categories,
+            counts = remember(library) { library.groupingBy { it.categoryId }.eachCount() },
+            onAdd = { name -> scope.launch { container.database.categoryDao().insert(newShelf(name, categories)) } },
+            onRename = { shelf, name -> scope.launch { container.database.categoryDao().update(shelf.copy(name = name)) } },
+            onDelete = { shelf ->
+                scope.launch {
+                    val (opened, untouched) = library.filter { it.categoryId == shelf.id }.partition { it.wasOpened }
+                    opened.map { it.id }.chunked(500).forEach { container.database.novelDao().moveNovelsToCategory(it, Shelves.READING) }
+                    untouched.map { it.id }.chunked(500).forEach { container.database.novelDao().moveNovelsToCategory(it, Shelves.PLAN_TO_READ) }
+                    container.database.novelDao().reassignCategory(shelf.id, Shelves.PLAN_TO_READ)
+                    container.database.categoryDao().delete(shelf)
+                    onMessage("${shelf.shelfName} deleted")
+                }
+            },
+            onDismiss = { showShelves = false }
+        )
+    }
+
+    pending?.let { step ->
+        val one = step.books.singleOrNull()
+        val confirm = { action: (List<NovelEntity>) -> Unit ->
+            pending = null
+            stopSelecting()
+            action(step.books)
+        }
+        when (step.kind) {
+            PendingStep.Kind.REMOVE -> ConfirmDialog(
+                title = if (one != null) "Remove this book?" else "Remove ${booksText(step.books.size)}?",
+                text = (if (one != null) "\"${one.title}\" leaves" else "They leave") +
+                    " your library. The files on your phone stay, and so do your place, bookmarks and notes if you add " +
+                    (if (one != null) "it" else "them") + " again.",
+                confirmLabel = "Remove",
+                onConfirm = { confirm { remove(it) } },
+                onDismiss = { pending = null },
+                danger = true
+            )
+            PendingStep.Kind.NOT_STARTED -> ConfirmDialog(
+                title = if (one != null) "Start this book over?" else "Start ${booksText(step.books.size)} over?",
+                text = "Your place and the read marks go. Bookmarks, highlights and notes stay.",
+                confirmLabel = "Start over",
+                onConfirm = { confirm { startOver(it) } },
+                onDismiss = { pending = null },
+                danger = true
+            )
+        }
+    }
+
+    siteCheck?.let { check ->
+        SourceBrowserDialog(
+            url = check.browserCheckUrl.orEmpty(),
+            sourceName = check.browserCheckSource ?: "the site",
+            onRetry = {
+                siteCheck = null
+                container.libraryRepository.startDownload(container.appScope, check.novelId, prefs.autoFixConfig)
+            },
+            onDismiss = { siteCheck = null }
+        )
+    }
+}
+
+internal fun canSaveOffline(book: NovelEntity) = !SourceNames.isOnPhone(book.sourceId) &&
+    !SourceNames.isRetired(book.sourceId) && !isSavedOffline(book)
+
+/** Space beside the cards. A little less than on text pages, so titles get the room. */
+private val Side = 16.dp
+
+private fun LazyGridScope.fullWidth(key: String, visible: Boolean = true, content: @Composable () -> Unit) {
+    if (visible) item(key = key, span = { GridItemSpan(maxLineSpan) }, contentType = key) { content() }
+}
+
+@Composable
+private fun SearchBar(text: String, onText: (String) -> Unit, hint: String, filterCount: Int, onAdd: () -> Unit, onOpenFilters: () -> Unit) {
+    val focus = LocalFocusManager.current
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = CircleShape,
+        modifier = Modifier.fillMaxWidth().padding(start = Side, end = Side, top = 12.dp, bottom = 8.dp).height(54.dp)
+    ) {
+        Row(modifier = Modifier.padding(start = 18.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(12.dp))
+            BasicTextField(
+                value = text,
+                onValueChange = onText,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+                modifier = Modifier.weight(1f).semantics { contentDescription = "Search your library" },
+                decorationBox = { field ->
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        if (text.isEmpty()) {
                             Text(
-                                text = "Search ${libraryNovels.size} ${if (libraryNovels.size == 1) "book" else "books"}…",
-                                style = MaterialTheme.typography.bodyMedium,
+                                hint,
+                                style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        BasicTextField(
-                            value = searchQuery,
-                            onValueChange = {
-                                searchQuery = it
-                                container.sessionState.librarySearchQuery = it
-                            },
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(
-                            onClick = {
-                                searchQuery = ""
-                                container.sessionState.librarySearchQuery = ""
-                            },
-                            modifier = Modifier.size(40.dp)
-                        ) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Clear", modifier = Modifier.size(18.dp))
-                        }
-                    }
-                    IconButton(onClick = onOpenImportHub, modifier = Modifier.size(40.dp)) {
-                        Icon(Icons.Rounded.Add, contentDescription = "Import or Migrate QuickNovel", tint = MaterialTheme.colorScheme.primary)
-                    }
-                    Box {
-                        IconButton(onClick = { sortMenuExpanded = true }, modifier = Modifier.size(40.dp)) {
-                            Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = "Sort", modifier = Modifier.size(20.dp))
-                        }
-                        DropdownMenu(expanded = sortMenuExpanded, onDismissRequest = { sortMenuExpanded = false }) {
-                            LibrarySort.entries.forEachIndexed { idx, mode ->
-                                DropdownMenuItem(
-                                    text = { Text(mode.label, fontWeight = if (idx == sortIndex) FontWeight.Bold else FontWeight.Normal) },
-                                    onClick = {
-                                        sortIndex = idx
-                                        container.sessionState.librarySortIndex = idx
-                                        sortMenuExpanded = false
-                                    }
-                                )
-                            }
-                        }
-                    }
-                    IconButton(
-                        onClick = {
-                            val next = when (prefs.libraryLayout) {
-                                LibraryLayoutMode.LIST -> LibraryLayoutMode.BENTO
-                                LibraryLayoutMode.BENTO -> LibraryLayoutMode.GRID
-                                LibraryLayoutMode.GRID -> LibraryLayoutMode.COMPACT
-                                LibraryLayoutMode.COMPACT -> LibraryLayoutMode.LIST
-                            }
-                            scope.launch { container.preferencesStore.updateLibraryLayout(next) }
-                        },
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Icon(
-                            imageVector = when (prefs.libraryLayout) {
-                                LibraryLayoutMode.LIST -> Icons.Rounded.ViewAgenda
-                                LibraryLayoutMode.BENTO -> Icons.AutoMirrored.Rounded.ViewQuilt
-                                LibraryLayoutMode.GRID -> Icons.Rounded.GridView
-                                LibraryLayoutMode.COMPACT -> Icons.Rounded.ViewComfy
-                            },
-                            contentDescription = "Switch layout (${prefs.libraryLayout.displayName})",
-                            modifier = Modifier.size(20.dp)
-                        )
+                        field()
                     }
                 }
-            }
-        }
-
-        // Live Bulk Import / QuickNovel Migration Progress Banner
-        AnimatedVisibility(visible = importState.isActive || importState.summaryMessage != null) {
-            Surface(
-                color = if (importState.failedCount > 0 && !importState.isActive) MaterialTheme.colorScheme.errorContainer
-                else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
-            ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = if (importState.isActive) {
-                                "${importState.currentFileName} (${importState.processedFiles}/${importState.totalFiles.coerceAtLeast(1)})"
-                            } else importState.summaryMessage.orEmpty(),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        if (importState.isActive) {
-                            TextButton(onClick = { container.bulkImportCoordinator.cancelImport() }) { Text("Cancel") }
-                        } else {
-                            IconButton(onClick = { container.bulkImportCoordinator.dismissBanner() }, modifier = Modifier.size(28.dp)) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Dismiss", modifier = Modifier.size(16.dp))
-                            }
-                        }
-                    }
-                    if (importState.isActive) {
-                        Spacer(Modifier.height(6.dp))
-                        val frac = if (importState.totalFiles > 0) importState.processedFiles.toFloat() / importState.totalFiles else 0f
-                        if (frac > 0f) LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth().clip(CircleShape))
-                        else LinearProgressIndicator(modifier = Modifier.fillMaxWidth().clip(CircleShape))
-                    }
-                }
-            }
-        }
-
-        // Active / Failed Download Queue Banner
-        val activeOrErrorDl = downloads.values.firstOrNull { it.isActive || it.error != null }
-        AnimatedVisibility(visible = activeOrErrorDl != null) {
-            activeOrErrorDl?.let { dl ->
-                Surface(
-                    color = if (dl.error != null) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
-                ) {
-                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            val activeCount = downloads.values.count { it.isActive }
-                            Text(
-                                text = when {
-                                    dl.error != null -> dl.error
-                                    activeCount > 1 -> "${dl.label} (+${activeCount - 1} more)"
-                                    else -> dl.label
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (dl.isActive) {
-                                TextButton(onClick = { container.libraryRepository.cancelDownload(dl.novelId) }) { Text("Cancel") }
-                            } else {
-                                if (dl.browserCheckUrl != null) {
-                                    TextButton(onClick = {
-                                        browserTarget = dl.browserCheckUrl to (dl.browserCheckSource ?: "Web")
-                                    }) { Text("Verify") }
-                                } else {
-                                    TextButton(onClick = {
-                                        container.libraryRepository.startDownload(container.appScope, dl.novelId, prefs.autoFixConfig)
-                                    }) { Text("Retry") }
-                                }
-                                IconButton(onClick = { container.libraryRepository.dismissDownloadBanner(dl.novelId) }, modifier = Modifier.size(26.dp)) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "Dismiss", modifier = Modifier.size(16.dp))
-                                }
-                            }
-                        }
-                        if (dl.isActive && dl.total > 0) {
-                            LinearProgressIndicator(
-                                progress = { (dl.completed.toFloat() / dl.total).coerceIn(0f, 1f) },
-                                modifier = Modifier.fillMaxWidth().clip(CircleShape)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // QuickNovel-aligned Shelf Chips: All, Downloads, Reading, Plan to Read, On Hold, Completed, Dropped, Needs EPUB, + Custom
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            item {
-                FilterChip(
-                    selected = selectedShelfKey == "ALL",
-                    onClick = { selectedShelfKey = "ALL"; container.sessionState.selectedShelfKey = "ALL" },
-                    label = { Text("All (${libraryNovels.size})", maxLines = 1) },
-                    shape = CircleShape
-                )
-            }
-            item {
-                FilterChip(
-                    selected = selectedShelfKey == "DOWNLOADS",
-                    onClick = { selectedShelfKey = "DOWNLOADS"; container.sessionState.selectedShelfKey = "DOWNLOADS" },
-                    label = { Text("Downloads ($downloadedCount)", maxLines = 1) },
-                    shape = CircleShape
-                )
-            }
-            if (trackedNeedsEpubCount > 0) {
-                item {
-                    FilterChip(
-                        selected = selectedShelfKey == "NEEDS_EPUB",
-                        onClick = { selectedShelfKey = "NEEDS_EPUB"; container.sessionState.selectedShelfKey = "NEEDS_EPUB" },
-                        label = { Text("Needs EPUB ($trackedNeedsEpubCount)", maxLines = 1) },
-                        shape = CircleShape
-                    )
-                }
-            }
-            items(categories, key = { it.id }) { cat ->
-                val count = categoryCounts[cat.id] ?: 0
-                val key = "CAT:${cat.id}"
-                Box(
-                    modifier = Modifier.combinedClickable(
-                        onClick = { selectedShelfKey = key; container.sessionState.selectedShelfKey = key },
-                        onLongClick = { if (!cat.isSystem) editingCategory = cat }
-                    )
-                ) {
-                    FilterChip(
-                        selected = selectedShelfKey == key,
-                        onClick = { selectedShelfKey = key; container.sessionState.selectedShelfKey = key },
-                        label = { Text("${cat.name} ($count)", maxLines = 1) },
-                        shape = CircleShape
-                    )
-                }
-            }
-            item {
-                FilterChip(
-                    selected = false,
-                    onClick = { showNewCategoryDialog = true },
-                    label = { Text("Shelf", maxLines = 1) },
-                    leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                    shape = CircleShape
-                )
-            }
-        }
-
-        if (filteredNovels.isEmpty()) {
-            val isFiltering = searchQuery.isNotBlank() || selectedShelfKey != "ALL"
-            EmptyStatePanel(
-                icon = Icons.AutoMirrored.Rounded.MenuBook,
-                title = if (isFiltering) "No matching books" else "Your shelf is waiting",
-                subtitle = if (isFiltering) {
-                    "Try clearing your search or switching back to All."
-                } else {
-                    "Auto-scan Download/Epub/ (250+ EPUBs), migrate QuickNovel backups, or explore Scribble Hub & Royal Road."
-                },
-                action = {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (isFiltering) {
-                            Button(onClick = {
-                                searchQuery = ""
-                                selectedShelfKey = "ALL"
-                                container.sessionState.librarySearchQuery = ""
-                                container.sessionState.selectedShelfKey = "ALL"
-                            }) { Text("Clear Filters") }
-                        } else {
-                            Button(onClick = onOpenImportHub) { Text("Auto-Scan / Import") }
-                            TextButton(onClick = onGoDiscover) { Text("Discover") }
-                        }
-                    }
-                },
-                modifier = Modifier.navigationBarsPadding().padding(bottom = 84.dp)
             )
-        } else if (prefs.libraryLayout == LibraryLayoutMode.LIST) {
-            // QuickNovel-upgraded crisp List view (user's preferred layout from screenshot!)
-            LazyColumn(
-                contentPadding = PaddingValues(
-                    start = 12.dp,
-                    end = 12.dp,
-                    top = 6.dp,
-                    bottom = listBottomPadding + 28.dp
-                ),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f).navigationBarsPadding()
-            ) {
-                if (lastReadNovel != null && selectedShelfKey == "ALL" && searchQuery.isBlank()) {
-                    item(key = "hero") {
-                        ContinueReadingHero(
-                            novel = lastReadNovel!!,
-                            coverAura = prefs.coverAuraEnabled,
-                            onResume = { onResumeReading(lastReadNovel!!.id, lastReadNovel!!.lastReadChapterIndex) },
-                            onOpenDetail = { onOpenNovel(lastReadNovel!!.id) }
-                        )
-                    }
-                }
-                items(filteredNovels, key = { it.id }, contentType = { "list_row" }) { novel ->
-                    QuickNovelListRow(
-                        novel = novel,
-                        selected = novel.id in selectedIds,
-                        onClick = {
-                            if (multiSelectActive) {
-                                selectedIds = if (novel.id in selectedIds) selectedIds - novel.id else selectedIds + novel.id
-                            } else {
-                                onOpenNovel(novel.id)
-                            }
-                        },
-                        onLongClick = { selectedIds = selectedIds + novel.id },
-                        onQuickAction = {
-                            if (novel.sourceId == "local" || novel.downloadedChapters > 0) {
-                                onResumeReading(novel.id, novel.lastReadChapterIndex)
-                            } else if (novel.isTrackedOnly) {
-                                onOpenNovel(novel.id)
-                            } else {
-                                container.libraryRepository.startDownload(container.appScope, novel.id, prefs.autoFixConfig)
-                                onMessage("Queued ${novel.title}…")
-                            }
-                        }
-                    )
-                }
+            if (text.isNotEmpty()) {
+                IconButton(onClick = { onText("") }) { Icon(Icons.Rounded.Close, contentDescription = "Clear the search") }
+            } else {
+                IconButton(onClick = onAdd) { Icon(Icons.Rounded.Add, contentDescription = "Add books", tint = MaterialTheme.colorScheme.primary) }
             }
-        } else {
-            val cols = when (prefs.libraryLayout) {
-                LibraryLayoutMode.BENTO -> 2
-                LibraryLayoutMode.GRID -> 3
-                LibraryLayoutMode.COMPACT -> 4
-                else -> 3
-            }
-            val spacing = when (cols) {
-                2 -> 10.dp
-                3 -> 8.dp
-                else -> 5.dp
-            }
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(cols),
-                contentPadding = PaddingValues(
-                    start = if (cols == 4) 8.dp else 12.dp,
-                    end = if (cols == 4) 8.dp else 12.dp,
-                    top = 6.dp,
-                    bottom = listBottomPadding + 28.dp
-                ),
-                horizontalArrangement = Arrangement.spacedBy(spacing),
-                verticalArrangement = Arrangement.spacedBy(spacing + 4.dp),
-                modifier = Modifier.weight(1f).navigationBarsPadding()
-            ) {
-                if (lastReadNovel != null && selectedShelfKey == "ALL" && searchQuery.isBlank()) {
-                    item(span = { GridItemSpan(cols) }, key = "hero") {
-                        ContinueReadingHero(
-                            novel = lastReadNovel!!,
-                            coverAura = prefs.coverAuraEnabled,
-                            onResume = { onResumeReading(lastReadNovel!!.id, lastReadNovel!!.lastReadChapterIndex) },
-                            onOpenDetail = { onOpenNovel(lastReadNovel!!.id) }
-                        )
-                    }
-                }
-                items(filteredNovels, key = { it.id }, contentType = { "grid_card" }) { novel ->
-                    LibraryGridCard(
-                        novel = novel,
-                        cols = cols,
-                        selected = novel.id in selectedIds,
-                        onClick = {
-                            if (multiSelectActive) {
-                                selectedIds = if (novel.id in selectedIds) selectedIds - novel.id else selectedIds + novel.id
-                            } else {
-                                onOpenNovel(novel.id)
-                            }
-                        },
-                        onLongClick = { selectedIds = selectedIds + novel.id }
-                    )
+            IconButton(onClick = onOpenFilters) {
+                BadgedBox(badge = { if (filterCount > 0) Badge { Text("$filterCount") } }) {
+                    Icon(Icons.Rounded.Tune, contentDescription = if (filterCount > 0) "Sort and filter, $filterCount on" else "Sort and filter")
                 }
             }
         }
     }
+}
 
-    if (browserTarget != null) {
-        val (url, name) = browserTarget!!
-        val retryNovelId = downloads.values.firstOrNull { it.browserCheckUrl == url }?.novelId
-        SourceBrowserDialog(
-            url = url,
-            sourceName = name,
-            onRetry = {
-                browserTarget = null
-                if (retryNovelId != null) {
-                    container.libraryRepository.startDownload(container.appScope, retryNovelId, prefs.autoFixConfig)
+@Composable
+private fun SortingNotice(
+    scan: ContentScanState,
+    unchecked: Int,
+    unsure: Int,
+    onSort: () -> Unit,
+    onStop: () -> Unit,
+    onReview: (() -> Unit)?,
+    onClose: () -> Unit
+) {
+    when {
+        scan.running -> WorkCard(
+            title = "Sorting your books",
+            text = "${scan.done} of ${scan.total}",
+            done = scan.done,
+            total = scan.total,
+            actionLabel = "Stop",
+            onAction = onStop
+        )
+        unchecked > 0 -> Notice(
+            title = "Keep NSFW books apart",
+            text = (if (unchecked == 1) "1 book is" else "%,d books are".format(Locale.US, unchecked)) +
+                " not sorted yet. The app looks at titles, tags and a little of the text. Nothing leaves this phone.",
+            actionLabel = "Sort my books",
+            onAction = onSort,
+            onDismiss = onClose
+        )
+        else -> Surface(
+            onClick = { onReview?.invoke() },
+            enabled = onReview != null,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            shape = RoundedCornerShape(Dimens.CardRadius),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(modifier = Modifier.padding(start = 16.dp, end = 4.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (unsure == 1) "Is 1 book NSFW? Have a look" else "Are $unsure books NSFW? Have a look",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onClose) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Not now", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                 }
-            },
-            onDismiss = { browserTarget = null }
-        )
-    }
-
-    if (showNewCategoryDialog) {
-        var newName by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showNewCategoryDialog = false },
-            title = { Text("New Shelf") },
-            text = { OutlinedTextField(value = newName, onValueChange = { newName = it }, label = { Text("Shelf name") }, singleLine = true) },
-            confirmButton = {
-                Button(onClick = {
-                    val t = newName.trim()
-                    if (t.isNotEmpty()) {
-                        scope.launch { container.database.categoryDao().insert(CategoryEntity(name = t, sortOrder = categories.size + 1)) }
-                        showNewCategoryDialog = false
-                    }
-                }) { Text("Create") }
-            },
-            dismissButton = { TextButton(onClick = { showNewCategoryDialog = false }) { Text("Cancel") } }
-        )
-    }
-
-    editingCategory?.let { cat ->
-        var editedName by remember(cat.id) { mutableStateOf(cat.name) }
-        AlertDialog(
-            onDismissRequest = { editingCategory = null },
-            title = { Text("Manage Shelf") },
-            text = { OutlinedTextField(value = editedName, onValueChange = { editedName = it }, label = { Text("Shelf name") }, singleLine = true) },
-            confirmButton = {
-                Button(onClick = {
-                    val t = editedName.trim()
-                    if (t.isNotEmpty()) {
-                        scope.launch { container.database.categoryDao().update(cat.copy(name = t)) }
-                        editingCategory = null
-                    }
-                }) { Text("Save") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    scope.launch {
-                        container.database.novelDao().reassignCategory(cat.id, 1L)
-                        container.database.categoryDao().delete(cat)
-                        if (selectedShelfKey == "CAT:${cat.id}") selectedShelfKey = "ALL"
-                    }
-                    editingCategory = null
-                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
             }
-        )
+        }
     }
+}
 
-    if (showMoveCategoryDialog) {
-        AlertDialog(
-            onDismissRequest = { showMoveCategoryDialog = false },
-            title = { Text("Move ${selectedIds.size} ${if (selectedIds.size == 1) "book" else "books"} to…") },
-            text = {
-                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    categories.forEach { cat ->
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable {
-                                val ids = selectedIds.toList()
-                                selectedIds = emptySet()
-                                showMoveCategoryDialog = false
-                                scope.launch {
-                                    container.database.novelDao().moveNovelsToCategory(ids, cat.id)
-                                    onMessage("Moved ${ids.size} to ${cat.name}")
-                                }
-                            }
-                        ) {
-                            Text(cat.name, modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.titleSmall)
-                        }
-                    }
+/** Something that is running, with a bar, a real count and a way to stop it. */
+@Composable
+private fun WorkCard(title: String, text: String, done: Int, total: Int, actionLabel: String, onAction: () -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = RoundedCornerShape(Dimens.CardRadius),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
-            },
-            confirmButton = { TextButton(onClick = { showMoveCategoryDialog = false }) { Text("Close") } }
-        )
+                TextButton(onClick = onAction, modifier = Modifier.heightIn(min = Dimens.Touch)) { Text(actionLabel) }
+            }
+            Spacer(Modifier.height(8.dp))
+            ProgressLine(if (total > 0) done.toFloat() / total else 0f, Modifier.padding(end = 10.dp), height = 6.dp)
+        }
     }
+}
 
-    if (showDeleteConfirmDialog) {
-        val count = selectedIds.size
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirmDialog = false },
-            title = { Text("Remove $count ${if (count == 1) "book" else "books"}?") },
-            text = { Text("These books will be removed from your library shelf.") },
-            confirmButton = {
-                Button(onClick = {
-                    val ids = selectedIds.toList()
-                    selectedIds = emptySet()
-                    showDeleteConfirmDialog = false
-                    scope.launch {
-                        container.database.novelDao().removeFromLibrary(ids)
-                        onMessage("Removed $count from library")
-                    }
-                }) { Text("Remove") }
-            },
-            dismissButton = { TextButton(onClick = { showDeleteConfirmDialog = false }) { Text("Cancel") } }
+@Composable
+internal fun ProgressLine(fraction: Float, modifier: Modifier = Modifier, height: Dp = 4.dp) {
+    LinearProgressIndicator(
+        progress = { fraction.coerceIn(0f, 1f) },
+        color = MaterialTheme.colorScheme.primary,
+        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        gapSize = 0.dp,
+        drawStopIndicator = {},
+        modifier = modifier.fillMaxWidth().height(height).clip(CircleShape)
+    )
+}
+
+@Composable
+private fun ImportCard(state: BulkImportState, container: AppContainer, onDetails: () -> Unit) {
+    val summary = state.summaryMessage
+    when {
+        state.isActive -> WorkCard(
+            title = "Adding books",
+            text = if (state.totalFiles > 0) "${state.processedFiles} of ${state.totalFiles}" else state.currentFileName,
+            done = state.processedFiles,
+            total = state.totalFiles,
+            actionLabel = "Stop",
+            onAction = { container.bulkImportCoordinator.cancelImport() }
+        )
+        summary != null -> Notice(
+            text = summary,
+            isError = state.failedCount > 0 && state.importedCount == 0,
+            actionLabel = if (state.failures.isNotEmpty()) "See which" else null,
+            onAction = onDetails,
+            onDismiss = { container.bulkImportCoordinator.dismissBanner() }
         )
     }
 }
 
 @Composable
-private fun ContinueReadingHero(
-    novel: NovelEntity,
-    coverAura: Boolean,
-    onResume: () -> Unit,
-    onOpenDetail: () -> Unit
+private fun DownloadCard(
+    download: DownloadProgress,
+    bookTitle: String,
+    waiting: Int,
+    onStop: () -> Unit,
+    onRetry: () -> Unit,
+    onSiteCheck: () -> Unit,
+    onDismiss: () -> Unit
 ) {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val coverModel = remember(novel.localCoverPath, novel.coverUrl) {
-        when {
-            !novel.localCoverPath.isNullOrBlank() -> File(novel.localCoverPath)
-            !novel.coverUrl.isNullOrBlank() -> novel.coverUrl
-            else -> null
+    when {
+        download.isActive -> WorkCard(
+            title = "Saving for offline reading",
+            text = bookTitle + if (waiting > 0) " and ${booksText(waiting)} more" else "",
+            done = download.completed,
+            total = download.total,
+            actionLabel = "Stop",
+            onAction = onStop
+        )
+        download.browserCheckUrl != null -> Notice(
+            title = "The site wants a check",
+            text = "${download.browserCheckSource ?: "The site"} asks if you are a person. Do the check, then saving \"$bookTitle\" goes on.",
+            actionLabel = "Open the check",
+            onAction = onSiteCheck,
+            onDismiss = onDismiss
+        )
+        else -> Notice(
+            title = "Saving stopped",
+            text = "\"$bookTitle\" is not fully saved." +
+                (if (download.completed > 0) " ${chaptersText(download.completed)} came in." else "") + " Check your connection and try again.",
+            actionLabel = "Try again",
+            onAction = onRetry,
+            onDismiss = onDismiss
+        )
+    }
+}
+
+/** One row for both choices: which kind of book, then which shelf. Tapping a lit one switches it off again. */
+@Composable
+private fun LibraryPills(
+    page: LibraryPage,
+    view: LibraryContentView,
+    shelf: Long,
+    onAll: () -> Unit,
+    onView: (LibraryContentView) -> Unit,
+    onShelf: (Long) -> Unit
+) {
+    // Runs to both edges of the screen, past the page margin, so it is clear that it scrolls.
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = Side),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.layout { measurable, constraints ->
+            val margin = Side.roundToPx()
+            val width = constraints.maxWidth + margin * 2
+            val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+            layout(constraints.maxWidth, placeable.height) { placeable.place(-margin, 0) }
+        }
+    ) {
+        item(key = "all") {
+            Pill(
+                "All",
+                selected = view == LibraryContentView.ALL && shelf == LibraryChoices.ALL_SHELVES,
+                onClick = onAll,
+                count = page.viewCounts[LibraryContentView.ALL]
+            )
+        }
+        items(listOf(LibraryContentView.SAFE, LibraryContentView.NSFW), key = { it.name }) { kind ->
+            Pill(kind.displayName, selected = view == kind, onClick = { onView(if (view == kind) LibraryContentView.ALL else kind) }, count = page.viewCounts[kind])
+        }
+        items(page.shelves.filter { it.id != LibraryChoices.ALL_SHELVES }, key = { it.id }) { s ->
+            Pill(s.name, selected = s.id == shelf, onClick = { onShelf(if (s.id == shelf) LibraryChoices.ALL_SHELVES else s.id) }, count = s.count)
         }
     }
-    val auraColor = rememberCoverAuraColor(
-        coverModel = coverModel,
-        isDark = isDark,
-        enabled = coverAura,
-        fallback = MaterialTheme.colorScheme.primary
-    )
-    val interaction = remember { MutableInteractionSource() }
+}
 
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .pressScale(interaction, 0.98f)
-            .clip(RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .drawBehind {
-                if (coverAura) {
-                    drawRect(
-                        Brush.radialGradient(
-                            colors = listOf(auraColor.copy(alpha = if (isDark) 0.34f else 0.18f), Color.Transparent),
-                            center = androidx.compose.ui.geometry.Offset(size.width * 0.16f, size.height * 0.5f),
-                            radius = size.width * 0.72f
-                        )
+@Composable
+private fun ActiveFilters(choices: LibraryChoices, count: Int, onClear: () -> Unit) {
+    val names = buildList {
+        if (choices.notStarted) add("not started")
+        if (choices.offlineOnly) add("saved offline")
+        if (choices.needsFile) add("needs a file")
+        if (choices.site.isNotEmpty()) add(SourceNames.of(choices.site))
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            "Only ${names.joinToString(" and ")}: ${booksText(count)}",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        TextButton(onClick = onClear, modifier = Modifier.heightIn(min = Dimens.Touch)) { Text("Clear") }
+    }
+}
+
+@Composable
+private fun ContinueCard(book: NovelEntity, onRead: () -> Unit) {
+    val shape = RoundedCornerShape(Dimens.CardRadius)
+    Surface(
+        onClick = onRead,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = shape,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            NovelCover(book, modifier = Modifier.width(68.dp).height(100.dp), cornerRadius = 12.dp, compactThumbnail = true)
+            Spacer(Modifier.width(16.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Continue reading", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.height(4.dp))
+                Text(book.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(10.dp))
+                ProgressLine(book.progressFraction)
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
+                    Text(
+                        factsLine(book),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
+                    Spacer(Modifier.width(8.dp))
+                    // Looks like the button it is, while the whole card can be tapped.
+                    Surface(color = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary, shape = CircleShape) {
+                        Row(modifier = Modifier.padding(start = 12.dp, end = 18.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Read", style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
                 }
             }
-            .border(1.dp, auraColor.copy(alpha = 0.28f), RoundedCornerShape(20.dp))
-            .clickable(interactionSource = interaction, indication = null) { onOpenDetail() }
-            .padding(12.dp)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BookRow(
+    book: NovelEntity,
+    showTag: Boolean,
+    showAuthor: Boolean,
+    selecting: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onMenu: () -> Unit
+) {
+    val shape = RoundedCornerShape(Dimens.CardRadius)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), shape)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Select")
+            .padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            NovelCover(novel = novel, modifier = Modifier.width(66.dp).height(98.dp), cornerRadius = 11.dp, compactThumbnail = true)
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
+        NovelCover(book, modifier = Modifier.width(62.dp).height(90.dp), cornerRadius = 12.dp, compactThumbnail = true)
+        Spacer(Modifier.width(16.dp))
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(
+                book.title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (showAuthor) QuietLine(authorOf(book) ?: "Author not known")
+            // The tag stands beside the chapters when it fits and under them when it doesn't.
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                QuietLine(rowFactsLine(book), Modifier.align(Alignment.CenterVertically))
+                if (showTag) NsfwTag(book.id, Modifier.align(Alignment.CenterVertically))
+            }
+            if (showsProgress(book)) ProgressLine(book.progressFraction, Modifier.padding(top = 2.dp, end = 8.dp))
+            if (!SourceNames.isOnPhone(book.sourceId)) QuietLine(SourceNames.of(book.sourceId))
+        }
+        if (selecting) {
+            SelectMark(selected, Modifier.padding(horizontal = 12.dp))
+        } else {
+            IconButton(onClick = onMenu) {
+                Icon(Icons.Rounded.MoreVert, contentDescription = "Menu for ${book.title}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuietLine(text: String, modifier: Modifier = Modifier) {
+    Text(text, modifier = modifier, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+@Composable
+private fun SelectMark(selected: Boolean, modifier: Modifier = Modifier) {
+    Icon(
+        if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+        contentDescription = if (selected) "Selected" else "Not selected",
+        tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.size(26.dp)
+    )
+}
+
+@Composable
+private fun BookCover(
+    book: NovelEntity,
+    showTag: Boolean,
+    withMenu: Boolean,
+    selecting: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onMenu: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .then(if (selected) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Select")
+    ) {
+        Box {
+            NovelCover(book, modifier = Modifier.fillMaxWidth().aspectRatio(0.67f), cornerRadius = 14.dp, compactThumbnail = true)
+            if (showTag && book.id in LocalContentLook.current.nsfwIds) {
+                Surface(color = MaterialTheme.colorScheme.background, shape = RoundedCornerShape(8.dp), modifier = Modifier.align(Alignment.TopStart).padding(8.dp)) {
+                    NsfwTag(book.id)
+                }
+            }
+            if (selecting) {
+                Surface(color = MaterialTheme.colorScheme.background, shape = CircleShape, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+                    SelectMark(selected, Modifier.padding(2.dp))
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.Top) {
+            Column(modifier = Modifier.weight(1f).padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
-                    text = "CONTINUE READING",
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    novel.title,
-                    style = MaterialTheme.typography.titleMedium,
+                    book.title,
+                    style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface,
+                    minLines = 2,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    novel.author,
-                    style = MaterialTheme.typography.bodySmall,
+                    shortFactsLine(book),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Normal,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(Modifier.height(6.dp))
-                LinearProgressIndicator(
-                    progress = { novel.progressFraction },
-                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
-                )
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = if (novel.totalChapters > 0) "Ch. ${novel.lastReadChapterIndex + 1}/${novel.totalChapters} · ${(novel.progressFraction * 100).toInt()}%" else "Ready",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Surface(
-                        color = MaterialTheme.colorScheme.primary,
-                        shape = CircleShape,
-                        modifier = Modifier.height(38.dp).clip(CircleShape).clickable { onResume() }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(2.dp))
-                            Text("Read", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimary)
-                        }
-                    }
+                if (showsProgress(book)) ProgressLine(book.progressFraction)
+            }
+            if (withMenu && !selecting) {
+                IconButton(onClick = onMenu, modifier = Modifier.width(40.dp)) {
+                    Icon(Icons.Rounded.MoreVert, contentDescription = "Menu for ${book.title}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
     }
 }
 
-/** QuickNovel-inspired crisp list row calibrated for 360dp HD+ displays and 400-2,400+ chapter novels. */
 @Composable
-private fun QuickNovelListRow(
-    novel: NovelEntity,
-    selected: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-    onQuickAction: () -> Unit
+private fun NothingHere(
+    search: String,
+    shelf: String?,
+    view: LibraryContentView,
+    filtered: Boolean,
+    unsorted: Boolean,
+    onShowAll: () -> Unit
 ) {
-    val bg = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f) else MaterialTheme.colorScheme.surfaceContainer
-    Surface(
-        color = bg,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(
-            width = if (selected) 1.5.dp else 0.5.dp,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-    ) {
-        Row(
-            modifier = Modifier.padding(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            NovelCover(
-                novel = novel,
-                modifier = Modifier.width(58.dp).height(84.dp),
-                cornerRadius = 10.dp,
-                compactThumbnail = true
-            )
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = novel.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(Modifier.height(3.dp))
-                val chapterText = when {
-                    novel.isTrackedOnly -> "Needs EPUB · Ch. ${novel.lastReadChapterIndex + 1}/${novel.totalChapters.coerceAtLeast(1)}"
-                    novel.downloadedChapters > 0 && novel.downloadedChapters < novel.totalChapters ->
-                        "${novel.downloadedChapters}/${novel.totalChapters} Chapters"
-                    novel.totalChapters > 0 -> "${novel.totalChapters} Chapters"
-                    else -> novel.author
-                }
-                Text(
-                    text = chapterText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (novel.isTrackedOnly) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(4.dp))
-                SourceBadge(novel.sourceId)
-            }
-            Spacer(Modifier.width(6.dp))
-            // Unread pill badge like QuickNovel (+1452)
-            if (novel.unreadChapters > 0 && novel.totalChapters > 0) {
-                Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    shape = CircleShape
-                ) {
-                    Text(
-                        text = if (novel.unreadChapters > 9999) "+9999" else "+${novel.unreadChapters}",
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
-                Spacer(Modifier.width(2.dp))
-            }
-            IconButton(onClick = onQuickAction, modifier = Modifier.size(44.dp)) {
-                Icon(
-                    imageVector = when {
-                        novel.downloadedChapters > 0 || novel.sourceId == "local" -> Icons.Rounded.DownloadDone
-                        novel.isTrackedOnly -> Icons.Rounded.FolderOpen
-                        else -> Icons.Rounded.Download
-                    },
-                    contentDescription = if (novel.downloadedChapters > 0) "Open" else "Download",
-                    tint = if (novel.downloadedChapters > 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun LibraryGridCard(
-    novel: NovelEntity,
-    cols: Int,
-    selected: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit
-) {
-    val bgTint = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) else Color.Transparent
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val place = shelf ?: if (view == LibraryContentView.ALL) "your library" else view.displayName
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(bgTint)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(3.dp) // Constant padding prevents layout jump on selection!
+        modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp, horizontal = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Box {
-            NovelCover(
-                novel = novel,
-                modifier = Modifier.fillMaxWidth().aspectRatio(0.67f),
-                cornerRadius = if (cols == 4) 8.dp else 12.dp,
-                showBadges = cols <= 3,
-                compactThumbnail = cols >= 4
-            )
-            if (selected) {
-                Surface(
-                    color = if (isDark) Color.Black.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.90f),
-                    shape = CircleShape,
-                    modifier = Modifier.align(Alignment.TopStart).padding(5.dp)
-                ) {
-                    Icon(
-                        Icons.Rounded.CheckCircle,
-                        contentDescription = "Selected",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.height(4.dp))
+        Icon(Icons.Rounded.SearchOff, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(36.dp))
         Text(
-            text = novel.title,
-            style = when (cols) {
-                2 -> MaterialTheme.typography.titleSmall
-                3 -> MaterialTheme.typography.labelLarge
-                else -> MaterialTheme.typography.labelSmall
-            },
-            minLines = 2,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            color = MaterialTheme.colorScheme.onBackground
+            if (search.isNotEmpty()) "Nothing found for \"$search\"" else "No books here",
+            style = MaterialTheme.typography.titleLarge,
+            textAlign = TextAlign.Center
         )
-        if (cols <= 2) {
-            Spacer(Modifier.height(2.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                SourceBadge(novel.sourceId)
-                if (novel.lastReadAt > 0L && novel.totalChapters > 0) {
-                    Text(
-                        "${(novel.progressFraction * 100).toInt()}%",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
+        Text(
+            when {
+                search.isNotEmpty() && shelf == null && view == LibraryContentView.ALL -> "Check the spelling, or look for it in Discover."
+                search.isNotEmpty() -> "Only $place was searched."
+                filtered -> "No book in $place fits your filters."
+                view != LibraryContentView.ALL && unsorted -> "Some books are not sorted yet, so they only show under All."
+                else -> "Books you move to $place show up here."
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(4.dp))
+        SecondButton("Show all books", onClick = onShowAll)
+    }
+}
+
+@Composable
+private fun SelectionHeader(count: Int, allSelected: Boolean, onSelectAll: (Boolean) -> Unit, onClose: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 12.dp, top = 12.dp, bottom = 8.dp).heightIn(min = 52.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, contentDescription = "Stop selecting") }
+        Spacer(Modifier.width(4.dp))
+        Text("$count selected", style = MaterialTheme.typography.headlineMedium, maxLines = 1, modifier = Modifier.weight(1f).semantics { heading() })
+        TextButton(onClick = { onSelectAll(!allSelected) }, modifier = Modifier.heightIn(min = Dimens.Touch)) {
+            Text(if (allSelected) "Select none" else "Select all")
         }
+    }
+}
+
+@Composable
+private fun SelectionBar(onMove: () -> Unit, onNsfw: () -> Unit, onNotNsfw: () -> Unit, onFinished: () -> Unit, onMore: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface) {
+        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp)) {
+            BarAction("Move", Icons.AutoMirrored.Rounded.DriveFileMove, onMove, Modifier.weight(1f))
+            BarAction("NSFW", Icons.Rounded.VisibilityOff, onNsfw, Modifier.weight(1f))
+            BarAction("Not NSFW", Icons.Rounded.Visibility, onNotNsfw, Modifier.weight(1f))
+            BarAction("Finished", Icons.Rounded.TaskAlt, onFinished, Modifier.weight(1f))
+            BarAction("More", Icons.Rounded.MoreHoriz, onMore, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun BarAction(label: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 60.dp)
+            .padding(vertical = 8.dp)
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium.copy(letterSpacing = MaterialTheme.typography.bodyMedium.letterSpacing), maxLines = 1, softWrap = false)
     }
 }

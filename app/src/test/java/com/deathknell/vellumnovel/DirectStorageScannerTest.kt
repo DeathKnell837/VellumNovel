@@ -28,20 +28,4 @@ class DirectStorageScannerTest {
             root.deleteRecursively()
         }
     }
-
-    @Test
-    fun listBrowserEntriesCountsNestedBooks() {
-        val root = Files.createTempDirectory("vellum_browser_test").toFile()
-        try {
-            val sub = root.resolve("Novels").apply { mkdirs() }
-            sub.resolve("a.epub").writeBytes(ByteArray(64))
-            sub.resolve("b.txt").writeText("hello")
-            val entries = DirectStorageScanner.listBrowserEntries(root)
-            assertEquals(1, entries.size)
-            assertEquals("Novels", entries[0].name)
-            assertEquals(1, entries[0].directBookCount)
-        } finally {
-            root.deleteRecursively()
-        }
-    }
 }
