@@ -80,21 +80,24 @@ class SourceParsersTest {
         assertEquals("Ch 2", toc[1].title)
 
         val revHtml = """
-            <div class="review_box" id="review-1">
-                <a class="rev_author">Alice</a>
-                <span class="rev_score">4.5</span>
-                <div class="review_comment"><div class="spoiler">Secret twist</div>Loved every chapter so far!</div>
+            <div class="w-comments-item" id="comment-1">
+                <a id="revname" href="/profile/1/">Alice</a>
+                <i class="userreview fa fa-star"></i><i class="userreview fa fa-star"></i><i class="userreview fa fa-star"></i>
+                <i class="userreview fa fa-star"></i><i class="userreview fa fa-star-half-o"></i>
+                <div class="w-comments-item-text"><div class="sp-wrap">Secret twist</div>Loved every chapter so far!<span class="read-more-review">more</span></div>
             </div>
         """.trimIndent()
         val revs = sh.parseReviewsHtml(revHtml)
         assertEquals(1, revs.size)
         assertEquals("Alice", revs[0].author)
+        assertEquals(4.5f, revs[0].rating5, 0.01f)
+        assertFalse(revs[0].body.endsWith("more"))
         assertTrue(revs[0].containsSpoilers)
 
         val chHtml = """<div class="chp_raw"><p>Chapter body.</p></div><div class="wi_authornotes">Thanks!</div>"""
         val chOut = sh.parseChapterHtml(chHtml)
         assertTrue(chOut.contains("Chapter body."))
-        assertTrue(chOut.contains("Author's Note"))
+        assertTrue(chOut.contains("Author's note"))
     }
 
     @Test
@@ -102,20 +105,20 @@ class SourceParsersTest {
         val rr = RoyalRoadSource(client)
         val listJson = """
             {"paginate":{"total":50,"perPage":20,"page":1},"data":[
-                {"id":21220,"title":"Mother of Learning","description":"<p>Time loop mage.</p>","averageRating":4.82,"status":"COMPLETED","authorInfo":{"username":"nobody103"},"tags":[{"name":"Fantasy","type":"Genre"},{"name":"Time Loop","type":"Tag"},{"name":"Gore","type":"Warning"}]}
+                {"id":990001,"title":"The Clockmaker's Loop","description":"<p>Time loop mage.</p>","averageRating":4.82,"status":"COMPLETED","authorInfo":{"username":"inkwright"},"tags":[{"name":"Fantasy","type":"Genre"},{"name":"Time Loop","type":"Tag"},{"name":"Gore","type":"Warning"}]}
             ]}
         """.trimIndent()
         val list = rr.parseListJson(listJson, requestedPage = 1)
         assertEquals(1, list.size)
-        assertEquals("Mother of Learning", list[0].title)
+        assertEquals("The Clockmaker's Loop", list[0].title)
         assertFalse(list[0].tags.contains("Gore"))
         assertTrue(rr.parseListJson(listJson, requestedPage = 3).isEmpty())
 
         val detailJson = """
             {
-              "id":21220,"slug":"mother-of-learning","title":"Mother of Learning",
+              "id":990001,"slug":"the-clockmakers-loop","title":"The Clockmaker's Loop",
               "description":"<p>Best loop.</p>","averageRating":4.82,"status":"COMPLETED",
-              "authorInfo":{"username":"nobody103"},
+              "authorInfo":{"username":"inkwright"},
               "tags":[{"name":"Fantasy","type":"Genre"},{"name":"Violence","type":"Warning"}],
               "advancedScores":{"storyScore":4.9,"styleScore":4.6,"grammarScore":9.0,"characterScore":4.7},
               "advancedStats":{"totalViews":1000000,"followers":50000,"favorites":25000,"ratings":4000,"wordCount":800000},
@@ -126,7 +129,7 @@ class SourceParsersTest {
               ]
             }
         """.trimIndent()
-        val details = rr.parseDetailJson(detailJson, null, NovelEntity(id = "rr_21220", sourceId = "royalroad", externalId = "21220", title = "MoL"))
+        val details = rr.parseDetailJson(detailJson, null, NovelEntity(id = "rr_990001", sourceId = "royalroad", externalId = "990001", title = "MoL"))
         assertEquals(1, details.chapters.size)
         assertEquals("Ch 1", details.chapters[0].title)
         assertEquals(listOf("Violence"), details.richStats?.contentWarnings)

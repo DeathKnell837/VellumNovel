@@ -141,6 +141,10 @@ data class AppPreferences(
     val updates: UpdatePrefs = UpdatePrefs(),
     /** Moves a book to Reading when it is opened and to Completed after its last chapter. */
     val autoShelves: Boolean = true,
+    /** Sort, shelf and filters of the library page, written by LibraryChoices. */
+    val libraryChoices: String = "",
+    /** Built-in sources the reader switched off, by id. */
+    val sourcesOff: Set<String> = emptySet(),
     val isLoaded: Boolean = false
 )
 
@@ -187,6 +191,7 @@ class PreferencesStore(private val context: Context) {
         val TASTE_HIDE_READ = booleanPreferencesKey("taste_hide_read")
         val TASTE_HIDE_LIBRARY = booleanPreferencesKey("taste_hide_library")
         val TASTE_LIKED = stringPreferencesKey("taste_liked")
+        val SOURCES_OFF = stringPreferencesKey("sources_off")
         val TASTE_AVOIDED = stringPreferencesKey("taste_avoided")
         val TASTE_MIN_CHAPTERS = intPreferencesKey("taste_min_chapters")
 
@@ -194,6 +199,7 @@ class PreferencesStore(private val context: Context) {
         val UPDATE_WIFI_ONLY = booleanPreferencesKey("update_wifi_only")
         val UPDATE_NOTIFY = booleanPreferencesKey("update_notify")
         val AUTO_SHELVES = booleanPreferencesKey("auto_shelves")
+        val LIBRARY_CHOICES = stringPreferencesKey("library_choices")
         val DONE_ONCE = stringSetPreferencesKey("done_once")
 
         val TTS_SPEED = floatPreferencesKey("tts_speed")
@@ -241,6 +247,8 @@ class PreferencesStore(private val context: Context) {
             taste = readTaste(p),
             updates = readUpdates(p),
             autoShelves = p[Keys.AUTO_SHELVES] ?: true,
+            libraryChoices = p[Keys.LIBRARY_CHOICES] ?: "",
+            sourcesOff = p[Keys.SOURCES_OFF].orEmpty().split(',').filter { it.isNotEmpty() }.toSet(),
             isLoaded = true
         )
     }
@@ -306,7 +314,14 @@ class PreferencesStore(private val context: Context) {
         p[Keys.UPDATE_NOTIFY] = v.notify
     }
 
+    suspend fun setSourceOn(id: String, on: Boolean) = context.vellumDataStore.edit { p ->
+        val off = p[Keys.SOURCES_OFF].orEmpty().split(',').filter { it.isNotEmpty() }.toSet()
+        p[Keys.SOURCES_OFF] = (if (on) off - id else off + id).joinToString(",")
+    }
+
     suspend fun updateAutoShelves(enabled: Boolean) = context.vellumDataStore.edit { it[Keys.AUTO_SHELVES] = enabled }
+
+    suspend fun updateLibraryChoices(encoded: String) = context.vellumDataStore.edit { it[Keys.LIBRARY_CHOICES] = encoded }
 
     /** Runs [block] a single time in the life of the install, for one-off library repairs. */
     suspend fun runOnce(name: String, block: suspend () -> Unit) {

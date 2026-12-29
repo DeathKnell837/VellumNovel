@@ -3,6 +3,8 @@ package com.deathknell.vellumnovel.data.extensions
 import com.deathknell.vellumnovel.data.local.ExtensionRepoEntity
 import com.deathknell.vellumnovel.data.local.InstalledExtensionEntity
 import com.deathknell.vellumnovel.data.local.VellumDatabase
+import com.deathknell.vellumnovel.data.network.PlainError
+import com.deathknell.vellumnovel.data.network.PlainException
 import com.deathknell.vellumnovel.data.network.ResilientHttpClient
 import com.deathknell.vellumnovel.data.sources.SourceRegistry
 import kotlinx.coroutines.CoroutineScope
@@ -14,18 +16,45 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 class ExtensionManager(
     private val database: VellumDatabase,
     private val httpClient: ResilientHttpClient,
     private val sourceRegistry: SourceRegistry,
-    private val appScope: CoroutineScope
+    private val appScope: CoroutineScope,
+    /** Keeps what each added list offers, so the lists are still there after the app was closed. */
+    private val catalogDir: File? = null
 ) {
     private val _catalogByRepo = MutableStateFlow<Map<Long, List<VellumExtensionSpec>>>(emptyMap())
     val catalogByRepo: StateFlow<Map<Long, List<VellumExtensionSpec>>> = _catalogByRepo.asStateFlow()
 
     private val _syncingRepos = MutableStateFlow(false)
     val syncingRepos: StateFlow<Boolean> = _syncingRepos.asStateFlow()
+
+    init {
+        appScope.launch(Dispatchers.IO) { loadSavedCatalogs() }
+    }
+
+    private suspend fun loadSavedCatalogs() {
+        val dir = catalogDir ?: return
+        for (repo in database.extensionRepoDao().getAllOnce()) {
+            val saved = runCatching { ExtensionRepoParser.parseRepoPayload(File(dir, "${repo.id}.json").readText()).getOrThrow() }.getOrNull()
+            if (saved != null) _catalogByRepo.update { if (repo.id in it) it else it + (repo.id to saved.sources) }
+        }
+    }
+
+    private fun keepCatalog(repoId: Long, index: ExtensionRepoIndex) {
+        _catalogByRepo.update { it + (repoId to index.sources) }
+        val dir = catalogDir ?: return
+        runCatching {
+            dir.mkdirs()
+            // Written beside the old one first, so a crash can't leave half a file.
+            val part = File(dir, "$repoId.part")
+            part.writeText(ExtensionRepoParser.json.encodeToString(ExtensionRepoIndex.serializer(), index))
+            part.renameTo(File(dir, "$repoId.json"))
+        }
+    }
 
     fun observeRepos(): Flow<List<ExtensionRepoEntity>> = database.extensionRepoDao().observeAll()
 
@@ -38,9 +67,7 @@ class ExtensionManager(
     suspend fun addRepo(rawUrl: String): Result<ExtensionRepoEntity> = withContext(Dispatchers.IO) {
         runCatching {
             val url = rawUrl.trim()
-            require(url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)) {
-                "Enter a valid http(s) repository JSON URL."
-            }
+            if (!looksLikeAddress(url)) throw PlainException(NOT_AN_ADDRESS)
             val payload = httpClient.getString(url, maxRetries = 1)
             val parsed = ExtensionRepoParser.parseRepoPayload(payload, fallbackName = hostName(url)).getOrThrow()
             val existing = database.extensionRepoDao().getByUrl(url)
@@ -57,7 +84,7 @@ class ExtensionManager(
             val savedId = database.extensionRepoDao().upsert(entity)
             val resolvedId = if (savedId > 0L) savedId else entity.id
             val finalEntity = entity.copy(id = resolvedId)
-            _catalogByRepo.update { it + (resolvedId to parsed.sources) }
+            keepCatalog(resolvedId, parsed)
             finalEntity
         }
     }
@@ -75,12 +102,12 @@ class ExtensionManager(
                     lastError = null
                 )
             )
-            _catalogByRepo.update { it + (repo.id to parsed.sources) }
+            keepCatalog(repo.id, parsed)
             parsed.sources.size
         }.onFailure { err ->
             runCatching {
                 database.extensionRepoDao().update(
-                    repo.copy(lastError = err.message ?: "Sync failed")
+                    repo.copy(lastError = PlainError.of(err))
                 )
             }
         }
@@ -107,6 +134,7 @@ class ExtensionManager(
     suspend fun removeRepo(repo: ExtensionRepoEntity) = withContext(Dispatchers.IO) {
         database.extensionRepoDao().delete(repo)
         _catalogByRepo.update { it - repo.id }
+        catalogDir?.let { File(it, "${repo.id}.json").delete() }
     }
 
     suspend fun installSpec(spec: VellumExtensionSpec, repoUrl: String = ""): Result<InstalledExtensionEntity> =
@@ -127,9 +155,7 @@ class ExtensionManager(
                         baseUrl = spec.normalizedBaseUrl()
                     )
                 }
-                require(resolved.name.isNotBlank() && resolved.baseUrl.isNotBlank()) {
-                    "Extension must have both a name and base URL."
-                }
+                if (resolved.name.isBlank() || resolved.baseUrl.isBlank()) throw PlainException(ExtensionRepoParser.NOT_A_SOURCE)
                 val now = System.currentTimeMillis()
                 val existing = database.installedExtensionDao().getById(resolved.id)
                 val entity = InstalledExtensionEntity(
@@ -165,7 +191,7 @@ class ExtensionManager(
     suspend fun importFromTextOrUrl(input: String): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
             val trimmed = input.trim()
-            require(trimmed.isNotEmpty()) { "Paste JSON content or a JSON URL first." }
+            if (trimmed.isEmpty()) throw PlainException(NOT_AN_ADDRESS)
             val rawJson = if (trimmed.startsWith("http://", ignoreCase = true) ||
                 trimmed.startsWith("https://", ignoreCase = true)
             ) {
@@ -181,6 +207,30 @@ class ExtensionManager(
                 installedCount++
             }
             installedCount
+        }
+    }
+
+    /**
+     * Adds whatever is at [rawUrl]: one source, a list to pick sources from, or a novel site the app
+     * can read by itself.
+     */
+    suspend fun addFromAddress(rawUrl: String): Result<AddedSource> = withContext(Dispatchers.IO) {
+        runCatching {
+            val typed = rawUrl.trim()
+            if ('.' !in typed || typed.any { it.isWhitespace() }) throw PlainException(NOT_AN_ADDRESS)
+            val url = if (looksLikeAddress(typed)) typed else "https://$typed"
+            val payload = httpClient.getString(url, sourceDisplayName = hostName(url), maxRetries = 1)
+            if (payload.trimStart('\uFEFF', ' ', '\n', '\r').firstOrNull() in setOf('{', '[')) {
+                val index = ExtensionRepoParser.parseRepoPayload(payload, fallbackName = hostName(url)).getOrThrow()
+                if (index.sources.size == 1) AddedSource.One(installSpec(index.sources[0], url).getOrThrow().name)
+                else addRepo(url).getOrThrow().let { AddedSource.Several(it.id, it.name, it.sourceCount) }
+            } else {
+                val (spec, _) = ExtensionPresets.autoDetectSpec(url, payload)
+                if (!testSpec(spec).success) {
+                    throw PlainException("The app can't find any novels on that page. If someone made a source file for this site, add that instead.")
+                }
+                AddedSource.One(installSpec(spec).getOrThrow().name)
+            }
         }
     }
 
@@ -219,7 +269,7 @@ class ExtensionManager(
     suspend fun testSpec(spec: VellumExtensionSpec): ExtensionTestReport = withContext(Dispatchers.IO) {
         val start = System.currentTimeMillis()
         try {
-            require(spec.baseUrl.isNotBlank()) { "Base URL is required." }
+            if (spec.baseUrl.isBlank()) throw PlainException(NOT_AN_ADDRESS)
             val source = DynamicJsonSource(
                 spec.copy(id = spec.normalizedId(), baseUrl = spec.normalizedBaseUrl()),
                 httpClient
@@ -259,7 +309,7 @@ class ExtensionManager(
                 sampleTitles = emptyList(),
                 coversFound = 0,
                 latencyMs = latency,
-                message = e.message ?: "Unable to reach source."
+                message = PlainError.of(e)
             )
         }
     }
@@ -270,7 +320,18 @@ class ExtensionManager(
             .ifBlank { "Custom Repo" }
 
     companion object {
+        private const val NOT_AN_ADDRESS = "That doesn't look like a web address. It should start with https://"
+
+        private fun looksLikeAddress(s: String) =
+            s.startsWith("http://", ignoreCase = true) || s.startsWith("https://", ignoreCase = true)
+
         const val OFFICIAL_EXAMPLE_REPO_URL =
             "https://raw.githubusercontent.com/DeathKnell837/VellumNovel/main/docs/extensions/index.json"
     }
+}
+
+/** What adding an address brought in. */
+sealed interface AddedSource {
+    data class One(val name: String) : AddedSource
+    data class Several(val listId: Long, val name: String, val count: Int) : AddedSource
 }

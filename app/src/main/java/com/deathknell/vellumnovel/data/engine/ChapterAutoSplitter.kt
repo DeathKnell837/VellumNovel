@@ -10,12 +10,21 @@ data class SplitChapter(
 
 object ChapterAutoSplitter {
 
+    private const val MARKER = "(?:chapter|chap\\.?|ch\\.?|episode|book|part|act|volume|vol\\.?|canto|section)"
+    private const val ROMAN = "(?=[ivxlcdm])m{0,3}(?:cm|cd|d?c{0,3})(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})"
+    private const val NUMBER_WORD = "(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|" +
+        "sixteen|seventeen|eighteen|nineteen|(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[- ](?:one|two|three|four|" +
+        "five|six|seven|eight|nine))?|hundred|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|final)"
+
+    // The word after "part" or "book" has to be a number, or "Part of him wanted to run" becomes a chapter.
     private val CHAPTER_HEADING_PATTERNS = listOf(
-        Regex("^\\s*(chapter|chap\\.?|book|part|act|volume|vol\\.?|canto|section)\\s+([0-9]+|[ivxlcdm]+|[a-z]+)\\b.*$", RegexOption.IGNORE_CASE),
+        Regex("^\\s*(?:$MARKER\\s*[0-9]+|$MARKER\\s+(?:$ROMAN|$NUMBER_WORD))(?![a-z0-9]).*$", RegexOption.IGNORE_CASE),
+        Regex("^\\s*第\\s*[0-9零一二三四五六七八九十百千]+\\s*[章话話回].*$"),
         Regex("^\\s*(prologue|epilogue|preface|introduction|foreword|afterword|interlude)\\b.*$", RegexOption.IGNORE_CASE),
         Regex("^\\s*#{1,3}\\s+(.+)$"),
         Regex("^\\s*([IVXLCDM]{1,6})\\.?\\s*$")
     )
+    private val SENTENCE_END = Regex("[.,;]\\s*$")
 
     private val GUTENBERG_START = Regex("\\*{2,}\\s*START OF (THE|THIS) PROJECT GUTENBERG EBOOK.*?\\*{2,}", RegexOption.IGNORE_CASE)
     private val GUTENBERG_END = Regex("\\*{2,}\\s*END OF (THE|THIS) PROJECT GUTENBERG EBOOK.*?\\*{2,}", RegexOption.IGNORE_CASE)
@@ -42,7 +51,8 @@ object ChapterAutoSplitter {
                 if (!prevBlank || !nextBlank) continue
             }
             val matched = CHAPTER_HEADING_PATTERNS.dropLast(1).any { it.matches(line) } || isRomanOnly
-            if (matched) {
+            // "Chapter 12 was where he had stopped reading the night before." is a sentence.
+            if (matched && !(line.length > 45 && SENTENCE_END.containsMatchIn(line))) {
                 val cleanTitle = line.removePrefix("###").removePrefix("##").removePrefix("#").trim()
                 // Ignore very close duplicate headings (e.g. from Table of Contents block)
                 headingIndices.add(i to cleanTitle)
@@ -61,9 +71,9 @@ object ChapterAutoSplitter {
 
         if (realHeadings.size >= 2) {
             val chapters = mutableListOf<SplitChapter>()
-            // If meaningful intro exists before first heading (>150 words), keep as Opening / Front Matter
+            // Text before the first heading is kept unless it is only a line or two.
             val preamble = lines.subList(0, realHeadings.first().first).joinToString("\n").trim()
-            if (AutoFixEngine.countWords(preamble) >= 150) {
+            if (AutoFixEngine.countWords(preamble) >= 60) {
                 chapters.add(SplitChapter("Opening", preamble))
             }
             for (idx in realHeadings.indices) {

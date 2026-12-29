@@ -70,12 +70,12 @@ class ExtensionEngineTest {
         val tachiyomiJson = """[{"name":"MangaFoo","pkg":"eu.kanade.tachiyomi.extension.en.foo","apk":"foo.apk","version":"1.2"}]"""
         val tRes = ExtensionRepoParser.parseRepoPayload(tachiyomiJson)
         assertTrue(tRes.isFailure)
-        assertTrue(tRes.exceptionOrNull()!!.message!!.contains("Tachiyomi/Mihon APK"))
+        assertTrue(tRes.exceptionOrNull()!!.message!!.contains("another reader app"))
 
         val lnReaderJson = """[{"id":"foo","name":"Foo","site":"https://foo.example","pluginUrl":"https://foo.example/plugin.js"}]"""
         val lRes = ExtensionRepoParser.parseRepoPayload(lnReaderJson)
         assertTrue(lRes.isFailure)
-        assertTrue(lRes.exceptionOrNull()!!.message!!.contains("LNReader"))
+        assertTrue(lRes.exceptionOrNull()!!.message!!.contains("another reader app"))
     }
 
     @Test

@@ -1,6 +1,6 @@
 {
-  "name": "VellumNovel Official Examples",
-  "description": "Free, public-domain example sources demonstrating VellumNovel's Tachiyomi-style JSON extension format.",
+  "name": "Free classics",
+  "description": "Old books anyone may read and share.",
   "sources": [
     {
       "id": "standard_ebooks",
@@ -8,9 +8,9 @@
       "shortName": "Std Ebooks",
       "iconLabel": "SE",
       "accentColor": "#5E9B8A",
-      "version": 1,
+      "version": 2,
       "lang": "en",
-      "description": "Carefully formatted public-domain classics, fiction & literature.",
+      "description": "Well-made editions of old books anyone may read.",
       "baseUrl": "https://standardebooks.org",
       "browseUrl": "{baseUrl}/ebooks?page={page}&sort={sort}",
       "searchUrl": "{baseUrl}/ebooks?query={query}&page={page}",
@@ -26,7 +26,7 @@
       "detailSynopsisSelector": "section#description, [property='schema:description']",
       "detailTagsSelector": "ul.tags li a",
       "chapterItemSelector": "a[href$='/text/single-page']",
-      "contentSelector": "article",
+      "contentSelector": "main",
       "removeSelectors": [
         "header",
         "nav",
@@ -34,43 +34,22 @@
         "[hidden]"
       ],
       "sorts": [
-        { "label": "Newest", "value": "newest" },
-        { "label": "Author A-Z", "value": "author-alpha" },
-        { "label": "Reading Ease", "value": "reading-ease" },
-        { "label": "Shortest", "value": "length" }
-      ],
-      "supportsPagination": true
-    },
-    {
-      "id": "standard_ebooks_sff",
-      "name": "SE Fantasy & Sci-Fi",
-      "shortName": "SE Sci-Fi",
-      "iconLabel": "SF",
-      "accentColor": "#6366F1",
-      "version": 1,
-      "lang": "en",
-      "description": "Public-domain science fiction & fantasy editions from Standard Ebooks.",
-      "baseUrl": "https://standardebooks.org",
-      "browseUrl": "{baseUrl}/subjects/science-fiction?page={page}",
-      "searchUrl": "{baseUrl}/ebooks?query={query}&page={page}",
-      "searchMethod": "GET",
-      "listItemSelector": "ol.ebooks-list li[typeof='schema:Book']",
-      "listTitleSelector": "p a[property='schema:url'] span[property='schema:name'], p a",
-      "listUrlSelector": "p a[property='schema:url'], a[href^='/ebooks/']",
-      "listCoverSelector": "img",
-      "listAuthorSelector": "p.author a, p.author",
-      "detailTitleSelector": "h1",
-      "detailAuthorSelector": "p.author a, p.author",
-      "detailCoverSelector": "picture img",
-      "detailSynopsisSelector": "section#description, [property='schema:description']",
-      "detailTagsSelector": "ul.tags li a",
-      "chapterItemSelector": "a[href$='/text/single-page']",
-      "contentSelector": "article",
-      "removeSelectors": [
-        "header",
-        "nav",
-        "footer",
-        "[hidden]"
+        {
+          "label": "Newest",
+          "value": "newest"
+        },
+        {
+          "label": "Author A-Z",
+          "value": "author-alpha"
+        },
+        {
+          "label": "Reading Ease",
+          "value": "reading-ease"
+        },
+        {
+          "label": "Shortest",
+          "value": "length"
+        }
       ],
       "supportsPagination": true
     }
