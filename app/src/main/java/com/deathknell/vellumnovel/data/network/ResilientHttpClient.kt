@@ -1,39 +1,57 @@
 package com.deathknell.vellumnovel.data.network
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.webkit.CookieManager
 import android.webkit.WebSettings
 import com.deathknell.vellumnovel.data.local.SourceHealthDao
 import com.deathknell.vellumnovel.data.local.SourceHealthEntity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.Credentials
 import okhttp3.FormBody
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import java.io.IOException
 import java.nio.charset.Charset
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlin.random.Random
 
-class BrowserCheckRequiredException(
-    val targetUrl: String,
-    val sourceName: String
-) : IOException("$sourceName requires a quick browser verification check.")
-
+/**
+ * Every request of the app goes through here: one user agent, one cookie store shared with the in-app
+ * browser, a gentle pace for each site, and errors that [PlainError] can put into words.
+ */
 class ResilientHttpClient(
     private val sourceHealthDao: SourceHealthDao? = null,
-    val okHttpClient: OkHttpClient = defaultOkHttpClient()
+    val okHttpClient: OkHttpClient = defaultOkHttpClient(),
+    /** Shortest time between two requests to the same site. */
+    private val minGapMs: Long = 250L
 ) {
+    private val nextSlot = ConcurrentHashMap<String, Long>()
+    private val healthWritten = ConcurrentHashMap<String, Pair<String, Long>>()
+
+    /**
+     * [checkUrl] is the page to open when the site wants its human check. Give it whenever [url]
+     * is not a page a person can look at.
+     */
     suspend fun getString(
         url: String,
         sourceId: String? = null,
@@ -41,18 +59,11 @@ class ResilientHttpClient(
         basicAuthUser: String? = null,
         basicAuthPass: String? = null,
         maxRetries: Int = 2,
-        headers: Map<String, String> = emptyMap()
+        headers: Map<String, String> = emptyMap(),
+        checkUrl: String? = null
     ): String {
-        val bytes = getBytes(
-            url = url,
-            sourceId = sourceId,
-            sourceDisplayName = sourceDisplayName,
-            basicAuthUser = basicAuthUser,
-            basicAuthPass = basicAuthPass,
-            maxRetries = maxRetries,
-            headers = headers
-        )
-        return decodeSmart(bytes.first, bytes.second)
+        val (bytes, type) = getBytes(url, sourceId, sourceDisplayName, basicAuthUser, basicAuthPass, maxRetries, headers, checkUrl)
+        return decodeSmart(bytes, type)
     }
 
     suspend fun getBytes(
@@ -62,27 +73,14 @@ class ResilientHttpClient(
         basicAuthUser: String? = null,
         basicAuthPass: String? = null,
         maxRetries: Int = 2,
-        headers: Map<String, String> = emptyMap()
-    ): Pair<ByteArray, String?> = executeWithRetry(
-        url = url,
-        sourceId = sourceId,
-        sourceDisplayName = sourceDisplayName,
-        maxRetries = maxRetries,
-        buildRequest = {
-            Request.Builder()
-                .url(url)
-                .header("User-Agent", effectiveUserAgent())
-                .header("Accept", DEFAULT_ACCEPT)
-                .header("Accept-Language", DEFAULT_ACCEPT_LANGUAGE)
-                .apply {
-                    if (!basicAuthUser.isNullOrBlank()) {
-                        header("Authorization", Credentials.basic(basicAuthUser, basicAuthPass.orEmpty()))
-                    }
-                    headers.forEach { (k, v) -> header(k, v) }
-                }
-                .build()
+        headers: Map<String, String> = emptyMap(),
+        checkUrl: String? = null
+    ): Pair<ByteArray, String?> = executeWithRetry(url, checkUrl ?: url, sourceId, sourceDisplayName, maxRetries) {
+        if (!basicAuthUser.isNullOrBlank()) {
+            header("Authorization", Credentials.basic(basicAuthUser, basicAuthPass.orEmpty()))
         }
-    )
+        headers.forEach { (k, v) -> header(k, v) }
+    }
 
     suspend fun postForm(
         url: String,
@@ -90,13 +88,11 @@ class ResilientHttpClient(
         sourceId: String? = null,
         sourceDisplayName: String? = null,
         maxRetries: Int = 1,
-        headers: Map<String, String> = emptyMap()
+        headers: Map<String, String> = emptyMap(),
+        checkUrl: String? = null
     ): String {
-        val body = FormBody.Builder().apply {
-            formFields.forEach { (k, v) -> add(k, v) }
-        }.build()
-        val bytes = postRaw(url, body, sourceId, sourceDisplayName, maxRetries, headers)
-        return decodeSmart(bytes.first, bytes.second)
+        val body = FormBody.Builder().apply { formFields.forEach { (k, v) -> add(k, v) } }.build()
+        return postRaw(url, body, sourceId, sourceDisplayName, maxRetries, headers, checkUrl)
     }
 
     suspend fun postJson(
@@ -105,11 +101,11 @@ class ResilientHttpClient(
         sourceId: String? = null,
         sourceDisplayName: String? = null,
         maxRetries: Int = 1,
-        headers: Map<String, String> = emptyMap()
+        headers: Map<String, String> = emptyMap(),
+        checkUrl: String? = null
     ): String {
         val body = jsonBody.toRequestBody("application/json; charset=utf-8".toMediaType())
-        val bytes = postRaw(url, body, sourceId, sourceDisplayName, maxRetries, headers)
-        return decodeSmart(bytes.first, bytes.second)
+        return postRaw(url, body, sourceId, sourceDisplayName, maxRetries, headers, checkUrl)
     }
 
     private suspend fun postRaw(
@@ -118,181 +114,168 @@ class ResilientHttpClient(
         sourceId: String?,
         sourceDisplayName: String?,
         maxRetries: Int,
-        headers: Map<String, String>
-    ): Pair<ByteArray, String?> = executeWithRetry(
-        url = url,
-        sourceId = sourceId,
-        sourceDisplayName = sourceDisplayName,
-        maxRetries = maxRetries,
-        buildRequest = {
-            Request.Builder()
-                .url(url)
-                .post(body)
-                .header("User-Agent", effectiveUserAgent())
-                .header("Accept", DEFAULT_ACCEPT)
-                .header("Accept-Language", DEFAULT_ACCEPT_LANGUAGE)
-                .apply { headers.forEach { (k, v) -> header(k, v) } }
-                .build()
+        headers: Map<String, String>,
+        checkUrl: String?
+    ): String {
+        val (bytes, type) = executeWithRetry(url, checkUrl ?: url, sourceId, sourceDisplayName, maxRetries) {
+            post(body)
+            headers.forEach { (k, v) -> header(k, v) }
         }
-    )
+        return decodeSmart(bytes, type)
+    }
 
     private suspend fun executeWithRetry(
         url: String,
+        checkUrl: String,
         sourceId: String?,
         sourceDisplayName: String?,
         maxRetries: Int,
-        buildRequest: () -> Request
+        build: Request.Builder.() -> Unit
     ): Pair<ByteArray, String?> = withContext(Dispatchers.IO) {
+        val target = url.toHttpUrlOrNull() ?: throw PlainException("That web address doesn't look right.")
+        val name = sourceDisplayName ?: sourceId ?: target.host
         var attempt = 0
-        var lastException: Exception? = null
-        val startMs = System.currentTimeMillis()
-
-        while (attempt <= maxRetries) {
-            try {
-                okHttpClient.newCall(buildRequest()).execute().use { response ->
-                    val code = response.code
-                    if (code in 200..299) {
-                        val contentType = response.header("Content-Type")
-                        val bodyBytes = response.body?.bytes() ?: ByteArray(0)
-                        val latency = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
-                        recordHealth(sourceId, sourceDisplayName, success = true, latencyMs = latency, error = null)
-                        return@withContext bodyBytes to contentType
-                    }
-
-                    // Detect browser verification challenge immediately without retrying
-                    if (code == 403 || code == 503) {
-                        val cfMitigated = response.header("cf-mitigated") != null
-                        val bodyHead = runCatching {
-                            val raw = response.body?.bytes() ?: ByteArray(0)
-                            String(raw, 0, minOf(raw.size, 4096), StandardCharsets.UTF_8)
-                        }.getOrDefault("")
-                        if (isCloudflareChallenge(cfMitigated, bodyHead)) {
-                            val latency = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
-                            recordHealth(sourceId, sourceDisplayName, success = false, latencyMs = latency, error = "Browser check")
-                            throw BrowserCheckRequiredException(url, sourceDisplayName ?: sourceId ?: "Source")
-                        }
-                    }
-
-                    val retryable = code == 429 || code in 500..599
-                    val err = IOException("HTTP $code for $url")
-                    if (!retryable || attempt == maxRetries) {
-                        val latency = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
-                        recordHealth(sourceId, sourceDisplayName, success = false, latencyMs = latency, error = "HTTP $code")
-                        throw err
-                    }
-                    lastException = err
-                }
-            } catch (b: BrowserCheckRequiredException) {
-                throw b
-            } catch (e: IOException) {
-                lastException = e
-                if (attempt == maxRetries) {
+        while (true) {
+            waitForTurn(target.host)
+            val startMs = System.currentTimeMillis()
+            val failure: IOException = try {
+                val request = baseRequest(target).apply(build).build()
+                okHttpClient.newCall(request).await().use { response ->
                     val latency = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
-                    recordHealth(sourceId, sourceDisplayName, success = false, latencyMs = latency, error = e.message ?: "Network error")
-                    throw e
+                    if (response.isSuccessful && !isChallengeHeader(response)) {
+                        val bytes = response.body?.bytes() ?: ByteArray(0)
+                        recordHealth(sourceId, sourceDisplayName, true, latency, null)
+                        return@withContext bytes to response.header("Content-Type")
+                    }
+                    if (isSiteCheck(response)) {
+                        recordHealth(sourceId, sourceDisplayName, false, latency, HEALTH_SITE_CHECK)
+                        throw BrowserCheckRequiredException(checkUrl, name)
+                    }
+                    SiteAnswerException(response.code, url, response.header("Retry-After")?.trim()?.toLongOrNull() ?: 0L)
                 }
+            } catch (check: BrowserCheckRequiredException) {
+                throw check
+            } catch (e: IOException) {
+                if (looksOnline() == false) throw OfflineException(e)
+                e
             }
-            val backoffMs = (350L shl attempt) + Random.nextLong(50L, 250L)
-            delay(backoffMs)
+
+            val retryAfter = (failure as? SiteAnswerException)?.retryAfterSec ?: 0L
+            val worthRetrying = when (failure) {
+                is SiteAnswerException -> (failure.code == 429 || failure.code in 500..599) && retryAfter <= MAX_WAIT_SEC
+                else -> true
+            }
+            if (!worthRetrying || attempt >= maxRetries) {
+                if (retryAfter > 0L) nextSlot[target.host] = System.currentTimeMillis() + minOf(retryAfter, 60L) * 1000L
+                recordHealth(sourceId, sourceDisplayName, false, System.currentTimeMillis() - startMs, PlainError.kind(failure).name)
+                throw failure
+            }
+            val slow = if ((failure as? SiteAnswerException)?.code == 429) 2_000L else 350L
+            delay(maxOf(retryAfter * 1000L, slow shl attempt) + Random.nextLong(50L, 250L))
             attempt++
         }
-        throw lastException ?: IOException("Failed to fetch $url")
+        @Suppress("UNREACHABLE_CODE")
+        error("unreachable")
     }
 
+    private fun baseRequest(url: HttpUrl): Request.Builder = Request.Builder()
+        .url(url)
+        .header("User-Agent", effectiveUserAgent())
+        .header("Accept", DEFAULT_ACCEPT)
+        .header("Accept-Language", DEFAULT_ACCEPT_LANGUAGE)
+
+    /** Requests to one site leave one after another with a small gap, also when many parts of the app ask at once. */
+    private suspend fun waitForTurn(host: String) {
+        if (minGapMs <= 0L) return
+        var wait = 0L
+        nextSlot.compute(host) { _, slot ->
+            val now = System.currentTimeMillis()
+            val mine = maxOf(now, slot ?: 0L)
+            wait = mine - now
+            mine + minGapMs
+        }
+        if (wait > 0L) delay(wait)
+    }
+
+    private suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
+        cont.invokeOnCancellation { runCatching { cancel() } }
+        enqueue(object : Callback {
+            override fun onResponse(call: Call, response: Response) {
+                if (cont.isActive) cont.resume(response) else response.close()
+            }
+
+            override fun onFailure(call: Call, e: IOException) {
+                if (cont.isActive) cont.resumeWithException(e)
+            }
+        })
+    }
+
+    /** Quick look at one address. Sites that refuse HEAD get a normal request. */
     suspend fun headOk(url: String, sourceId: String? = null, sourceDisplayName: String? = null): Pair<Boolean, Long> =
         withContext(Dispatchers.IO) {
             val start = System.currentTimeMillis()
+            fun took() = (System.currentTimeMillis() - start).coerceAtLeast(1L)
             try {
-                val headReq = Request.Builder()
-                    .url(url)
-                    .head()
-                    .header("User-Agent", effectiveUserAgent())
-                    .header("Accept", DEFAULT_ACCEPT)
-                    .header("Accept-Language", DEFAULT_ACCEPT_LANGUAGE)
-                    .build()
-                var code: Int
-                var ok: Boolean
-                var cfChallenge = false
-                okHttpClient.newCall(headReq).execute().use { response ->
-                    code = response.code
-                    ok = response.isSuccessful || code in 300..399
-                    if (code == 403 || code == 503) {
-                        cfChallenge = response.header("cf-mitigated") != null
-                    }
+                val target = url.toHttpUrlOrNull() ?: return@withContext false to 0L
+                var error: String? = null
+                var ok = false
+                okHttpClient.newCall(baseRequest(target).head().build()).await().use { response ->
+                    ok = response.isSuccessful || response.isRedirect
+                    if (!ok) error = PlainError.kindOf(response.code).name
                 }
-                // Many Cloudflare / XenForo hosts reject HEAD (403/405) while allowing GET
-                if (code == 403 || code == 405) {
-                    val getReq = Request.Builder()
-                        .url(url)
-                        .get()
-                        .header("User-Agent", effectiveUserAgent())
-                        .header("Accept", DEFAULT_ACCEPT)
-                        .header("Accept-Language", DEFAULT_ACCEPT_LANGUAGE)
-                        .build()
-                    okHttpClient.newCall(getReq).execute().use { response ->
-                        code = response.code
-                        ok = response.isSuccessful || code in 300..399
-                        if (code == 403 || code == 503) {
-                            val cfHeader = response.header("cf-mitigated") != null
-                            val headText = runCatching {
-                                val buf = ByteArray(4096)
-                                val stream = response.body?.byteStream()
-                                val read = stream?.read(buf) ?: 0
-                                if (read > 0) String(buf, 0, read, StandardCharsets.UTF_8) else ""
-                            }.getOrDefault("")
-                            cfChallenge = isCloudflareChallenge(cfHeader, headText)
+                if (!ok) {
+                    okHttpClient.newCall(baseRequest(target).build()).await().use { response ->
+                        ok = response.isSuccessful && !isChallengeHeader(response)
+                        error = when {
+                            ok -> null
+                            isSiteCheck(response) -> HEALTH_SITE_CHECK
+                            else -> PlainError.kindOf(response.code).name
                         }
                     }
                 }
-                val latency = (System.currentTimeMillis() - start).coerceAtLeast(1L)
-                val errorLabel = when {
-                    ok -> null
-                    cfChallenge -> "Browser check"
-                    else -> "HTTP $code"
-                }
-                recordHealth(sourceId, sourceDisplayName, ok, latency, errorLabel)
-                ok to latency
+                recordHealth(sourceId, sourceDisplayName, ok, took(), error)
+                ok to took()
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (e: Exception) {
-                val latency = (System.currentTimeMillis() - start).coerceAtLeast(1L)
-                recordHealth(sourceId, sourceDisplayName, false, latency, e.message ?: "Unreachable")
-                false to latency
+                recordHealth(sourceId, sourceDisplayName, false, took(), PlainError.kind(e).name)
+                false to took()
             }
         }
 
-    private fun isCloudflareChallenge(cfMitigated: Boolean, bodyHead: String): Boolean =
-        cfMitigated ||
-            bodyHead.contains("Just a moment", ignoreCase = true) ||
-            bodyHead.contains("challenges.cloudflare.com", ignoreCase = true) ||
-            bodyHead.contains("cf-browser-verification", ignoreCase = true)
+    private fun isChallengeHeader(response: Response): Boolean =
+        response.header("cf-mitigated").equals("challenge", ignoreCase = true)
 
-    private suspend fun recordHealth(
-        sourceId: String?,
-        displayName: String?,
-        success: Boolean,
-        latencyMs: Long,
-        error: String?
-    ) {
+    private fun isSiteCheck(response: Response): Boolean {
+        if (isChallengeHeader(response)) return true
+        if (response.code != 403 && response.code != 503 && response.code != 429) return false
+        val head = runCatching { response.peekBody(16_384L).string() }.getOrDefault("")
+        return SITE_CHECK_MARKS.any { head.contains(it, ignoreCase = true) }
+    }
+
+    /** Called with the result of a real check of a source, so the Sources page can show it. */
+    suspend fun recordHealth(sourceId: String?, displayName: String?, success: Boolean, latencyMs: Long, error: String?) {
         val dao = sourceHealthDao ?: return
-        if (sourceId == null) return
+        if (sourceId == null || error == PlainError.Kind.OFFLINE.name) return
+        val status = if (!success) "DEGRADED" else if (latencyMs > 4_000L) "SLOW" else "HEALTHY"
+        val state = "$status|${error.orEmpty()}"
+        val now = System.currentTimeMillis()
+        val last = healthWritten[sourceId]
+        // A long download would otherwise write this row for every chapter.
+        if (last != null && last.first == state && now - last.second < 60_000L) return
+        healthWritten[sourceId] = state to now
         runCatching {
             val prev = dao.getById(sourceId)
-            val newSuccess = (prev?.successCount ?: 0) + if (success) 1 else 0
-            val newFail = (prev?.failureCount ?: 0) + if (success) 0 else 1
-            val status = when {
-                !success -> "DEGRADED"
-                latencyMs > 2800L -> "SLOW"
-                else -> "HEALTHY"
-            }
             dao.upsert(
                 SourceHealthEntity(
                     sourceId = sourceId,
                     displayName = displayName ?: prev?.displayName ?: sourceId,
                     status = status,
                     lastLatencyMs = latencyMs,
-                    successCount = newSuccess,
-                    failureCount = newFail,
+                    successCount = (prev?.successCount ?: 0) + if (success) 1 else 0,
+                    failureCount = (prev?.failureCount ?: 0) + if (success) 0 else 1,
                     lastError = error,
-                    lastCheckedAt = System.currentTimeMillis()
+                    lastCheckedAt = now
                 )
             )
         }
@@ -301,75 +284,100 @@ class ResilientHttpClient(
     companion object {
         const val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
-        private const val DEFAULT_ACCEPT =
-            "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+
+        /** What the health table holds when a site waits for its human check. */
+        const val HEALTH_SITE_CHECK = "Browser check"
+        private const val MAX_WAIT_SEC = 15L
+        private const val DEFAULT_ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
         private const val DEFAULT_ACCEPT_LANGUAGE = "en-US,en;q=0.9"
+        private val SITE_CHECK_MARKS = listOf("Just a moment", "challenges.cloudflare.com", "cf-browser-verification", "cf_chl_opt")
 
         @Volatile
-        var runtimeUserAgent: String = USER_AGENT
+        private var appContext: Context? = null
 
-        fun effectiveUserAgent(): String = runtimeUserAgent.ifBlank { USER_AGENT }
+        @Volatile
+        private var knownUserAgent: String = ""
 
-        fun initFromContext(context: Context) {
-            runCatching {
-                val ua = WebSettings.getDefaultUserAgent(context)
-                if (!ua.isNullOrBlank()) {
-                    runtimeUserAgent = ua
+        /** The in-app browser's own user agent. A passed site check only counts for that exact one. */
+        var runtimeUserAgent: String
+            get() = effectiveUserAgent()
+            set(value) {
+                if (value.isNotBlank()) knownUserAgent = value
+            }
+
+        /** Asked for on the first request and not at app start, because it loads the browser engine. */
+        fun effectiveUserAgent(): String {
+            if (knownUserAgent.isNotBlank()) return knownUserAgent
+            val ctx = appContext ?: return USER_AGENT
+            synchronized(this) {
+                if (knownUserAgent.isBlank()) {
+                    knownUserAgent = runCatching { WebSettings.getDefaultUserAgent(ctx) }.getOrNull().orEmpty().ifBlank { USER_AGENT }
                 }
             }
+            return knownUserAgent
         }
 
+        fun initFromContext(context: Context) {
+            appContext = context.applicationContext
+        }
+
+        /** Null when the phone can't tell. */
+        fun looksOnline(): Boolean? = runCatching {
+            val cm = appContext?.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return null
+            val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+            caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        }.getOrNull()
+
         private val webViewBackedCookieJar: CookieJar = object : CookieJar {
-            private val fallbackMemory = ConcurrentHashMap<String, MutableList<Cookie>>()
+            private val fallbackMemory = ArrayList<Cookie>()
 
             override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
-                val savedViaAndroid = runCatching {
+                val saved = runCatching {
                     val cm = CookieManager.getInstance()
-                    cookies.forEach { cookie ->
-                        cm.setCookie(url.toString(), cookie.toString())
-                    }
-                    true
-                }.getOrDefault(false)
-                if (!savedViaAndroid) {
-                    val bucket = fallbackMemory.getOrPut(url.host) { mutableListOf() }
-                    synchronized(bucket) {
-                        cookies.forEach { c ->
-                            bucket.removeAll { it.name == c.name && it.path == c.path }
-                            bucket.add(c)
-                        }
+                    cookies.forEach { cm.setCookie(url.toString(), it.toString()) }
+                }.isSuccess
+                if (saved) return
+                synchronized(fallbackMemory) {
+                    cookies.forEach { c ->
+                        fallbackMemory.removeAll { it.name == c.name && it.path == c.path && it.domain == c.domain }
+                        fallbackMemory.add(c)
                     }
                 }
             }
 
             override fun loadForRequest(url: HttpUrl): List<Cookie> {
-                val fromAndroid = runCatching {
-                    val raw = CookieManager.getInstance().getCookie(url.toString()).orEmpty()
-                    if (raw.isBlank()) emptyList()
-                    else raw.split(';').mapNotNull { pair ->
-                        val trimmed = pair.trim()
-                        val eq = trimmed.indexOf('=')
-                        if (eq <= 0) null
-                        else {
-                            val name = trimmed.substring(0, eq).trim()
-                            val value = trimmed.substring(eq + 1).trim()
-                            Cookie.Builder().name(name).value(value).domain(url.host).build()
-                        }
+                val raw = runCatching { CookieManager.getInstance().getCookie(url.toString()).orEmpty() }.getOrNull()
+                if (raw != null) {
+                    return raw.split(';').mapNotNull { pair ->
+                        val name = pair.substringBefore('=', "").trim()
+                        val value = pair.substringAfter('=', "").trim()
+                        if (name.isEmpty()) null
+                        else runCatching { Cookie.Builder().name(name).value(value).domain(url.host).build() }.getOrNull()
                     }
-                }.getOrNull()
-                if (!fromAndroid.isNullOrEmpty()) return fromAndroid
-                val bucket = fallbackMemory[url.host] ?: return emptyList()
-                return synchronized(bucket) { bucket.toList() }
+                }
+                val now = System.currentTimeMillis()
+                return synchronized(fallbackMemory) {
+                    fallbackMemory.removeAll { it.expiresAt < now }
+                    fallbackMemory.filter { it.matches(url) }
+                }
             }
         }
 
         fun defaultOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
             .cookieJar(webViewBackedCookieJar)
             .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(25, TimeUnit.SECONDS)
-            .writeTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(20, TimeUnit.SECONDS)
+            .callTimeout(120, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
             .build()
+
+        private fun charsetOf(label: String): Charset? = when (label.trim().lowercase()) {
+            // Browsers read these labels as windows-1252, and pages count on it for quotes and dashes.
+            "iso-8859-1", "latin1", "us-ascii", "ascii" -> runCatching { Charset.forName("windows-1252") }.getOrNull()
+            else -> runCatching { Charset.forName(label.trim()) }.getOrNull()
+        }
 
         fun decodeSmart(bytes: ByteArray, contentType: String?): String {
             if (bytes.isEmpty()) return ""
@@ -386,17 +394,17 @@ class ResilientHttpClient(
             val headerCharset = contentType?.let {
                 Regex("charset=([^;\\s]+)", RegexOption.IGNORE_CASE)
                     .find(it)?.groupValues?.getOrNull(1)?.trim('"', '\'')
-            }?.let { runCatching { Charset.forName(it) }.getOrNull() }
+            }?.let(::charsetOf)
             if (headerCharset != null) {
                 return String(bytes, headerCharset)
             }
 
-            val asciiHead = String(bytes, 0, minOf(bytes.size, 1024), StandardCharsets.ISO_8859_1)
+            val asciiHead = String(bytes, 0, minOf(bytes.size, 2048), StandardCharsets.ISO_8859_1)
             val metaCharset = Regex("charset=[\"']?([a-zA-Z0-9._-]+)", RegexOption.IGNORE_CASE)
                 .find(asciiHead)?.groupValues?.getOrNull(1)
                 ?: Regex("encoding=[\"']([a-zA-Z0-9._-]+)", RegexOption.IGNORE_CASE)
                     .find(asciiHead)?.groupValues?.getOrNull(1)
-            val parsedCharset = metaCharset?.let { runCatching { Charset.forName(it) }.getOrNull() }
+            val parsedCharset = metaCharset?.let(::charsetOf)
             if (parsedCharset != null) {
                 return String(bytes, parsedCharset)
             }

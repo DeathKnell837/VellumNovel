@@ -1,0 +1,98 @@
+package com.deathknell.vellumnovel.data.network
+
+import java.io.FileNotFoundException
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import javax.net.ssl.SSLException
+
+/** An error whose message is already written for the reader. */
+open class PlainException(message: String, val kind: PlainError.Kind = PlainError.Kind.OTHER, cause: Throwable? = null) :
+    IOException(message, cause)
+
+/** The phone has no connection, so nothing is wrong with the site. */
+class OfflineException(cause: Throwable? = null) :
+    PlainException("You are offline. Check your connection, then try again.", PlainError.Kind.OFFLINE, cause)
+
+/** The site answered, but not with the page. */
+class SiteAnswerException(val code: Int, val url: String, val retryAfterSec: Long = 0L) :
+    PlainException(PlainError.forCode(code), PlainError.kindOf(code))
+
+/** The site shows its human check. Only the reader can pass it, in the in-app browser. */
+class BrowserCheckRequiredException(
+    val targetUrl: String,
+    val sourceName: String
+) : PlainException("$sourceName wants a quick site check first. Open it, finish the check, then tap Done.", PlainError.Kind.SITE_CHECK)
+
+/** The one place that turns an error into words for the reader. */
+object PlainError {
+    enum class Kind { SITE_CHECK, OFFLINE, SLOW, BUSY, REFUSED, NOT_FOUND, SITE_DOWN, SITE_GONE, SITE_CHANGED, PHONE_FULL, OTHER }
+
+    /** One or two short sentences: what happened, and what to do next. Never the raw message. */
+    fun of(e: Throwable?): String {
+        val plain = chain(e).firstOrNull { it is PlainException }
+        if (plain != null) return plain.message.orEmpty()
+        return when (kind(e)) {
+            Kind.OFFLINE -> OfflineException().message.orEmpty()
+            Kind.SLOW -> "The site took too long to answer. Try again in a moment."
+            Kind.SITE_DOWN -> "The site can't be reached right now. Try again later."
+            Kind.SITE_CHANGED -> "The site sent a page the app can't read. Try again later, or open the site to read there."
+            Kind.PHONE_FULL -> "Your phone is out of space. Free some up, then try again."
+            Kind.NOT_FOUND -> "That file isn't there anymore."
+            else -> "Something went wrong. Try again."
+        }
+    }
+
+    fun kind(e: Throwable?): Kind {
+        for (t in chain(e)) {
+            when (t) {
+                is PlainException -> return t.kind
+                is UnknownHostException, is NoRouteToHostException ->
+                    return if (ResilientHttpClient.looksOnline() == true) Kind.SITE_DOWN else Kind.OFFLINE
+                is SocketTimeoutException, is InterruptedIOException -> return Kind.SLOW
+                is ConnectException, is SocketException ->
+                    return if (ResilientHttpClient.looksOnline() == false) Kind.OFFLINE else Kind.SITE_DOWN
+                is SSLException -> return Kind.SITE_DOWN
+                is FileNotFoundException -> return Kind.NOT_FOUND
+                is kotlinx.serialization.SerializationException -> return Kind.SITE_CHANGED
+            }
+            val m = t.message.orEmpty()
+            if (m.contains("ENOSPC") || m.contains("No space left", ignoreCase = true) || m.contains("database or disk is full", ignoreCase = true)) {
+                return Kind.PHONE_FULL
+            }
+        }
+        return Kind.OTHER
+    }
+
+    /** The site check behind [e], also when it is wrapped in another error. */
+    fun siteCheck(e: Throwable?): BrowserCheckRequiredException? =
+        chain(e).filterIsInstance<BrowserCheckRequiredException>().firstOrNull()
+
+    internal fun kindOf(code: Int): Kind = when (code) {
+        404, 410 -> Kind.NOT_FOUND
+        429 -> Kind.BUSY
+        in 500..599 -> Kind.SITE_DOWN
+        else -> Kind.REFUSED
+    }
+
+    internal fun forCode(code: Int): String = when (kindOf(code)) {
+        Kind.NOT_FOUND -> "This page isn't on the site anymore."
+        Kind.BUSY -> "The site asks to slow down. Wait a few minutes, then try again."
+        Kind.SITE_DOWN -> "The site has a problem right now. Try again later."
+        else -> "The site didn't allow this page. Open the site to see why."
+    }
+
+    private fun chain(e: Throwable?): List<Throwable> {
+        val out = ArrayList<Throwable>(4)
+        var t = e
+        while (t != null && t !in out && out.size < 8) {
+            out.add(t)
+            t = t.cause
+        }
+        return out
+    }
+}
