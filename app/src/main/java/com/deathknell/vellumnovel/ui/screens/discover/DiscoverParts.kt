@@ -3,6 +3,8 @@ package com.deathknell.vellumnovel.ui.screens.discover
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -341,9 +343,12 @@ internal fun ColumnScope.TagPicker(first: List<String>, selected: Set<String>, o
     val all = (first + TagWords.suggestions).distinctBy(TagWords::compact)
     val shown = if (key.isEmpty()) all else all.filter { key in TagWords.compact(it) || TagWords.same(it, typed) }
     val own = typed.trim().lowercase().take(40)
-    PlainField(typed, { typed = it }, "Find or type a tag", onDone = { if (own.isNotEmpty()) onPick(own) })
-    Spacer(Modifier.height(14.dp))
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    PlainField(typed, { typed = it }, "Find or type a tag", Modifier.padding(horizontal = Dimens.Page), onDone = { if (own.isNotEmpty()) onPick(own) })
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = Dimens.Page, vertical = 14.dp)
+    ) {
         shown.forEach { tag -> Pill(TagWords.display(tag), selected = tag in selected, onClick = { onPick(tag) }) }
         if (key.isNotEmpty() && shown.none { TagWords.compact(it) == key }) Pill("Use \"$own\"", selected = own in selected, onClick = { onPick(own) })
     }
