@@ -77,8 +77,6 @@ import com.deathknell.vellumnovel.AppContainer
 import com.deathknell.vellumnovel.data.engine.AutoFixEngine
 import com.deathknell.vellumnovel.data.engine.AutoFixReport
 import com.deathknell.vellumnovel.data.engine.AutoFixResult
-import com.deathknell.vellumnovel.data.engine.FullCleanupReport
-import com.deathknell.vellumnovel.data.engine.LibraryCleanupEngine
 import com.deathknell.vellumnovel.data.local.AppPreferences
 import com.deathknell.vellumnovel.data.local.ReplaceRuleEntity
 import com.deathknell.vellumnovel.data.migration.BatchMigrationReport
@@ -99,7 +97,7 @@ fun AutoFixLabScreen(
     hasAllFilesAccess: Boolean,
     onRequestAllFilesAccess: () -> Unit,
     onMessage: (String) -> Unit,
-    initialTab: Int = 0
+    initialTab: Int = 1
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -122,36 +120,12 @@ fun AutoFixLabScreen(
     var verifyTarget by remember { mutableStateOf<NovelSource?>(null) }
     var showAddRuleDialog by remember { mutableStateOf(false) }
 
-    // Auto-Fix Everything Cleanup state
-    var scanningCleanup by remember { mutableStateOf(false) }
-    var cleanupReport by remember { mutableStateOf<FullCleanupReport?>(null) }
-    var selectedReadFilePaths by remember { mutableStateOf(setOf<String>()) }
-    var alsoRemoveFromLibrary by remember { mutableStateOf(false) }
-    var showConfirmDeleteRead by remember { mutableStateOf(false) }
-    var showConfirmDeleteDupFiles by remember { mutableStateOf(false) }
-    var cleaningBusy by remember { mutableStateOf(false) }
-
     // Smart Source Migration (>= chapter count only) state
     val libraryNovels by container.database.novelDao().observeLibrary().collectAsStateWithLifecycle(initialValue = emptyList())
     val trackedCount = remember(libraryNovels) { libraryNovels.count { it.isTrackedOnly } }
     var migratingSources by remember { mutableStateOf(false) }
     var migrationProgressText by remember { mutableStateOf("") }
     var migrationReport by remember { mutableStateOf<BatchMigrationReport?>(null) }
-
-    fun runCleanupScan() {
-        if (scanningCleanup) return
-        scanningCleanup = true
-        scope.launch {
-            val report = LibraryCleanupEngine.scanAll(
-                context = context,
-                db = container.database,
-                hasStorageAccessOverride = if (hasAllFilesAccess) true else null
-            )
-            cleanupReport = report
-            selectedReadFilePaths = report.readDownloadFiles.map { it.file.absolutePath }.toSet()
-            scanningCleanup = false
-        }
-    }
 
     LaunchedEffect(sampleInput, prefs.autoFixConfig, rules) {
         previewResult = withContext(Dispatchers.Default) {
@@ -224,197 +198,7 @@ fun AutoFixLabScreen(
             }
         }
 
-        // AUTO-FIX EVERYTHING CARD: Duplicates + Read Downloads Cleaner
         if (activeTab == 0) {
-        item {
-            Surface(
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.36f),
-                shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Rounded.CleaningServices, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text("Duplicates & Downloads Cleanup", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    }
-                    Text(
-                        "Find & merge duplicate novels inside your library (preserving progress, bookmarks & highlights), delete duplicate EPUB files, and clear already-read novels from Download/.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Button(
-                        onClick = { runCleanupScan() },
-                        enabled = !scanningCleanup && !cleaningBusy,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        if (scanningCleanup) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        Text(if (scanningCleanup) "Scanning Library & Download Folder…" else "Scan Library & Download Folder", maxLines = 1, softWrap = false)
-                    }
-
-                    cleanupReport?.let { report ->
-                        // Summary row
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            StatTile("Lib Dupes", "${report.totalDuplicateLibraryCount}")
-                            StatTile("File Dupes", "${report.duplicateDownloadFiles.sumOf { it.duplicateFiles.size }}")
-                            StatTile("Read Files", "${report.readDownloadFiles.size}")
-                            StatTile("Reclaimable", formatMb(report.totalReclaimableBytes))
-                        }
-
-                        // 1. Library duplicate merger
-                        if (report.duplicateGroups.isNotEmpty()) {
-                            Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Icon(Icons.Rounded.Merge, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                                        Text("${report.totalDuplicateLibraryCount} Duplicate Library Entries", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                    }
-                                    report.duplicateGroups.take(4).forEach { grp ->
-                                        Text(
-                                            "• Keep \"${grp.keep.title}\" (remove ${grp.duplicates.size} — ${grp.reason})",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    Button(
-                                        onClick = {
-                                            cleaningBusy = true
-                                            scope.launch {
-                                                val removed = LibraryCleanupEngine.mergeAndRemoveLibraryDuplicates(container.database, report.duplicateGroups)
-                                                cleaningBusy = false
-                                                onMessage("Merged & removed $removed duplicate novels!")
-                                                runCleanupScan()
-                                            }
-                                        },
-                                        enabled = !cleaningBusy,
-                                        shape = RoundedCornerShape(10.dp),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text("Merge & Remove Duplicates", maxLines = 1, softWrap = false)
-                                    }
-                                }
-                            }
-                        }
-
-                        // 2. Duplicate EPUB files in Download/
-                        if (report.duplicateDownloadFiles.isNotEmpty()) {
-                            val dupFileCount = report.duplicateDownloadFiles.sumOf { it.duplicateFiles.size }
-                            Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(
-                                        "$dupFileCount Duplicate Files in Download/ (${formatMb(report.totalDuplicateFileBytes)})",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    report.duplicateDownloadFiles.take(4).forEach { grp ->
-                                        Text(
-                                            "• Keep ${grp.keepFile.name} · delete ${grp.duplicateFiles.size} copy",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    OutlinedButton(
-                                        onClick = { showConfirmDeleteDupFiles = true },
-                                        enabled = !cleaningBusy,
-                                        shape = RoundedCornerShape(10.dp),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Icon(Icons.Rounded.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text("Delete Duplicate Files (${formatMb(report.totalDuplicateFileBytes)})", maxLines = 1, softWrap = false)
-                                    }
-                                }
-                            }
-                        }
-
-                        // 3. Already-read novels in Download folder
-                        if (!report.hasStorageAccess) {
-                            OutlinedButton(onClick = onRequestAllFilesAccess, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
-                                Icon(Icons.Rounded.Security, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Grant Storage Access to Scan Download Folder", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        } else if (report.readDownloadFiles.isNotEmpty()) {
-                            Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                                        Text(
-                                            "Already-Read in Downloads (${report.readDownloadFiles.size})",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        TextButton(onClick = {
-                                            selectedReadFilePaths = if (selectedReadFilePaths.size == report.readDownloadFiles.size) emptySet()
-                                            else report.readDownloadFiles.map { it.file.absolutePath }.toSet()
-                                        }) {
-                                            Text(if (selectedReadFilePaths.size == report.readDownloadFiles.size) "None" else "Select All")
-                                        }
-                                    }
-                                    report.readDownloadFiles.forEach { item ->
-                                        val path = item.file.absolutePath
-                                        val checked = path in selectedReadFilePaths
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable {
-                                                    selectedReadFilePaths = if (checked) selectedReadFilePaths - path else selectedReadFilePaths + path
-                                                }
-                                                .padding(vertical = 2.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Checkbox(
-                                                checked = checked,
-                                                onCheckedChange = { c ->
-                                                    selectedReadFilePaths = if (c) selectedReadFilePaths + path else selectedReadFilePaths - path
-                                                }
-                                            )
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(item.matchedTitle, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                Text("${item.displayPath} · ${formatMb(item.sizeBytes)} · ${item.reason}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            }
-                                        }
-                                    }
-                                    ToggleRow(
-                                        title = "Also remove from VellumNovel library",
-                                        subtitle = "Leave off to keep reading history & notes",
-                                        checked = alsoRemoveFromLibrary,
-                                        onCheckedChange = { alsoRemoveFromLibrary = it }
-                                    )
-                                    val chosenBytes = report.readDownloadFiles.filter { it.file.absolutePath in selectedReadFilePaths }.sumOf { it.sizeBytes }
-                                    Button(
-                                        onClick = { showConfirmDeleteRead = true },
-                                        enabled = selectedReadFilePaths.isNotEmpty() && !cleaningBusy,
-                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
-                                        shape = RoundedCornerShape(10.dp),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Icon(Icons.Rounded.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text("Delete ${selectedReadFilePaths.size} Read Files (${formatMb(chosenBytes)})", maxLines = 1, softWrap = false)
-                                    }
-                                }
-                            }
-                        } else if (report.duplicateGroups.isEmpty() && report.duplicateDownloadFiles.isEmpty()) {
-                            Text(
-                                "Everything looks clean! No duplicates or finished EPUBs found in Downloads.",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
         // SMART SOURCE MIGRATION CARD (>= Chapter Count Rule)
         item {
             Surface(
@@ -779,64 +563,6 @@ fun AutoFixLabScreen(
                 }
             },
             onDismiss = { verifyTarget = null }
-        )
-    }
-
-    if (showConfirmDeleteDupFiles && cleanupReport != null) {
-        val dupFiles = cleanupReport!!.duplicateDownloadFiles.flatMap { it.duplicateFiles }
-        AlertDialog(
-            onDismissRequest = { showConfirmDeleteDupFiles = false },
-            title = { Text("Delete ${dupFiles.size} Duplicate Files?") },
-            text = { Text("This permanently deletes ${dupFiles.size} exact duplicate EPUB/book copies from storage (${formatMb(cleanupReport!!.totalDuplicateFileBytes)} freed). One original copy of each file is kept.") },
-            confirmButton = {
-                Button(
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
-                    onClick = {
-                        showConfirmDeleteDupFiles = false
-                        cleaningBusy = true
-                        scope.launch {
-                            val (deleted, bytes) = LibraryCleanupEngine.deleteDownloadFiles(dupFiles)
-                            cleaningBusy = false
-                            onMessage("Deleted $deleted duplicate files (${formatMb(bytes)} freed)")
-                            runCleanupScan()
-                        }
-                    }
-                ) { Text("Delete Copies") }
-            },
-            dismissButton = { TextButton(onClick = { showConfirmDeleteDupFiles = false }) { Text("Cancel") } }
-        )
-    }
-
-    if (showConfirmDeleteRead && cleanupReport != null) {
-        val chosen = cleanupReport!!.readDownloadFiles.filter { it.file.absolutePath in selectedReadFilePaths }
-        val chosenFiles = chosen.map { it.file }
-        val chosenIds = if (alsoRemoveFromLibrary) chosen.map { it.matchedNovelId }.toSet() else emptySet()
-        val chosenBytes = chosen.sumOf { it.sizeBytes }
-        AlertDialog(
-            onDismissRequest = { showConfirmDeleteRead = false },
-            title = { Text("Delete ${chosen.size} Read Downloads?") },
-            text = {
-                Text(
-                    "This deletes ${chosen.size} already-read EPUB files from your Download folder (${formatMb(chosenBytes)} freed)." +
-                        if (alsoRemoveFromLibrary) " They will also be removed from your VellumNovel library." else " Your VellumNovel library entries & history stay safe."
-                )
-            },
-            confirmButton = {
-                Button(
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
-                    onClick = {
-                        showConfirmDeleteRead = false
-                        cleaningBusy = true
-                        scope.launch {
-                            val (deleted, bytes) = LibraryCleanupEngine.deleteDownloadFiles(chosenFiles, container.database, chosenIds)
-                            cleaningBusy = false
-                            onMessage("Deleted $deleted read files (${formatMb(bytes)} freed)")
-                            runCleanupScan()
-                        }
-                    }
-                ) { Text("Delete") }
-            },
-            dismissButton = { TextButton(onClick = { showConfirmDeleteRead = false }) { Text("Cancel") } }
         )
     }
 

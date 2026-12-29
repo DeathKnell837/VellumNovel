@@ -330,8 +330,8 @@ class LibraryRestorer(
     private suspend fun addRule(saved: ReplaceRuleEntity) {
         val r = saved.copy(id = 0L, novelId = saved.novelId?.let { newId[it] ?: return })
         val keys = ruleKeys ?: db.replaceRuleDao().getAllOnce()
-            .mapTo(HashSet()) { listOf(it.novelId, it.pattern, it.replacement, it.isRegex) }.also { ruleKeys = it }
-        if (keys.add(listOf(r.novelId, r.pattern, r.replacement, r.isRegex))) db.replaceRuleDao().insert(r)
+            .mapTo(HashSet()) { listOf<Any?>(it.novelId, it.pattern, it.replacement, it.isRegex) }.also { ruleKeys = it }
+        if (keys.add(listOf<Any?>(r.novelId, r.pattern, r.replacement, r.isRegex))) db.replaceRuleDao().insert(r)
     }
 
     /** After REPLACE the covers of the old library have no book left. */
