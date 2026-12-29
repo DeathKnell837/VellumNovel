@@ -1,45 +1,35 @@
 package com.deathknell.vellumnovel.ui.components
 
-import android.os.Environment
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.FileUpload
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.HistoryEdu
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.ImportContacts
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,28 +37,32 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.deathknell.vellumnovel.data.local.AutoFixConfig
-import com.deathknell.vellumnovel.data.migration.BrowserDirEntry
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.deathknell.vellumnovel.data.engine.AutoFixConfig
 import com.deathknell.vellumnovel.data.migration.BulkImportCoordinator
+import com.deathknell.vellumnovel.data.migration.BulkImportState
 import com.deathknell.vellumnovel.data.migration.DirectStorageScanner
-import com.deathknell.vellumnovel.data.migration.StorageScanResult
+import com.deathknell.vellumnovel.data.migration.FoundOnPhone
+import com.deathknell.vellumnovel.data.migration.ImportPhase
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.Locale
 
 /**
- * Unified one-tap Bulk Migration & Import Hub:
- * 1. Auto-Scan Phone & Import All (pre-checks Download/Epub + QuickNovel/NeoQN backups)
- * 2. In-App Folder Browser with 1-tap "Import Everything in This Folder"
- * 3. SAF fallback (Pick Folder / Pick Files / QN Backup)
+ * The one place to add books. It shows the ways to add them, then the progress, then the result.
+ * The import runs in the app, not in this sheet, so closing it stops nothing.
  */
 @Composable
 fun BulkImportSheet(
@@ -79,384 +73,266 @@ fun BulkImportSheet(
     onPickSafFolder: () -> Unit,
     onPickMultiFiles: () -> Unit,
     onPickBackupFile: () -> Unit,
-    onDismiss: () -> Unit,
-    onMessage: (String) -> Unit
+    onDismiss: () -> Unit
 ) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = MaterialTheme.colorScheme.onSurface
-    ) {
-        BulkImportSheetContent(
-            hasAllFilesAccess = hasAllFilesAccess,
-            autoFixConfig = autoFixConfig,
-            coordinator = coordinator,
-            onRequestAllFilesAccess = onRequestAllFilesAccess,
-            onPickSafFolder = onPickSafFolder,
-            onPickMultiFiles = onPickMultiFiles,
-            onPickBackupFile = onPickBackupFile,
-            onDismiss = onDismiss,
-            onMessage = onMessage
+    val state by coordinator.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val access = hasAllFilesAccess || DirectStorageScanner.hasAllFilesPermission(context)
+    var onPhone by rememberSaveable { mutableStateOf(false) }
+    var found by remember { mutableStateOf<FoundOnPhone?>(null) }
+
+    LaunchedEffect(onPhone, access) {
+        if (onPhone && access && found == null) {
+            found = coordinator.compareWithLibrary(withContext(Dispatchers.IO) { DirectStorageScanner.scanStorage() })
+        }
+    }
+    LaunchedEffect(state.isActive) {
+        // What was found is out of date once an import has run.
+        if (state.isActive) {
+            onPhone = false
+            found = null
+        }
+    }
+    val close = {
+        if (state.summaryMessage != null) coordinator.dismissBanner()
+        onDismiss()
+    }
+
+    val title = when {
+        state.isActive -> "Adding books"
+        state.summaryMessage != null -> resultTitle(state)
+        onPhone -> "Books on this phone"
+        else -> "Add books"
+    }
+    VellumSheet(title, onDismiss = close) {
+        when {
+            state.isActive -> AddingBody(state, onHide = onDismiss, onStop = coordinator::cancelImport)
+            state.summaryMessage != null -> ResultBody(
+                state = state,
+                onDone = close,
+                onRetry = { coordinator.retryFailed(autoFixConfig) },
+                onAddMore = coordinator::dismissBanner
+            )
+            onPhone && !access -> AccessBody(onAllow = onRequestAllFilesAccess, onBack = { onPhone = false })
+            onPhone -> FoundBody(
+                found = found,
+                onAdd = { books, backups -> coordinator.importDirectFiles(books, backups, autoFixConfig) },
+                onBack = { onPhone = false; found = null }
+            )
+            else -> WaysBody(
+                onPhone = { onPhone = true },
+                onFiles = onPickMultiFiles,
+                onFolder = onPickSafFolder,
+                onBackup = onPickBackupFile
+            )
+        }
+    }
+}
+
+private val margin = Modifier.padding(horizontal = Dimens.Page)
+
+@Composable
+internal fun ColumnScope.WaysBody(onPhone: () -> Unit, onFiles: () -> Unit, onFolder: () -> Unit, onBackup: () -> Unit) {
+    ListRow("Find books on this phone", subtitle = "Looks through your folders and shows what is new", icon = Icons.Rounded.PhoneAndroid, onClick = onPhone)
+    ListRow("Pick files", subtitle = "One or many at once", icon = Icons.Rounded.Description, onClick = onFiles)
+    ListRow("Pick a folder", subtitle = "Adds every book inside it", icon = Icons.Rounded.CreateNewFolder, onClick = onFolder)
+    ListRow("From another reader", subtitle = "Bring your list and your place from a QuickNovel, NeoQN or VellumNovel backup", icon = Icons.Rounded.SwapHoriz, onClick = onBackup)
+    HelpText("EPUB, FB2 and text files work. Your files stay where they are, the app reads from its own copy.", margin.padding(top = 10.dp, bottom = 8.dp))
+}
+
+@Composable
+internal fun ColumnScope.AccessBody(onAllow: () -> Unit, onBack: () -> Unit) {
+    Text(
+        "To look through your folders, the app needs to be allowed to see files. Your phone asks for it once.",
+        style = MaterialTheme.typography.bodyLarge,
+        modifier = margin
+    )
+    HelpText("The app only looks for books and backups. It does not change or delete your files.", margin.padding(top = 10.dp, bottom = 20.dp))
+    MainButton("Open the setting", onClick = onAllow, modifier = margin.fillMaxWidth())
+    TextLink("Other ways to add books", onBack)
+}
+
+@Composable
+internal fun ColumnScope.FoundBody(found: FoundOnPhone?, onAdd: (List<File>, List<File>) -> Unit, onBack: () -> Unit) {
+    if (found == null) {
+        Row(modifier = margin.padding(vertical = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp)
+            Spacer(Modifier.width(16.dp))
+            Text("Looking through your folders", style = MaterialTheme.typography.bodyLarge)
+        }
+        TextLink("Other ways to add books", onBack)
+        return
+    }
+    // What is left out is kept, so everything new starts out picked.
+    var left by remember(found) { mutableStateOf(emptySet<String>()) }
+    var withRemoved by remember(found) { mutableStateOf(false) }
+    val folders = remember(found) { found.folders.sortedByDescending { it.newFiles.size } }
+    val removed = found.folders.sumOf { it.removedFiles.size }
+    val picked = found.folders.filter { it.folder.dirPath !in left }
+    val books = picked.flatMap { it.newFiles } + if (withRemoved) picked.flatMap { it.removedFiles } else emptyList()
+    val backups = found.backups.filter { it.file.path !in left }.map { it.file }
+    fun flip(id: String) { left = if (id in left) left - id else left + id }
+
+    LazyColumn(modifier = Modifier.weight(1f, fill = false)) {
+        if (found.folders.isEmpty() && found.backups.isEmpty()) item {
+            HelpText("No books were found in your folders. If yours are somewhere else, pick the files or the folder yourself.", margin.padding(bottom = 16.dp))
+        }
+        items(folders, key = { "folder:" + it.folder.dirPath }) { item ->
+            val fresh = item.newFiles.size
+            PickRow(
+                title = item.folder.displayPath.ifBlank { "Main folder" },
+                subtitle = when {
+                    fresh == 0 && item.inLibrary > 0 -> "All ${booksText(item.inLibrary)} already in your library"
+                    fresh == 0 -> "Only books you removed before"
+                    item.inLibrary > 0 -> "${number(fresh)} new, ${number(item.inLibrary)} already in your library"
+                    else -> "${number(fresh)} new"
+                },
+                checked = item.folder.dirPath !in left && (fresh > 0 || (withRemoved && item.removedFiles.isNotEmpty())),
+                enabled = fresh > 0 || (withRemoved && item.removedFiles.isNotEmpty()),
+                onToggle = { flip(item.folder.dirPath) }
+            )
+        }
+        if (removed > 0) item(key = "removed") {
+            SwitchRow("Also add ${booksText(removed)} you removed before", withRemoved, { withRemoved = it })
+        }
+        if (found.backups.isNotEmpty()) item(key = "backups") {
+            SectionTitle("Backups from other readers", margin.padding(top = 12.dp))
+        }
+        items(found.backups, key = { "backup:" + it.file.path }) { backup ->
+            PickRow(
+                title = backup.file.name,
+                subtitle = "Brings back your list and your place",
+                checked = backup.file.path !in left,
+                enabled = true,
+                onToggle = { flip(backup.file.path) }
+            )
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    if (found.folders.isNotEmpty() || found.backups.isNotEmpty()) {
+        val nothingNew = found.folders.all { it.newFiles.isEmpty() } && found.backups.isEmpty() && !withRemoved
+        MainButton(
+            text = when {
+                nothingNew -> "Nothing new to add"
+                books.isEmpty() && backups.isNotEmpty() -> if (backups.size == 1) "Read the backup" else "Read ${backups.size} backups"
+                else -> "Add ${booksText(books.size)}"
+            },
+            onClick = { onAdd(books, backups) },
+            enabled = books.isNotEmpty() || backups.isNotEmpty(),
+            modifier = margin.fillMaxWidth()
         )
+    }
+    TextLink("Other ways to add books", onBack)
+}
+
+@Composable
+internal fun ColumnScope.AddingBody(state: BulkImportState, onHide: () -> Unit, onStop: () -> Unit) {
+    val counted = state.totalFiles > 0
+    Column(modifier = margin) {
+        if (counted) Text("${number(state.processedFiles)} of ${number(state.totalFiles)}", style = MaterialTheme.typography.headlineMedium)
+        Text(
+            state.currentFileName,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 4.dp, bottom = 14.dp)
+        )
+        val bar = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape)
+        if (counted) {
+            LinearProgressIndicator(
+                progress = { state.processedFiles.toFloat() / state.totalFiles },
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                gapSize = 0.dp,
+                drawStopIndicator = {},
+                modifier = bar
+            )
+        } else {
+            LinearProgressIndicator(trackColor = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = bar)
+        }
+        HelpText("You can close this and use the app. Books show up in your library as soon as they are ready.", Modifier.padding(top = 16.dp, bottom = 20.dp))
+        MainButton("Keep going in the background", onClick = onHide, modifier = Modifier.fillMaxWidth())
+    }
+    TextLink("Stop adding", onStop)
+}
+
+@Composable
+internal fun ColumnScope.ResultBody(state: BulkImportState, onDone: () -> Unit, onRetry: () -> Unit, onAddMore: () -> Unit) {
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    LazyColumn(modifier = Modifier.weight(1f, fill = false)) {
+        if (state.phase == ImportPhase.FAILED) {
+            item { HelpText(state.summaryMessage.orEmpty(), margin.padding(bottom = 8.dp)) }
+        } else {
+            if (state.phase == ImportPhase.CANCELLED) item {
+                HelpText("You stopped before the end. Add the same files again to go on, books that are done are skipped.", margin.padding(bottom = 8.dp))
+            }
+            item {
+                val added = state.importedCount > 0
+                ResultLine(state.importedCount, "added to your library", if (added) Icons.Rounded.CheckCircle else Icons.Rounded.AddCircleOutline, if (added) MaterialTheme.colorScheme.primary else quiet, always = true)
+                ResultLine(state.skippedCount, "already here", Icons.Rounded.ImportContacts, quiet)
+                ResultLine(state.mergedCount, "got your place back", Icons.Rounded.SwapHoriz, quiet)
+                ResultLine(state.trackedCount, "still need their file", Icons.Rounded.Description, quiet)
+                ResultLine(state.removedBeforeCount, "left out, you removed them before", Icons.Rounded.DeleteOutline, quiet)
+                ResultLine(state.failedCount, "could not be read", Icons.Rounded.ErrorOutline, MaterialTheme.colorScheme.error)
+            }
+        }
+        items(state.failures) { failure ->
+            Column(modifier = margin.padding(start = 40.dp, top = 6.dp, bottom = 8.dp)) {
+                Text(failure.fileName, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(failure.reason, style = MaterialTheme.typography.bodyMedium, color = quiet)
+            }
+        }
+    }
+    if (state.importedCount > 0) HelpText("New books are on the Want to read shelf until you open them.", margin.padding(top = 10.dp))
+    Spacer(Modifier.height(16.dp))
+    MainButton("Done", onClick = onDone, modifier = margin.fillMaxWidth())
+    if (state.canRetry) TextLink("Try the ones that failed again", onRetry) else TextLink("Add more books", onAddMore)
+}
+
+private fun resultTitle(state: BulkImportState) = when (state.phase) {
+    ImportPhase.CANCELLED -> "Stopped"
+    ImportPhase.FAILED -> "That did not work"
+    else -> if (state.importedCount + state.mergedCount + state.trackedCount > 0) "Your books are in" else "No new books"
+}
+
+@Composable
+private fun ResultLine(count: Int, text: String, icon: ImageVector, tint: Color, always: Boolean = false) {
+    if (count == 0 && !always) return
+    Row(modifier = margin.heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.width(16.dp))
+        Text("${number(count)} $text", style = MaterialTheme.typography.bodyLarge)
     }
 }
 
 @Composable
-internal fun BulkImportSheetContent(
-    hasAllFilesAccess: Boolean,
-    autoFixConfig: AutoFixConfig,
-    coordinator: BulkImportCoordinator,
-    onRequestAllFilesAccess: () -> Unit,
-    onPickSafFolder: () -> Unit,
-    onPickMultiFiles: () -> Unit,
-    onPickBackupFile: () -> Unit,
-    onDismiss: () -> Unit,
-    onMessage: (String) -> Unit,
-    initialScanResult: StorageScanResult? = null
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val effectiveAccess = hasAllFilesAccess || DirectStorageScanner.hasAllFilesPermission(context)
-
-    var scanning by remember { mutableStateOf(false) }
-    var scanResult by remember(initialScanResult) { mutableStateOf(initialScanResult) }
-    var selectedFolderPaths by remember(initialScanResult) {
-        mutableStateOf(
-            initialScanResult?.folders?.filter {
-                it.displayPath.contains("epub", ignoreCase = true) || it.displayPath.equals("Download", ignoreCase = true)
-            }?.map { it.dirPath }?.toSet()
-                ?.ifEmpty { initialScanResult.folders.map { it.dirPath }.toSet() }
-                ?: emptySet()
-        )
-    }
-    var selectedBackupPaths by remember(initialScanResult) {
-        mutableStateOf(initialScanResult?.backups?.map { it.file.absolutePath }?.toSet() ?: emptySet())
-    }
-
-    var showBrowser by remember { mutableStateOf(false) }
-    var browserDir by remember { mutableStateOf(DirectStorageScanner.defaultBrowseStartDir()) }
-    var browserEntries by remember { mutableStateOf<List<BrowserDirEntry>>(emptyList()) }
-    var loadingBrowser by remember { mutableStateOf(false) }
-
-    fun triggerScan() {
-        if (!effectiveAccess || scanning) return
-        scanning = true
-        scope.launch {
-            val res = withContext(Dispatchers.IO) {
-                DirectStorageScanner.scanStorage(Environment.getExternalStorageDirectory())
-            }
-            scanResult = res
-            selectedFolderPaths = res.folders.filter {
-                it.displayPath.contains("epub", ignoreCase = true) || it.displayPath.equals("Download", ignoreCase = true)
-            }.map { it.dirPath }.toSet().ifEmpty { res.folders.map { it.dirPath }.toSet() }
-            selectedBackupPaths = res.backups.map { it.file.absolutePath }.toSet()
-            scanning = false
-        }
-    }
-
-    LaunchedEffect(effectiveAccess) {
-        if (effectiveAccess && scanResult == null) triggerScan()
-    }
-
-    LaunchedEffect(showBrowser, browserDir, effectiveAccess) {
-        if (showBrowser && effectiveAccess) {
-            loadingBrowser = true
-            browserEntries = withContext(Dispatchers.IO) {
-                DirectStorageScanner.listBrowserEntries(browserDir)
-            }
-            loadingBrowser = false
-        }
-    }
-
-    Column(
+private fun PickRow(title: String, subtitle: String, checked: Boolean, enabled: Boolean, onToggle: () -> Unit) {
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .navigationBarsPadding()
-            .padding(start = 18.dp, end = 18.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = { onToggle() })
+            .padding(horizontal = Dimens.Page, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Bulk Import & Migrate", style = MaterialTheme.typography.headlineSmall, maxLines = 1)
-                    Text(
-                        "Import 250+ EPUBs & QuickNovel backups in one tap",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Close")
-                }
-            }
-
-            // Card 1: Auto-Scan Phone & Import All
-            Surface(
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text("Auto-Scan Phone & Import All", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                        if (effectiveAccess && !scanning) {
-                            IconButton(onClick = { triggerScan() }, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Rounded.Refresh, contentDescription = "Rescan", modifier = Modifier.size(18.dp))
-                            }
-                        }
-                    }
-
-                    if (!effectiveAccess) {
-                        Text(
-                            "Grant All Files Access once to auto-detect Download/Epub/ and QuickNovel/NeoQN backups directly — zero picking one-by-one.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        Button(onClick = onRequestAllFilesAccess, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-                            Icon(Icons.Rounded.Security, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Grant Access & Auto-Scan", maxLines = 1, softWrap = false)
-                        }
-                    } else if (scanning) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                            Text("Scanning Download, Epub, QuickNovel & Documents…", style = MaterialTheme.typography.bodySmall)
-                        }
-                    } else {
-                        val res = scanResult
-                        if (res == null || (res.folders.isEmpty() && res.backups.isEmpty())) {
-                            Text(
-                                "No EPUB/TXT/FB2 books or QuickNovel backups found in standard folders. Use the folder browser or SAF picker below.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        } else {
-                            if (res.folders.isNotEmpty()) {
-                                Text("Detected Book Folders", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                                res.folders.forEach { folder ->
-                                    val path = folder.dirPath
-                                    val checked = path in selectedFolderPaths
-                                    val mb = "%.1f MB".format(folder.totalBytes / (1024f * 1024f))
-                                    Surface(
-                                        color = MaterialTheme.colorScheme.surfaceContainer,
-                                        shape = RoundedCornerShape(10.dp),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                selectedFolderPaths = if (checked) selectedFolderPaths - path else selectedFolderPaths + path
-                                            }
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Checkbox(
-                                                checked = checked,
-                                                onCheckedChange = { c ->
-                                                    selectedFolderPaths = if (c) selectedFolderPaths + path else selectedFolderPaths - path
-                                                }
-                                            )
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(folder.displayPath, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                Text("${folder.files.size} books · $mb", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            if (res.backups.isNotEmpty()) {
-                                Text("Detected QuickNovel / NeoQN Backups", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                                res.backups.forEach { backup ->
-                                    val path = backup.file.absolutePath
-                                    val checked = path in selectedBackupPaths
-                                    Surface(
-                                        color = MaterialTheme.colorScheme.surfaceContainer,
-                                        shape = RoundedCornerShape(10.dp),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                selectedBackupPaths = if (checked) selectedBackupPaths - path else selectedBackupPaths + path
-                                            }
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Checkbox(
-                                                checked = checked,
-                                                onCheckedChange = { c ->
-                                                    selectedBackupPaths = if (c) selectedBackupPaths + path else selectedBackupPaths - path
-                                                }
-                                            )
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(backup.file.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                Text(backup.displayPath, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            val chosenBooks = res.folders
-                                .filter { it.dirPath in selectedFolderPaths }
-                                .flatMap { it.files }
-                                .distinctBy { DirectStorageScanner.safeCanonical(it) }
-                            val chosenBackups = res.backups
-                                .filter { it.file.absolutePath in selectedBackupPaths }
-                                .map { it.file }
-
-                            Button(
-                                onClick = {
-                                    coordinator.importDirectFiles(chosenBooks, chosenBackups, autoFixConfig)
-                                    onMessage("Starting bulk import (${chosenBooks.size} books, ${chosenBackups.size} backups)…")
-                                    onDismiss()
-                                },
-                                enabled = chosenBooks.isNotEmpty() || chosenBackups.isNotEmpty(),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                val label = buildString {
-                                    append("Import All (${chosenBooks.size} books")
-                                    if (chosenBackups.isNotEmpty()) append(" + ${chosenBackups.size} backup")
-                                    append(")")
-                                }
-                                Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Card 2: In-App Folder Browser
-            if (effectiveAccess) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().clickable { showBrowser = !showBrowser },
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
-                                Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                Text("Browse Storage Folders", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            }
-                            TextButton(onClick = { showBrowser = !showBrowser }) {
-                                Text(if (showBrowser) "Hide" else "Browse")
-                            }
-                        }
-
-                        if (showBrowser) {
-                            val rootPath = Environment.getExternalStorageDirectory().absolutePath
-                            val rel = browserDir.absolutePath.removePrefix(rootPath).ifBlank { "/" }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                IconButton(
-                                    onClick = {
-                                        val parent = browserDir.parentFile
-                                        if (parent != null && parent.absolutePath.startsWith(rootPath)) browserDir = parent
-                                    },
-                                    enabled = browserDir.absolutePath != rootPath,
-                                    modifier = Modifier.size(32.dp)
-                                ) {
-                                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Up folder", modifier = Modifier.size(18.dp))
-                                }
-                                Text(rel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                            }
-
-                            if (loadingBrowser) {
-                                CircularProgressIndicator(modifier = Modifier.size(20.dp).align(Alignment.CenterHorizontally), strokeWidth = 2.dp)
-                            } else {
-                                LazyColumn(
-                                    modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    items(browserEntries, key = { it.dir.absolutePath }) { entry ->
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable { browserDir = entry.dir }
-                                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(Icons.Rounded.Folder, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                                            Spacer(Modifier.width(8.dp))
-                                            Text(entry.name, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                            if (entry.recursiveBookCount > 0) {
-                                                Text("${entry.recursiveBookCount} books", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            Button(
-                                onClick = {
-                                    coordinator.importDirectFolder(browserDir, autoFixConfig)
-                                    onMessage("Importing all books from ${browserDir.name}…")
-                                    onDismiss()
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("Import Everything in ${browserDir.name}", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Card 3: System File Picker (SAF) Fallback
-            Text("Manual Picker (SAF)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = { onDismiss(); onPickSafFolder() },
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Folder", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium)
-                }
-                OutlinedButton(
-                    onClick = { onDismiss(); onPickMultiFiles() },
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Files", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium)
-                }
-                OutlinedButton(
-                    onClick = { onDismiss(); onPickBackupFile() },
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Rounded.HistoryEdu, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Backup", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium)
-                }
-            }
-            Spacer(Modifier.height(4.dp))
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.width(16.dp))
+        Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
+
+@Composable
+private fun ColumnScope.TextLink(text: String, onClick: () -> Unit) {
+    TextButton(onClick = onClick, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp).heightIn(min = Dimens.Touch)) { Text(text) }
+}
+
+private fun number(n: Int) = "%,d".format(Locale.US, n)
+private fun booksText(n: Int) = if (n == 1) "1 book" else "${number(n)} books"

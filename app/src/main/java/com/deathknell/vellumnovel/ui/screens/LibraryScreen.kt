@@ -83,6 +83,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -98,6 +99,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.deathknell.vellumnovel.AppContainer
 import com.deathknell.vellumnovel.data.content.ContentScanState
+import com.deathknell.vellumnovel.data.engine.TitleChanges
 import com.deathknell.vellumnovel.data.local.AppPreferences
 import com.deathknell.vellumnovel.data.local.ContentRating
 import com.deathknell.vellumnovel.data.local.LibraryContentView
@@ -122,7 +124,9 @@ import com.deathknell.vellumnovel.ui.components.SecondButton
 import com.deathknell.vellumnovel.ui.components.SourceBrowserDialog
 import com.deathknell.vellumnovel.ui.components.TabHeader
 import com.deathknell.vellumnovel.ui.components.VellumSheet
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -142,6 +146,7 @@ fun LibraryScreen(
     onOpenSorting: (() -> Unit)? = null
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val libraryFlow = remember(container) { container.database.novelDao().observeLibrary() }
     val shelvesFlow = remember(container) { container.database.categoryDao().observeAll() }
     // Null until the first answer, so an empty library is never shown for a moment by mistake.
@@ -151,6 +156,7 @@ fun LibraryScreen(
     val ratings by container.contentRatings.ratings.collectAsStateWithLifecycle()
     val sorting by container.contentRatings.scan.collectAsStateWithLifecycle()
     val importState by container.bulkImportCoordinator.state.collectAsStateWithLifecycle()
+    val newTitles by TitleChanges.toShow.collectAsStateWithLifecycle()
     val downloads by container.libraryRepository.downloads.collectAsStateWithLifecycle()
 
     var search by rememberSaveable { mutableStateOf("") }
@@ -173,8 +179,16 @@ fun LibraryScreen(
 
     val choices = remember(prefs.libraryChoices) { LibraryChoices.decode(prefs.libraryChoices) }
     val view = prefs.content.libraryView
-    val page = remember(library, ratings, categories, view, choices, search) {
-        buildLibraryPage(library, { ratings[it]?.effective ?: ContentRating.UNCHECKED }, categories, view, choices, search)
+    var worked by remember { mutableStateOf<LibraryPage?>(null) }
+    LaunchedEffect(library, ratings, categories, view, choices, search) {
+        worked = withContext(Dispatchers.Default) {
+            buildLibraryPage(library, { ratings[it]?.effective ?: ContentRating.UNCHECKED }, categories, view, choices, search)
+        }
+    }
+    val page = worked
+    if (page == null) {
+        Box(Modifier.fillMaxSize()) { TabHeader("Library") }
+        return
     }
     val nsfwIds = LocalContentLook.current.nsfwIds
     val columns = when (prefs.libraryLayout) {
@@ -184,8 +198,9 @@ fun LibraryScreen(
     }
     val searchingOrFiltering = search.isNotBlank() || choices.filterCount > 0
     val onAllShelf = page.shelves.none { it.id == choices.shelf } || choices.shelf == LibraryChoices.ALL_SHELVES
-    val continueWith = remember(page.books, nsfwIds, prefs.content.hideNsfwInRecent, searchingOrFiltering, onAllShelf) {
-        if (searchingOrFiltering || !onAllShelf) null else continueReading(page.books, nsfwIds, prefs.content.hideNsfwInRecent)
+    val continueWith = remember(library, nsfwIds, prefs.content.hideNsfwInRecent, view, searchingOrFiltering) {
+        if (searchingOrFiltering) null
+        else continueReading(library, nsfwIds, prefs.content.hideNsfwInRecent || view == LibraryContentView.SAFE)
     }
 
     fun choose(next: LibraryChoices) {
@@ -321,15 +336,32 @@ fun LibraryScreen(
                     )
                 }
             }
+            wide("continue", continueWith != null && !selecting) {
+                continueWith?.let { ContinueCard(it) { onResumeReading(it.id, it.lastReadChapterIndex) } }
+            }
+            wide("titles", newTitles.isNotEmpty() && !selecting) {
+                Notice(
+                    title = if (newTitles.size == 1) "1 title was tidied" else "%,d titles were tidied".format(Locale.US, newTitles.size),
+                    text = "Website names were taken off, like in \"${newTitles.first().after}\".",
+                    actionLabel = "Put them back",
+                    onAction = {
+                        scope.launch {
+                            val count = TitleChanges.putBack(context, container.database)
+                            onMessage(if (count == 1) "1 title put back" else "$count titles put back")
+                        }
+                    },
+                    onDismiss = { scope.launch { TitleChanges.markSeen(context) } }
+                )
+            }
             wide("views") {
                 ViewSwitch(view, page.viewCounts) { next ->
                     scope.launch { container.preferencesStore.updateContent { it.copy(libraryView = next) } }
                 }
             }
-            wide("sorting", sorting.running || (page.unchecked > 0 && !sortNoticeClosed) || page.unsure > 0) {
+            wide("sorting", !selecting && (sorting.running || (!sortNoticeClosed && page.unchecked + page.unsure > 0))) {
                 SortingNotice(
                     scan = sorting,
-                    unchecked = if (sortNoticeClosed) 0 else page.unchecked,
+                    unchecked = page.unchecked,
                     unsure = page.unsure,
                     onSort = { container.contentRatings.startScan() },
                     onStop = { container.contentRatings.cancelScan() },
@@ -342,9 +374,6 @@ fun LibraryScreen(
             }
             wide("filters", choices.filterCount > 0) {
                 ActiveFilters(choices, page.books.size) { choose(choices.withoutFilters()) }
-            }
-            wide("continue", continueWith != null && !selecting) {
-                continueWith?.let { ContinueCard(it) { onResumeReading(it.id, it.lastReadChapterIndex) } }
             }
             if (page.books.isEmpty()) {
                 wide("nothing") {
@@ -684,7 +713,8 @@ private fun SortingNotice(
             title = if (unsure == 1) "1 book needs a look" else "$unsure books need a look",
             text = "The app could not tell if ${if (unsure == 1) "it is" else "they are"} NSFW. You decide.",
             actionLabel = if (onReview != null) "Look at ${if (unsure == 1) "it" else "them"}" else null,
-            onAction = { onReview?.invoke() }
+            onAction = { onReview?.invoke() },
+            onDismiss = onClose
         )
     }
 }
@@ -811,6 +841,7 @@ private fun ShelfPills(shelves: List<ShelfPill>, selected: Long, onSelect: (Long
 @Composable
 private fun ActiveFilters(choices: LibraryChoices, count: Int, onClear: () -> Unit) {
     val names = buildList {
+        if (choices.notStarted) add("not started")
         if (choices.offlineOnly) add("saved offline")
         if (choices.needsFile) add("needs a file")
         if (choices.site.isNotEmpty()) add(SourceNames.of(choices.site))

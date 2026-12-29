@@ -24,7 +24,8 @@ object LibraryTidy {
 
     /** Call once at start, after the shelves exist. [onTagsRead] runs when books got tags they did not have. */
     suspend fun run(context: Context, db: VellumDatabase, prefs: PreferencesStore, onTagsRead: () -> Unit) = withContext(Dispatchers.IO) {
-        prefs.runOnce("library_tidy_2_0") { tidyShelvesAndTitles(db) }
+        prefs.runOnce("library_tidy_2_0") { tidyShelvesAndTitles(context, db) }
+        TitleChanges.load(context)
         // Without access to the files this waits for a later start.
         if (DirectStorageScanner.hasAllFilesPermission(context)) {
             var changed = 0
@@ -33,11 +34,14 @@ object LibraryTidy {
         }
     }
 
-    suspend fun tidyShelvesAndTitles(db: VellumDatabase) {
+    suspend fun tidyShelvesAndTitles(context: Context, db: VellumDatabase) {
         db.novelDao().movePlannedOutOfReading()
-        for (book in db.novelDao().getLibraryOnce().filter(::isFromFile)) {
-            val title = TitleCleaner.clean(book.title)
-            if (title != book.title) db.novelDao().updateTitle(book.id, title)
+        val books = db.novelDao().getLibraryOnce().filter(::isFromFile)
+        val changes = books.map { TitleChange(it.id, it.title, TitleCleaner.clean(it.title)) }.filter { it.before != it.after }
+        // The old titles are written down before the first one changes.
+        if (changes.isNotEmpty()) TitleChanges.save(context, changes)
+        for (change in changes) db.novelDao().updateTitle(change.novelId, change.after)
+        for (book in books) {
             val tags = BookTags.csv(book.tags)
             if (book.sourceId == "local" && tags != book.tagsCsv) db.novelDao().updateTags(book.id, tags)
         }

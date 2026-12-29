@@ -55,7 +55,7 @@ import com.deathknell.vellumnovel.ui.screens.DiscoverScreen
 import com.deathknell.vellumnovel.ui.screens.LibraryScreen
 import com.deathknell.vellumnovel.ui.screens.NovelDetailScreen
 import com.deathknell.vellumnovel.ui.screens.ReaderScreen
-import com.deathknell.vellumnovel.ui.screens.UpdatesScreen
+import com.deathknell.vellumnovel.ui.screens.RecentScreen
 import com.deathknell.vellumnovel.ui.screens.more.AboutScreen
 import com.deathknell.vellumnovel.ui.screens.more.AlreadyReadScreen
 import com.deathknell.vellumnovel.ui.screens.more.AppearanceScreen
@@ -164,7 +164,8 @@ fun VellumNavGraph(
                                 onResumeReading = { id, ch -> nav.navigate(Routes.reader(id, ch)) },
                                 onGoDiscover = { nav.openTab(Routes.DISCOVER) },
                                 onOpenImportHub = { showImport = true },
-                                onMessage = message
+                                onMessage = message,
+                                onOpenSorting = { nav.navigate(Routes.CONTENT_REVIEW) }
                             )
                         }
                         composable(Routes.DISCOVER) {
@@ -177,11 +178,13 @@ fun VellumNavGraph(
                             )
                         }
                         composable(Routes.RECENT) {
-                            UpdatesScreen(
+                            RecentScreen(
                                 container = container,
                                 onReadChapter = { id, ch -> nav.navigate(Routes.reader(id, ch)) },
                                 onOpenNovel = openNovel,
-                                onMessage = message
+                                onMessage = message,
+                                onFindNovels = { nav.openTab(Routes.DISCOVER) },
+                                onOpenLibrary = { nav.openTab(Routes.LIBRARY) }
                             )
                         }
                         composable(Routes.MORE) {
@@ -308,8 +311,7 @@ fun VellumNavGraph(
             onPickSafFolder = onImportFolder,
             onPickMultiFiles = onImportMultipleBooks,
             onPickBackupFile = onImportQuickNovelBackup,
-            onDismiss = { showImport = false },
-            onMessage = message
+            onDismiss = { showImport = false }
         )
     }
 }

@@ -20,7 +20,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.Shelves
+import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -92,14 +92,13 @@ internal fun ColumnScope.FilterSheetBody(
     val showOffline = !allOffline || choices.offlineOnly
     val showNeedsFile = hasNeedsFile || choices.needsFile
     val showSites = sites.isNotEmpty() || choices.site.isNotEmpty()
-    if (showOffline || showNeedsFile || showSites) {
-        SectionTitle(
-            "Only show",
-            margin.padding(top = 12.dp),
-            actionLabel = if (choices.filterCount > 0) "Clear" else null,
-            onAction = { onChange(choices.withoutFilters()) }
-        )
-    }
+    SectionTitle(
+        "Only show",
+        margin.padding(top = 12.dp),
+        actionLabel = if (choices.filterCount > 0) "Clear" else null,
+        onAction = { onChange(choices.withoutFilters()) }
+    )
+    SwitchRow("Not started", choices.notStarted, { onChange(choices.copy(notStarted = it)) }, subtitle = "Books you have not opened yet")
     if (showOffline) {
         SwitchRow("Saved offline", choices.offlineOnly, { onChange(choices.copy(offlineOnly = it)) }, subtitle = "Every chapter is on this phone")
     }
@@ -116,7 +115,7 @@ internal fun ColumnScope.FilterSheetBody(
         }
     }
     SectionTitle("Shelves", margin.padding(top = 12.dp))
-    ListRow("Edit shelves", subtitle = "Make, rename or delete your own", icon = Icons.Rounded.Shelves, onClick = onEditShelves)
+    ListRow("Edit shelves", subtitle = "Make, rename or delete your own", icon = Icons.Rounded.CollectionsBookmark, onClick = onEditShelves)
 }
 
 @Composable
@@ -228,7 +227,7 @@ internal fun EditShelvesSheet(
         ConfirmDialog(
             title = "Delete \"${shelf.name}\"?",
             text = if (count == 0) "The shelf is empty." else
-                "Only the shelf goes. ${if (count == 1) "Its book stays" else "Its $count books stay"} in your library, under Reading or Plan to read.",
+                "Only the shelf goes. ${if (count == 1) "Its book stays" else "Its $count books stay"} in your library, under Reading or Want to read.",
             confirmLabel = "Delete shelf",
             onConfirm = { deleting = null; onDelete(shelf) },
             onDismiss = { deleting = null },
@@ -246,7 +245,7 @@ internal fun ColumnScope.EditShelvesBody(
     onDelete: (CategoryEntity) -> Unit
 ) = Scrolling {
     HelpText(
-        "Reading, Plan to read, Finished, On hold and Dropped are always there. Shelves you make yourself are listed here.",
+        "Reading, Want to read, Finished, On hold and Dropped are always there. Shelves you make yourself are listed here.",
         Modifier.padding(horizontal = Dimens.Page).padding(bottom = 8.dp)
     )
     shelves.filterNot { it.isSystem }.forEach { shelf ->

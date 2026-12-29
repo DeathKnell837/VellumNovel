@@ -13,7 +13,7 @@ object Shelves {
 val CategoryEntity.shelfName: String
     get() = when (id) {
         Shelves.READING -> "Reading"
-        Shelves.PLAN_TO_READ -> "Plan to read"
+        Shelves.PLAN_TO_READ -> "Want to read"
         Shelves.FINISHED -> "Finished"
         Shelves.ON_HOLD -> "On hold"
         Shelves.DROPPED -> "Dropped"

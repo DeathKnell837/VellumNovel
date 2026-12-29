@@ -39,7 +39,7 @@ class LibraryModelTest {
     fun countsAreTrue() {
         val all = page()
         assertEquals(mapOf(LibraryContentView.ALL to 5, LibraryContentView.SAFE to 2, LibraryContentView.NSFW to 1), all.viewCounts)
-        assertEquals(listOf("All" to 5, "Reading" to 1, "Plan to read" to 2, "Finished" to 1, "Night reads" to 1), all.shelves.map { it.name to it.count })
+        assertEquals(listOf("All" to 5, "Reading" to 1, "Want to read" to 2, "Finished" to 1, "Night reads" to 1), all.shelves.map { it.name to it.count })
         assertEquals(1, all.unchecked)
         assertEquals(1, all.unsure)
         assertEquals(listOf("royalroad"), all.sites)

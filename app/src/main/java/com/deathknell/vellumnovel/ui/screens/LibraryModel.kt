@@ -24,16 +24,17 @@ data class LibraryChoices(
     /** 0 is "All", anything else is a shelf id. */
     val shelf: Long = ALL_SHELVES,
     val sort: LibrarySort = LibrarySort.LAST_READ,
+    val notStarted: Boolean = false,
     val offlineOnly: Boolean = false,
     val needsFile: Boolean = false,
     /** A source id, or empty for every site. */
     val site: String = ""
 ) {
-    val filterCount: Int get() = listOf(offlineOnly, needsFile, site.isNotEmpty()).count { it }
+    val filterCount: Int get() = listOf(notStarted, offlineOnly, needsFile, site.isNotEmpty()).count { it }
 
-    fun withoutFilters() = copy(offlineOnly = false, needsFile = false, site = "")
+    fun withoutFilters() = copy(notStarted = false, offlineOnly = false, needsFile = false, site = "")
 
-    fun encode(): String = "shelf=$shelf;sort=${sort.name};offline=$offlineOnly;file=$needsFile;site=$site"
+    fun encode(): String = "shelf=$shelf;sort=${sort.name};new=$notStarted;offline=$offlineOnly;file=$needsFile;site=$site"
 
     companion object {
         const val ALL_SHELVES = 0L
@@ -43,6 +44,7 @@ data class LibraryChoices(
             return LibraryChoices(
                 shelf = values["shelf"]?.toLongOrNull() ?: ALL_SHELVES,
                 sort = LibrarySort.entries.firstOrNull { it.name == values["sort"] } ?: LibrarySort.LAST_READ,
+                notStarted = values["new"] == "true",
                 offlineOnly = values["offline"] == "true",
                 needsFile = values["file"] == "true",
                 site = values["site"].orEmpty()
@@ -75,7 +77,8 @@ fun buildLibraryPage(
 ): LibraryPage {
     val query = search.trim()
     val found = novels.filter { book ->
-        (!choices.offlineOnly || isSavedOffline(book)) &&
+        (!choices.notStarted || (!book.wasOpened && book.categoryId != Shelves.FINISHED)) &&
+            (!choices.offlineOnly || isSavedOffline(book)) &&
             (!choices.needsFile || book.isTrackedOnly) &&
             (choices.site.isEmpty() || book.sourceId == choices.site) &&
             (query.isEmpty() || book.title.contains(query, true) || book.author.contains(query, true) || book.tagsCsv.contains(query, true))
