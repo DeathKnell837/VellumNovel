@@ -906,11 +906,10 @@ private fun BookRow(
             // The tag stands beside the chapters when it fits and under them when it doesn't.
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp),
-                itemVerticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                QuietLine(rowFactsLine(book))
-                if (showTag) NsfwTag(book.id)
+                QuietLine(rowFactsLine(book), Modifier.align(Alignment.CenterVertically))
+                if (showTag) NsfwTag(book.id, Modifier.align(Alignment.CenterVertically))
             }
             if (showsProgress(book)) ProgressLine(book.progressFraction, Modifier.padding(top = 2.dp, end = 8.dp))
             if (!SourceNames.isOnPhone(book.sourceId)) QuietLine(SourceNames.of(book.sourceId))
