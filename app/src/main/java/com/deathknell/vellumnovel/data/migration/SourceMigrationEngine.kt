@@ -2,6 +2,7 @@ package com.deathknell.vellumnovel.data.migration
 
 import androidx.room.withTransaction
 import com.deathknell.vellumnovel.data.edits.NovelEdits
+import com.deathknell.vellumnovel.data.edits.details
 import com.deathknell.vellumnovel.data.local.ChapterEntity
 import com.deathknell.vellumnovel.data.local.ChapterRow
 import com.deathknell.vellumnovel.data.local.NovelEntity
@@ -14,6 +15,7 @@ import com.deathknell.vellumnovel.data.sources.SourceNames
 import com.deathknell.vellumnovel.data.sources.SourceRegistry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -198,6 +200,32 @@ object SourceMigrationEngine {
         }
     }
 
+    /** Local books that may be [novel], for a book that came from a list and still needs its file. */
+    suspend fun similarOnPhone(db: VellumDatabase, novel: NovelEntity): List<NovelEntity> = withContext(Dispatchers.Default) {
+        val wanted = MigrationReconciler.normalizeTitle(novel.title)
+        db.novelDao().getLibraryOnce()
+            .filter { it.sourceId == "local" && it.id != novel.id && it.totalChapters > 0 }
+            .map { it to tokenOverlap(wanted, MigrationReconciler.normalizeTitle(it.title)) }
+            .filter { it.second >= 0.6f }
+            .sortedByDescending { it.second }
+            .take(4)
+            .map { it.first }
+    }
+
+    /** Joins a book that has no chapters with one that is already in the app. The second keeps its text. */
+    suspend fun joinWithBook(db: VellumDatabase, fromId: String, toId: String, edits: NovelEdits? = null): Result<NovelEntity> =
+        withContext(Dispatchers.IO) {
+            try {
+                val to = db.novelDao().getById(toId) ?: error("The other book is not in the app any more.")
+                val chapters = db.chapterDao().getChapterRowsOnce(toId).map { RemoteChapterRef(it.chapterIndex, it.title, it.sourceUrl) }
+                Result.success(moveTo(db, fromId, RemoteNovelDetails(to, chapters), allowLowerChapters = true, keepSavedText = false, edits = edits))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
+
     /** All or nothing: if anything goes wrong the old book is still there, untouched. */
     internal suspend fun moveTo(
         db: VellumDatabase,
@@ -218,67 +246,88 @@ object SourceMigrationEngine {
         if (!allowLowerChapters && refs.size < currentCount) throw FewerChaptersException(refs.size, currentCount)
 
         val plan = planMove(old, oldRows, refs)
-        db.withTransaction {
-            val already = db.novelDao().getById(newId)
-            val alreadyRows = if (already != null) db.chapterDao().getChapterRowsOnce(newId) else emptyList()
-            val now = System.currentTimeMillis()
-
-            val furtherThere = already != null && already.lastReadAt > 0L && already.lastReadChapterIndex > plan.readingIndex
-            val moved = details.novel.copy(
-                author = details.novel.author.takeIf { it.isNotBlank() && it != "Unknown Author" } ?: old.author,
-                synopsis = details.novel.synopsis.ifBlank { old.synopsis },
-                tagsCsv = details.novel.tagsCsv.ifBlank { old.tagsCsv },
-                localCoverPath = if (details.novel.coverUrl.isNullOrBlank()) old.localCoverPath else null,
-                rating = if (details.novel.rating > 0f) details.novel.rating else old.rating,
-                categoryId = if (old.inLibrary || already == null) old.categoryId else already.categoryId,
-                inLibrary = old.inLibrary || already?.inLibrary == true,
-                totalChapters = refs.size,
-                lastReadChapterIndex = if (furtherThere) already!!.lastReadChapterIndex else plan.readingIndex,
-                lastReadParagraphIndex = if (furtherThere) already!!.lastReadParagraphIndex else plan.readingParagraph,
-                lastReadAt = maxOf(old.lastReadAt, already?.lastReadAt ?: 0L),
-                addedAt = old.addedAt,
-                updatedAt = now,
-                userNotes = listOfNotNull(old.userNotes, already?.userNotes)
-                    .map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString("\n\n")
-            )
-            db.novelDao().upsert(moved)
-
-            val taken = alreadyRows.mapTo(HashSet()) { it.chapterIndex }
-            // A few at a time, because each one can carry the text of a whole chapter.
-            for (group in refs.filter { it.index !in taken }.chunked(20)) {
-                db.chapterDao().upsertAll(group.map { ref ->
-                    val from = if (keepSavedText) plan.textFrom[ref.index] else null
-                    newChapter(newId, ref, ref.index in plan.readIndexes, from?.let { db.chapterDao().getById(it) }, now)
-                })
-            }
-            val readThere = alreadyRows.filter { it.chapterIndex in plan.readIndexes && !it.isRead }.map { it.id }
-            readThere.chunked(500).forEach { db.chapterDao().markReadIds(it, true) }
-
-            val bookmarks = db.bookmarkDao().observeByNovel(oldNovelId).first()
-            db.bookmarkDao().insertAll(bookmarks.map {
-                val to = plan.placeOf(it.chapterIndex)
-                it.copy(novelId = newId, chapterIndex = to.newIndex, paragraphIndex = if (to.sure) it.paragraphIndex else 0)
-            })
-            val highlights = db.highlightDao().observeByNovel(oldNovelId).first()
-            db.highlightDao().insertAll(highlights.map {
-                val to = plan.placeOf(it.chapterIndex)
-                it.copy(novelId = newId, chapterIndex = to.newIndex, paragraphIndex = if (to.sure) it.paragraphIndex else 0)
-            })
-            db.replaceRuleDao().migrateNovelId(oldNovelId, newId)
-            db.readingSessionDao().migrateNovelId(oldNovelId, newId)
-
-            // Same as ContentRatingRepository.moveRating, inside the transaction.
-            db.contentRatingDao().getById(oldNovelId)?.userChoice?.let {
-                db.contentRatingDao().saveUserChoice(listOf(newId), it)
-            }
-            db.contentRatingDao().deleteById(oldNovelId)
-            db.chapterUpdateDao().deleteByNovelId(oldNovelId)
-            db.chapterDao().deleteByNovelId(oldNovelId)
-            db.novelDao().deleteById(oldNovelId)
-            db.novelDao().refreshChapterCounts(newId)
+        // Written first, so being cut off right after the move can't lose the reader's own title or cover.
+        val undoEdits = edits?.copyTo(oldNovelId, newId, details.novel.details())
+        try {
+            db.withTransaction { moveInside(db, old, oldRows, refs, details, plan, keepSavedText) }
+        } catch (e: Throwable) {
+            withContext(NonCancellable) { undoEdits?.invoke() }
+            throw e
         }
-        edits?.move(db, oldNovelId, newId)
+        edits?.reapply(db, newId)
+        edits?.forget(oldNovelId)
         return db.novelDao().getById(newId) ?: error("The book could not be moved.")
+    }
+
+    private suspend fun moveInside(
+        db: VellumDatabase,
+        old: NovelEntity,
+        oldRows: List<ChapterRow>,
+        refs: List<RemoteChapterRef>,
+        details: RemoteNovelDetails,
+        plan: MovePlan,
+        keepSavedText: Boolean
+    ) {
+        val oldNovelId = old.id
+        val newId = details.novel.id
+        val already = db.novelDao().getById(newId)
+        val alreadyRows = if (already != null) db.chapterDao().getChapterRowsOnce(newId) else emptyList()
+        val now = System.currentTimeMillis()
+
+        val furtherThere = already != null && already.lastReadAt > 0L && already.lastReadChapterIndex > plan.readingIndex
+        val moved = details.novel.copy(
+            author = details.novel.author.takeIf { it.isNotBlank() && it != "Unknown Author" } ?: old.author,
+            synopsis = details.novel.synopsis.ifBlank { old.synopsis },
+            tagsCsv = details.novel.tagsCsv.ifBlank { old.tagsCsv },
+            localCoverPath = already?.localCoverPath ?: if (details.novel.coverUrl.isNullOrBlank()) old.localCoverPath else null,
+            rating = if (details.novel.rating > 0f) details.novel.rating else old.rating,
+            categoryId = if (old.inLibrary || already == null) old.categoryId else already.categoryId,
+            inLibrary = old.inLibrary || already?.inLibrary == true,
+            totalChapters = refs.size,
+            lastReadChapterIndex = if (furtherThere) already!!.lastReadChapterIndex else plan.readingIndex,
+            lastReadParagraphIndex = if (furtherThere) already!!.lastReadParagraphIndex else plan.readingParagraph,
+            lastReadAt = maxOf(old.lastReadAt, already?.lastReadAt ?: 0L),
+            addedAt = old.addedAt,
+            updatedAt = now,
+            userNotes = listOfNotNull(old.userNotes, already?.userNotes)
+                .map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString("\n\n")
+        )
+        db.novelDao().upsert(moved)
+
+        val taken = alreadyRows.mapTo(HashSet()) { it.chapterIndex }
+        // A few at a time, because each one can carry the text of a whole chapter.
+        for (group in refs.filter { it.index !in taken }.chunked(20)) {
+            db.chapterDao().upsertAll(group.map { ref ->
+                val from = if (keepSavedText) plan.textFrom[ref.index] else null
+                newChapter(newId, ref, ref.index in plan.readIndexes, from?.let { db.chapterDao().getById(it) }, now)
+            })
+        }
+        val readThere = alreadyRows.filter { it.chapterIndex in plan.readIndexes && !it.isRead }.map { it.id }
+        readThere.chunked(500).forEach { db.chapterDao().markReadIds(it, true) }
+
+        val bookmarks = db.bookmarkDao().observeByNovel(oldNovelId).first()
+        db.bookmarkDao().insertAll(bookmarks.map {
+            val to = plan.placeOf(it.chapterIndex)
+            it.copy(novelId = newId, chapterIndex = to.newIndex, paragraphIndex = if (to.sure) it.paragraphIndex else 0)
+        })
+        val highlights = db.highlightDao().observeByNovel(oldNovelId).first()
+        db.highlightDao().insertAll(highlights.map {
+            val to = plan.placeOf(it.chapterIndex)
+            it.copy(novelId = newId, chapterIndex = to.newIndex, paragraphIndex = if (to.sure) it.paragraphIndex else 0)
+        })
+        db.replaceRuleDao().migrateNovelId(oldNovelId, newId)
+        db.readingSessionDao().migrateNovelId(oldNovelId, newId)
+
+        // Same as ContentRatingRepository.moveRating, inside the transaction.
+        val choice = db.contentRatingDao().getById(oldNovelId)?.userChoice
+        if (choice != null && db.contentRatingDao().getById(newId)?.userChoice == null) {
+            db.contentRatingDao().saveUserChoice(listOf(newId), choice)
+        }
+        db.contentRatingDao().deleteById(oldNovelId)
+        db.chapterUpdateDao().deleteByNovelId(oldNovelId)
+        db.chapterDao().deleteByNovelId(oldNovelId)
+        db.novelDao().deleteById(oldNovelId)
+        db.novelDao().refreshChapterCounts(newId)
     }
 
     private fun newChapter(novelId: String, ref: RemoteChapterRef, isRead: Boolean, text: ChapterEntity?, now: Long) =

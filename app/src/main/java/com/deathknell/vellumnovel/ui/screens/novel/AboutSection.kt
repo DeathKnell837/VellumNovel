@@ -43,7 +43,7 @@ internal fun AboutSection(ui: NovelPageUi, on: NovelPageActions, modifier: Modif
     val novel = ui.novel
     val stats = ui.stats
     Column(modifier = modifier.fillMaxWidth().padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Column(modifier = Modifier.padding(horizontal = Dimens.Page), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.padding(horizontal = NovelSide), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val words = maxOf(ui.chapters?.words ?: 0L, stats?.wordCount ?: 0L)
             val count = maxOf(ui.chapters?.size ?: 0, novel.totalChapters)
             SectionTitle("This book")
@@ -60,7 +60,6 @@ internal fun AboutSection(ui: NovelPageUi, on: NovelPageActions, modifier: Modif
                 if (novel.inLibrary) Fact("Added", dayText(novel.addedAt))
                 if (novel.lastReadAt > 0L) Fact("Last read", dayText(novel.lastReadAt))
             }
-            HelpText(ratingText(ui.rating) + " You can change that in the menu.")
 
             SectionTitle("Your notes", modifier = Modifier.padding(top = 12.dp), actionLabel = if (novel.userNotes.isBlank()) "Add" else "Edit", onAction = on.openNotes)
             if (novel.userNotes.isBlank()) HelpText("Nothing written yet.")
@@ -85,8 +84,8 @@ internal fun AboutSection(ui: NovelPageUi, on: NovelPageActions, modifier: Modif
         }
         val similar = stats?.similarNovels.orEmpty()
         if (similar.isNotEmpty()) {
-            SectionTitle("Similar novels", modifier = Modifier.padding(start = Dimens.Page, end = Dimens.Page, top = 12.dp))
-            LazyRow(contentPadding = PaddingValues(horizontal = Dimens.Page), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            SectionTitle("Similar novels", modifier = Modifier.padding(start = NovelSide, end = NovelSide, top = 12.dp))
+            LazyRow(contentPadding = PaddingValues(horizontal = NovelSide), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 items(similar.distinctBy { it.id }, key = { it.id }) { SimilarNovel(it) { on.openSimilar(it) } }
             }
         }

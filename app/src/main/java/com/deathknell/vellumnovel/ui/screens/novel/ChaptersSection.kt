@@ -80,14 +80,15 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.deathknell.vellumnovel.data.local.ChapterRow
 import com.deathknell.vellumnovel.ui.components.Dimens
+import com.deathknell.vellumnovel.ui.components.HelpText
 import com.deathknell.vellumnovel.ui.components.Pill
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /** What this list holds, and which way round it is. */
 @Composable
-internal fun ChapterCountRow(list: ChapterList, shown: Int, narrowed: Boolean, newestFirst: Boolean, showSaved: Boolean, onFlip: () -> Unit) {
-    Column(modifier = Modifier.fillMaxWidth().padding(start = Dimens.Page, end = 12.dp, top = 14.dp)) {
+internal fun ChapterCountRow(list: ChapterList, shown: Int, narrowed: Boolean, newestFirst: Boolean, showSaved: Boolean, lockedNote: String?, onFlip: () -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth().padding(start = NovelSide, end = 12.dp, top = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = when {
@@ -115,6 +116,7 @@ internal fun ChapterCountRow(list: ChapterList, shown: Int, narrowed: Boolean, n
                 )
             }
         }
+        if (lockedNote != null) HelpText(lockedNote, Modifier.padding(end = 8.dp, bottom = 8.dp))
     }
 }
 
@@ -123,6 +125,9 @@ internal fun ChapterCountRow(list: ChapterList, shown: Int, narrowed: Boolean, n
 internal fun ChapterTools(
     unreadOnly: Boolean,
     onUnreadOnly: () -> Unit,
+    savedOnly: Boolean,
+    /** Null when a list of saved chapters would show nothing new. */
+    onSavedOnly: (() -> Unit)?,
     canFindPlace: Boolean,
     onMyPlace: () -> Unit,
     onGoTo: () -> Unit,
@@ -145,15 +150,16 @@ internal fun ChapterTools(
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.Page, vertical = 4.dp).focusRequester(focus)
+                modifier = Modifier.fillMaxWidth().padding(horizontal = NovelSide, vertical = 4.dp).focusRequester(focus)
             )
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(
-                    modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(start = Dimens.Page, end = 8.dp),
+                    modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(start = NovelSide, end = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Pill("Unread only", selected = unreadOnly, onClick = onUnreadOnly)
+                    if (onSavedOnly != null) Pill("Saved", selected = savedOnly, onClick = onSavedOnly)
                     Pill("Go to", selected = false, onClick = onGoTo)
                     if (canFindPlace) Pill("My place", selected = false, onClick = onMyPlace)
                 }
@@ -189,7 +195,7 @@ internal fun ChapterLine(
                 if (selecting) selected = isSelected
             }
             .heightIn(min = 60.dp)
-            .padding(start = Dimens.Page, end = 40.dp, top = 10.dp, bottom = 10.dp),
+            .padding(start = NovelSide, end = 40.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (selecting) {

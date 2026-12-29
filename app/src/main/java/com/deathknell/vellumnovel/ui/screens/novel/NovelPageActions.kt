@@ -3,6 +3,7 @@ package com.deathknell.vellumnovel.ui.screens.novel
 import com.deathknell.vellumnovel.data.edits.BookDetails
 import com.deathknell.vellumnovel.data.local.ContentRating
 import com.deathknell.vellumnovel.data.local.NovelEntity
+import com.deathknell.vellumnovel.data.repository.DownloadRange
 
 /** Everything the page of a book can ask for. The defaults do nothing, for previews and pictures. */
 class NovelPageActions(
@@ -13,8 +14,7 @@ class NovelPageActions(
     val addToLibrary: () -> Unit = {},
     val openShelves: () -> Unit = {},
     val openOffline: () -> Unit = {},
-    /** Null saves every chapter that is not saved yet. */
-    val saveOffline: (chapterIds: List<String>?) -> Unit = {},
+    val saveOffline: (DownloadRange) -> Unit = {},
     val stopSaving: () -> Unit = {},
     val dismissDownload: () -> Unit = {},
     val removeSaved: (chapterIds: List<String>) -> Unit = {},

@@ -27,7 +27,6 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.deathknell.vellumnovel.AppContainer
-import com.deathknell.vellumnovel.data.edits.NovelEdits
 import com.deathknell.vellumnovel.data.edits.ShownTags
 import com.deathknell.vellumnovel.data.edits.details
 import com.deathknell.vellumnovel.data.edits.withDetails
@@ -37,8 +36,11 @@ import com.deathknell.vellumnovel.data.engine.PosterShareGenerator
 import com.deathknell.vellumnovel.data.local.AppPreferences
 import com.deathknell.vellumnovel.data.local.NovelEntity
 import com.deathknell.vellumnovel.data.local.NsfwCoverMode
+import com.deathknell.vellumnovel.data.local.shelfName
+import com.deathknell.vellumnovel.data.migration.SourceMigrationEngine
 import com.deathknell.vellumnovel.data.network.BrowserCheckRequiredException
 import com.deathknell.vellumnovel.data.repository.BookActions
+import com.deathknell.vellumnovel.data.repository.DownloadRange
 import com.deathknell.vellumnovel.data.sources.SourceNames
 import com.deathknell.vellumnovel.data.taste.ReadTitleMatcher
 import com.deathknell.vellumnovel.ui.components.BackPage
@@ -53,6 +55,8 @@ import com.deathknell.vellumnovel.ui.screens.novel.AllTags
 import com.deathknell.vellumnovel.ui.screens.novel.Ask
 import com.deathknell.vellumnovel.ui.screens.novel.ChapterList
 import com.deathknell.vellumnovel.ui.screens.novel.EditDetailsPage
+import com.deathknell.vellumnovel.ui.screens.novel.LinkFileContent
+import com.deathknell.vellumnovel.ui.screens.novel.LinkStep
 import com.deathknell.vellumnovel.ui.screens.novel.NotesPage
 import com.deathknell.vellumnovel.ui.screens.novel.NovelMenu
 import com.deathknell.vellumnovel.ui.screens.novel.NovelPage
@@ -64,9 +68,10 @@ import com.deathknell.vellumnovel.ui.screens.novel.ShelfPicker
 import com.deathknell.vellumnovel.ui.screens.novel.SiteInfo
 import com.deathknell.vellumnovel.ui.screens.novel.SiteState
 import com.deathknell.vellumnovel.ui.screens.novel.chaptersText
+import com.deathknell.vellumnovel.ui.screens.novel.linkTitle
 import com.deathknell.vellumnovel.ui.screens.novel.numberText
-import com.deathknell.vellumnovel.ui.screens.novel.shelfTitle
 import com.deathknell.vellumnovel.ui.theme.rememberCoverAuraColor
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -75,12 +80,13 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /** Told apart from "not loaded yet", so a deleted book doesn't look like one that is loading. */
 private class Found(val novel: NovelEntity?)
 
 private enum class Sheet { MENU, SHELVES, OFFLINE, TAGS, MOVE }
+
+private val bookFiles = arrayOf("application/epub+zip", "text/plain", "text/html", "application/octet-stream", "*/*")
 private enum class Form { NONE, EDIT, NOTES }
 
 /** The page of one book. What is drawn lives in ui/screens/novel; this part talks to the data. */
@@ -100,7 +106,7 @@ fun NovelDetailScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val db = container.database
-    val edits = remember { NovelEdits(container.preferencesStore) }
+    val edits = container.novelEdits
 
     val found by remember(novelId) { db.novelDao().observeById(novelId).map { Found(it) } }.collectAsStateWithLifecycle(initialValue = null)
     val chapters by remember(novelId) {
@@ -126,6 +132,9 @@ fun NovelDetailScreen(
     var asking by rememberSaveable { mutableStateOf<Ask?>(null) }
     var removingSaved by rememberSaveable { mutableStateOf(false) }
     var pickedCover by rememberSaveable { mutableStateOf<String?>(null) }
+    var link by remember(novelId) { mutableStateOf<LinkStep?>(null) }
+    /** What was last asked to be saved, to go on with it after a site check. */
+    var askedToSave by remember(novelId) { mutableStateOf<DownloadRange?>(null) }
     /** The page open in the in-app browser, with the site's name. */
     var browser by remember { mutableStateOf<Pair<String, String>?>(null) }
 
@@ -173,7 +182,6 @@ fun NovelDetailScreen(
         siteState = SiteState.Asking
         val before = db.chapterDao().countForNovel(novelId)
         val result = container.libraryRepository.syncNovelDetails(novelId)
-        edits.reapply(db, novelId)
         val problem = result.exceptionOrNull()
         siteState = when (problem) {
             null -> SiteState.Quiet
@@ -224,7 +232,9 @@ fun NovelDetailScreen(
         val stopped = container.libraryRepository.downloads.value[novelId]
         if (stopped?.browserCheckUrl != null) {
             container.libraryRepository.dismissDownloadBanner(novelId)
-            container.libraryRepository.startDownload(container.appScope, novelId, prefs.autoFixConfig)
+            val range = askedToSave
+            if (range != null) container.libraryRepository.startDownload(container.appScope, novelId, prefs.autoFixConfig, range)
+            else sheet = Sheet.OFFLINE
         }
     }
 
@@ -272,13 +282,56 @@ fun NovelDetailScreen(
         }
     }
 
+    fun join(book: NovelEntity) {
+        link = LinkStep.Joining
+        // Not tied to the page, so leaving it can't stop the work halfway.
+        container.appScope.launch {
+            val joined = SourceMigrationEngine.joinWithBook(db, novelId, book.id, edits)
+            withContext(Dispatchers.Main) {
+                joined.onSuccess {
+                    link = null
+                    onMessage("Joined. The book can be read now.")
+                    onBack()
+                    onOpenSimilarNovel(it.id)
+                }.onFailure { link = LinkStep.Failed("The two could not be joined. Nothing was changed. Try again.") }
+            }
+        }
+    }
+
+    val pickBookFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { file: Uri? ->
+        if (file != null) {
+            link = LinkStep.ReadingFile
+            container.appScope.launch {
+                val rules = db.replaceRuleDao().getActiveForNovel(novelId)
+                val read = container.localBookImporter.importUriDetailed(file, prefs.autoFixConfig, rules)
+                withContext(Dispatchers.Main) {
+                    read.onSuccess {
+                        // Same title and author: the importer already put the file into this book.
+                        if (it.novel.id == novelId) {
+                            link = null
+                            edits.reapply(db, novelId)
+                            onMessage("The file fits. The book can be read now.")
+                        } else link = LinkStep.Confirm(it.novel, cameFromFile = !it.wasDuplicate && !it.upgradedTracked)
+                    }.onFailure { link = LinkStep.Failed(it.message ?: "Something in the file could not be read.") }
+                }
+            }
+        }
+    }
+
+    fun closeLink() {
+        val step = link
+        if (step == LinkStep.Joining) return
+        link = null
+        if (step is LinkStep.Confirm && step.cameFromFile) onMessage("The file is in your library as its own book.")
+    }
+
     val ui = NovelPageUi(
         novel = novel,
         chapters = chapters,
         site = site,
         siteState = siteState,
         stats = stats[novelId],
-        shelfName = shelves.firstOrNull { it.id == novel.categoryId }?.let(::shelfTitle),
+        shelfName = shelves.firstOrNull { it.id == novel.categoryId }?.shelfName,
         rating = ratings[novelId],
         download = downloads[novelId],
         job = jobs[novelId],
@@ -293,19 +346,25 @@ fun NovelDetailScreen(
             if (gone && row?.isDownloaded == false) onMessage("This chapter was never saved, and ${site.name} is no longer in the app.")
             else onReadChapter(index)
         },
-        chooseFile = onLinkLocalEpub,
+        chooseFile = {
+            scope.launch {
+                val books = SourceMigrationEngine.similarOnPhone(db, novel)
+                if (books.isEmpty()) pickBookFile.launch(bookFiles) else link = LinkStep.Pick(books)
+            }
+        },
         move = { sheet = Sheet.MOVE },
         addToLibrary = {
             scope.launch {
                 val shelf = BookActions.addToLibrary(db, novelId)
-                onMessage(if (shelf != null) "Added to ${shelfTitle(shelf)}." else "Added to your library.")
+                onMessage(if (shelf != null) "Added to ${shelf.shelfName}." else "Added to your library.")
             }
         },
         openShelves = { sheet = Sheet.SHELVES },
         openOffline = { sheet = Sheet.OFFLINE },
-        saveOffline = {
+        saveOffline = { range ->
             sheet = null
-            container.libraryRepository.startDownload(container.appScope, novelId, prefs.autoFixConfig)
+            askedToSave = range
+            container.libraryRepository.startDownload(container.appScope, novelId, prefs.autoFixConfig, range)
         },
         stopSaving = {
             container.libraryRepository.cancelDownload(novelId)
@@ -456,6 +515,19 @@ fun NovelDetailScreen(
             onMessage = onMessage
         )
         null -> Unit
+    }
+
+    link?.let { step ->
+        VellumSheet(linkTitle(step), onDismiss = ::closeLink) {
+            LinkFileContent(
+                current = novel,
+                step = step,
+                onPick = { link = LinkStep.Confirm(it, cameFromFile = false) },
+                onChooseFile = { pickBookFile.launch(bookFiles) },
+                onYes = { (step as? LinkStep.Confirm)?.let { join(it.book) } },
+                onNo = ::closeLink
+            )
+        }
     }
 
     asking?.let { AskDialog(it, ui, movesShelf = prefs.autoShelves, on = on, onDone = { asking = null }) }

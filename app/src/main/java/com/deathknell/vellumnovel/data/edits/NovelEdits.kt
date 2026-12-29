@@ -110,12 +110,13 @@ class NovelEdits(private val prefs: PreferencesStore) {
         write(db, novelId, wanted)
     }
 
-    suspend fun move(db: VellumDatabase, fromId: String, toId: String) {
-        val edit = get(fromId) ?: return
-        val now = db.novelDao().getById(toId)?.details() ?: return
-        prefs.setNovelEdit(toId, json.encodeToString(edit.copy(original = now)))
-        prefs.setNovelEdit(fromId, null)
-        write(db, toId, edit.applyTo(now))
+    /** The reader's changes will also stand on [toId], whose own words are [now]. Returns how to take that back. */
+    suspend fun copyTo(fromId: String, toId: String, now: BookDetails): suspend () -> Unit {
+        val edit = get(fromId) ?: return {}
+        val before = prefs.novelEdit(toId).first()
+        val original = decode(before)?.rebase(now)?.original ?: now
+        prefs.setNovelEdit(toId, json.encodeToString(edit.copy(original = original)))
+        return { prefs.setNovelEdit(toId, before) }
     }
 
     suspend fun forget(novelId: String) = prefs.setNovelEdit(novelId, null)

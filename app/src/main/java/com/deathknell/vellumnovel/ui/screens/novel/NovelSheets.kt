@@ -47,6 +47,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.deathknell.vellumnovel.data.local.CategoryEntity
 import com.deathknell.vellumnovel.data.local.ContentRating
+import com.deathknell.vellumnovel.data.local.shelfName
+import com.deathknell.vellumnovel.data.repository.DownloadRange
 import com.deathknell.vellumnovel.ui.components.ChoiceRow
 import com.deathknell.vellumnovel.ui.components.Dimens
 import com.deathknell.vellumnovel.ui.components.HelpText
@@ -57,31 +59,11 @@ import com.deathknell.vellumnovel.ui.components.RowDivider
 import com.deathknell.vellumnovel.ui.components.Segments
 import com.deathknell.vellumnovel.ui.components.SwitchRow
 
-private val choices = listOf(ContentRating.NSFW, ContentRating.SAFE, null)
-
-/** The names readers know. The five main shelves are stored as older versions wrote them. */
-internal fun shelfTitle(shelf: CategoryEntity): String = when (shelf.id) {
-    2L -> "Plan to read"
-    3L -> "Finished"
-    4L -> "On hold"
-    else -> shelf.name
-}
-
 @Composable
 internal fun ColumnScope.NovelMenu(ui: NovelPageUi, alreadyRead: Boolean, ask: (Ask) -> Unit, on: NovelPageActions) {
     val list = ui.chapters
     val hasText = (list?.savedCount ?: 0) > 0
     Column(modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-        MenuTitle("Is this book NSFW?")
-        Segments(
-            options = listOf("NSFW", "Not NSFW", "Let app decide"),
-            selectedIndex = choices.indexOf(ContentRating.of(ui.rating?.userChoice)),
-            onSelect = { on.setRating(choices[it]) },
-            modifier = Modifier.padding(horizontal = Dimens.Page)
-        )
-        HelpText(ratingText(ui.rating), Modifier.padding(horizontal = Dimens.Page, vertical = 10.dp))
-
-        RowDivider()
         MenuTitle("Yours")
         MenuRow("Edit title, author and cover", Icons.Rounded.Edit, "Also tags and description", on.openEdit)
         MenuRow("Notes", Icons.Rounded.EditNote, null, on.openNotes)
@@ -166,7 +148,7 @@ internal fun ColumnScope.ShelfPicker(
     var naming by remember { mutableStateOf(startWithNew) }
     var name by remember { mutableStateOf("") }
     Column(modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-        shelves.forEach { shelf -> ChoiceRow(shelfTitle(shelf), selected = shelf.id == currentId, onClick = { onPick(shelf) }) }
+        shelves.forEach { shelf -> ChoiceRow(shelf.shelfName, selected = shelf.id == currentId, onClick = { onPick(shelf) }) }
         RowDivider()
         if (naming) {
             Column(modifier = Modifier.padding(horizontal = Dimens.Page, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -195,14 +177,14 @@ internal fun ColumnScope.OfflineChoices(ui: NovelPageUi, on: NovelPageActions, o
     val d = ui.download
     if (d?.isActive == true) {
         Column(modifier = Modifier.padding(horizontal = Dimens.Page, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            ProgressCard("Saving for offline", d.completed, d.total, unit = "chapter", stopLabel = "Stop", onStop = on.stopSaving)
+            DownloadCard(d, on)
             HelpText("You can keep reading or leave this page. What is saved stays when you stop.")
         }
         return
     }
     val from = remember(ui.novel, list) { readButton(ui.novel, list, ui.site).chapterIndex }
-    val next = remember(list, from) { chaptersToSave(list, from, unreadOnly = false, limit = 50) }
-    val unread = remember(list) { chaptersToSave(list, 0, unreadOnly = true) }
+    fun missing(range: DownloadRange) = range.pick(list.rows, from).size
+    val unread = remember(list) { missing(DownloadRange.Unread) }
     val left = list.size - list.savedCount
     HelpText(
         "Saved chapters open without internet. " + when (list.savedCount) {
@@ -212,17 +194,16 @@ internal fun ColumnScope.OfflineChoices(ui: NovelPageUi, on: NovelPageActions, o
         },
         Modifier.padding(horizontal = Dimens.Page).padding(bottom = 8.dp)
     )
-    if (next.isNotEmpty() && next.size < left) {
-        MenuRow(if (next.size == 50) "Next 50 chapters" else "Next ${chaptersText(next.size)}", Icons.Rounded.Download, "From where you are") {
-            on.saveOffline(next.map { it.id })
-        }
+    for (count in listOf(20, 100)) {
+        val range = DownloadRange.Next(count)
+        if (missing(range) > 0 && count < left) MenuRow("Next $count chapters", Icons.Rounded.Download, "From where you are") { on.saveOffline(range) }
     }
-    if (unread.isNotEmpty() && unread.size < left) {
-        MenuRow("Everything not read yet", Icons.Rounded.Download, chaptersText(unread.size)) { on.saveOffline(unread.map { it.id }) }
+    if (unread in 1 until left) {
+        MenuRow("Everything not read yet", Icons.Rounded.Download, chaptersText(unread)) { on.saveOffline(DownloadRange.Unread) }
     }
     if (left > 0) {
         MenuRow(if (list.savedCount == 0) "The whole book" else "The rest of the book", Icons.Rounded.DownloadForOffline, "${chaptersText(left)}, about ${minutesToSave(left)}") {
-            on.saveOffline(null)
+            on.saveOffline(DownloadRange.All)
         }
     }
     if (list.savedCount > 0) {

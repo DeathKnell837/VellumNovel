@@ -33,7 +33,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.deathknell.vellumnovel.AppContainer
-import com.deathknell.vellumnovel.data.edits.NovelEdits
 import com.deathknell.vellumnovel.data.local.NovelEntity
 import com.deathknell.vellumnovel.data.migration.MigrationEligibility
 import com.deathknell.vellumnovel.data.migration.MoveSearch
@@ -41,8 +40,11 @@ import com.deathknell.vellumnovel.data.migration.SiteCheckNeeded
 import com.deathknell.vellumnovel.data.migration.SourceMigrationCandidate
 import com.deathknell.vellumnovel.data.migration.SourceMigrationEngine
 import com.deathknell.vellumnovel.data.sources.SourceNames
-import kotlinx.coroutines.launch
+import com.deathknell.vellumnovel.ui.screens.novel.authorText
+import com.deathknell.vellumnovel.ui.screens.novel.chaptersText
+import com.deathknell.vellumnovel.ui.screens.novel.numberText
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Finds the same book on another site and moves it there, with a page in between that says what happens. */
@@ -83,7 +85,7 @@ fun MigrateSourceSheet(
                 // The page before this one said how many chapters would be missing.
                 allowLowerChapters = true,
                 keepSavedText = keepText,
-                edits = NovelEdits(container.preferencesStore)
+                edits = container.novelEdits
             )
             withContext(Dispatchers.Main) {
                 moving = false
@@ -122,12 +124,12 @@ fun MigrateSourceSheet(
     }
 
     check?.let { site ->
-        val done = { check = null; round++ }
+        val done: () -> Unit = { check = null; round += 1 }
         SourceBrowserDialog(url = site.url, sourceName = site.sourceName, onRetry = done, onDismiss = done)
     }
 }
 
-private fun chapters(n: Int) = if (n == 1) "1 chapter" else "$n chapters"
+private fun chapters(n: Int) = chaptersText(n)
 
 private fun siteLine(novel: NovelEntity): String = when (novel.sourceId) {
     "local" -> "a file on this phone"
@@ -199,8 +201,8 @@ private fun authorLine(c: SourceMigrationCandidate): String = when (c.sameAuthor
 
 private fun countLine(c: SourceMigrationCandidate): String = chapters(c.verifiedChapterCount) + when {
     c.currentChapterCount <= 0 -> ""
-    c.chapterDelta > 0 -> ", ${c.chapterDelta} more than now"
-    c.chapterDelta < 0 -> ", ${-c.chapterDelta} fewer than now"
+    c.chapterDelta > 0 -> ", ${numberText(c.chapterDelta.toLong())} more than now"
+    c.chapterDelta < 0 -> ", ${numberText(-c.chapterDelta.toLong())} fewer than now"
     else -> ", the same as now"
 }
 
@@ -237,8 +239,8 @@ internal fun ColumnScope.MoveConfirmContent(
         Column(modifier = Modifier.padding(horizontal = Dimens.Page), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Compare("", "Now", "After", isHead = true)
             Compare("From", siteLine(current).replaceFirstChar { it.uppercase() }, candidate.sourceName)
-            Compare("Chapters", if (current.totalChapters > 0) "${current.totalChapters}" else "None", "${candidate.verifiedChapterCount}")
-            Compare("Author", current.author, candidate.novel.author)
+            Compare("Chapters", if (current.totalChapters > 0) numberText(current.totalChapters.toLong()) else "None", numberText(candidate.verifiedChapterCount.toLong()))
+            Compare("Author", authorText(current.author), authorText(candidate.novel.author))
             if (missing > 0 && candidate.currentChapterCount > 0) {
                 Notice(
                     title = "${chapters(missing)} fewer",
@@ -273,7 +275,7 @@ internal fun ColumnScope.MoveConfirmContent(
 }
 
 @Composable
-private fun Compare(label: String, now: String, after: String, isHead: Boolean = false) {
+internal fun Compare(label: String, now: String, after: String, isHead: Boolean = false) {
     val style = if (isHead) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyLarge
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

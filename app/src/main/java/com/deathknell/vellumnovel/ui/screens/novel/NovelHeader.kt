@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.BookmarkAdded
@@ -44,6 +46,9 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.deathknell.vellumnovel.data.edits.ShownTags
+import com.deathknell.vellumnovel.data.local.ContentRating
+import com.deathknell.vellumnovel.data.local.ContentRatingEntity
+import com.deathknell.vellumnovel.data.repository.DownloadProgress
 import com.deathknell.vellumnovel.ui.components.Dimens
 import com.deathknell.vellumnovel.ui.components.MainButton
 import com.deathknell.vellumnovel.ui.components.Notice
@@ -51,13 +56,15 @@ import com.deathknell.vellumnovel.ui.components.NovelCover
 import com.deathknell.vellumnovel.ui.components.NsfwTag
 import com.deathknell.vellumnovel.ui.components.Pill
 import com.deathknell.vellumnovel.ui.components.SecondButton
-import androidx.compose.foundation.shape.RoundedCornerShape
+
+/** Same side margin as the library's cards. */
+internal val NovelSide = 16.dp
 
 /** Cover, title, facts, buttons, anything that needs attention, description and tags. */
 @Composable
 internal fun NovelHeader(ui: NovelPageUi, button: ReadButton, on: NovelPageActions, modifier: Modifier = Modifier) {
     val novel = ui.novel
-    Column(modifier = modifier.fillMaxWidth().padding(horizontal = Dimens.Page), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+    Column(modifier = modifier.fillMaxWidth().padding(horizontal = NovelSide), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Row(modifier = Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             NovelCover(novel, modifier = Modifier.width(112.dp).height(168.dp), cornerRadius = 14.dp)
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -142,6 +149,36 @@ internal fun NovelHeader(ui: NovelPageUi, button: ReadButton, on: NovelPageActio
         Notices(ui, on)
         Synopsis(novel.id, novel.synopsis)
         TagRows(ShownTags.of(novel.tags), on)
+        NsfwAnswer(ui.rating, on.setRating)
+    }
+}
+
+/** What the app thinks and why, with the other answer one tap away. */
+@Composable
+internal fun NsfwAnswer(rating: ContentRatingEntity?, onChoose: (ContentRating?) -> Unit, modifier: Modifier = Modifier) {
+    val chosen = rating?.userChoice != null
+    val answer = rating?.effective ?: ContentRating.UNCHECKED
+    val open = answer == ContentRating.UNSURE || answer == ContentRating.UNCHECKED
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(Dimens.CardRadius), modifier = modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(start = 18.dp, end = 10.dp, top = 12.dp, bottom = if (open) 6.dp else 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(ratingText(rating), style = MaterialTheme.typography.titleMedium)
+                    Text(ratingReason(rating), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                when {
+                    chosen -> TextButton(onClick = { onChoose(null) }) { Text("Undo") }
+                    answer == ContentRating.NSFW -> TextButton(onClick = { onChoose(ContentRating.SAFE) }) { Text("It isn't") }
+                    answer == ContentRating.SAFE -> TextButton(onClick = { onChoose(ContentRating.NSFW) }) { Text("It is NSFW") }
+                }
+            }
+            if (open) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.offset(x = (-12).dp)) {
+                    TextButton(onClick = { onChoose(ContentRating.NSFW) }) { Text("Yes, NSFW") }
+                    TextButton(onClick = { onChoose(ContentRating.SAFE) }) { Text("No") }
+                }
+            }
+        }
     }
 }
 
@@ -194,19 +231,26 @@ private fun DownloadNotice(ui: NovelPageUi, on: NovelPageActions) {
     val d = ui.download ?: return
     val url = d.browserCheckUrl
     when {
-        d.isActive -> ProgressCard("Saving for offline", d.completed, d.total, unit = "chapter", stopLabel = "Stop", onStop = on.stopSaving)
+        d.isActive -> DownloadCard(d, on)
         url != null && ui.siteState !is SiteState.NeedsCheck ->
             SiteCheckNotice(SiteState.NeedsCheck(url, d.browserCheckSource ?: ui.site.name), hasChapters = true, onOpen = on.openCheck)
         url != null -> Unit
         d.error != null -> Notice(
             title = "Saving stopped",
-            text = (if (d.completed > 0) "${chaptersText(d.completed)} saved before that. " else "") + "Check your internet and start it again. It goes on where it stopped.",
+            text = d.error + if (d.completed > 0) " ${chaptersText(d.completed)} came in before that. It goes on from there." else "",
             actionLabel = "Save offline",
             onAction = on.openOffline,
             onDismiss = on.dismissDownload
         )
         else -> Notice(text = "Done. The saved chapters open without internet.", onDismiss = on.dismissDownload)
     }
+}
+
+/** Saving at work, or waiting for its turn. */
+@Composable
+internal fun DownloadCard(d: DownloadProgress, on: NovelPageActions) {
+    if (d.isWaiting) ProgressCard("Waits for another book to finish", 0, 0, unit = "chapter", stopLabel = "Cancel", onStop = on.stopSaving)
+    else ProgressCard("Saving for offline", d.completed, d.total, unit = "chapter", stopLabel = "Stop", onStop = on.stopSaving)
 }
 
 @Composable

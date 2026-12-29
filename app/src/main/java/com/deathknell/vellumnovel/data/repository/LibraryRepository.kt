@@ -55,6 +55,9 @@ class LibraryRepository(
     /** Told when a site says whether a novel is for adults. */
     var onSourceMature: (suspend (novelId: String, mature: Boolean) -> Unit)? = null
 
+    /** Told after a site's details were written over a book, so the reader's own title and cover can go back on it. */
+    var onDetailsWritten: (suspend (novelId: String) -> Unit)? = null
+
     private val _richStats = MutableStateFlow<Map<String, NovelRichStats>>(emptyMap())
     val richStats: StateFlow<Map<String, NovelRichStats>> = _richStats.asStateFlow()
 
@@ -126,6 +129,7 @@ class LibraryRepository(
             mergeChapters(merged, source.meta.id, details.chapters)
         }
         db.novelDao().refreshChapterCounts(novelId)
+        onDetailsWritten?.invoke(novelId)
         details.mature?.let { onSourceMature?.invoke(novelId, it) }
         return found
     }

@@ -34,10 +34,10 @@ import com.deathknell.vellumnovel.ui.components.SecondButton
 
 internal fun LazyListScope.reviewItems(reviews: ReviewsUi, siteName: String, on: NovelPageActions) {
     items(reviews.items, key = { "review_${it.id}" }, contentType = { "review" }) { review ->
-        ReviewCard(review, Modifier.padding(horizontal = Dimens.Page, vertical = 6.dp))
+        ReviewCard(review, Modifier.padding(horizontal = NovelSide, vertical = 6.dp))
     }
     item(key = "reviews_end", contentType = "reviews_end") {
-        Box(modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.Page, vertical = 14.dp), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.fillMaxWidth().padding(horizontal = NovelSide, vertical = 14.dp), contentAlignment = Alignment.Center) {
             val state = reviews.state
             when {
                 reviews.loading -> CircularProgressIndicator(modifier = Modifier.padding(20.dp))

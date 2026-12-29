@@ -6,6 +6,8 @@ import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.deathknell.vellumnovel.audio.TtsController
+import com.deathknell.vellumnovel.data.content.ContentRatingRepository
+import com.deathknell.vellumnovel.data.edits.NovelEdits
 import com.deathknell.vellumnovel.data.engine.DictionaryService
 import com.deathknell.vellumnovel.data.engine.LibraryTidy
 import com.deathknell.vellumnovel.data.engine.LocalBookImporter
@@ -17,11 +19,11 @@ import com.deathknell.vellumnovel.data.local.PreferencesStore
 import com.deathknell.vellumnovel.data.local.VellumDatabase
 import com.deathknell.vellumnovel.data.migration.BulkImportCoordinator
 import com.deathknell.vellumnovel.data.network.ResilientHttpClient
-import com.deathknell.vellumnovel.data.content.ContentRatingRepository
 import com.deathknell.vellumnovel.data.repository.LibraryRepository
 import com.deathknell.vellumnovel.data.repository.ReaderRepository
 import com.deathknell.vellumnovel.data.sources.SourceRegistry
 import com.deathknell.vellumnovel.data.taste.ReadTitleRepository
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +31,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import java.util.concurrent.TimeUnit
 
 /** Retains UI filter/scroll/search state across bottom-tab switches without ViewModel boilerplate. */
 class AppSessionState {
@@ -79,6 +80,7 @@ class AppContainer(application: Application) {
     val ttsController: TtsController by lazy { TtsController(application) }
     val contentRatings: ContentRatingRepository = ContentRatingRepository(database, appScope)
         .also { libraryRepository.onSourceMature = it::saveSourceRating }
+    val novelEdits: NovelEdits = NovelEdits(preferencesStore).also { own -> libraryRepository.onDetailsWritten = { own.reapply(database, it) } }
     val readTitles: ReadTitleRepository = ReadTitleRepository(database, appScope)
 }
 

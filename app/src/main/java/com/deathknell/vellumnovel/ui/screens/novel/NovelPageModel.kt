@@ -118,12 +118,12 @@ fun readButton(novel: NovelEntity, chapters: ChapterList?, site: SiteInfo): Read
 }
 
 /** Positions in [list] to show, in the order they are shown. */
-fun visibleChapters(list: ChapterList, unreadOnly: Boolean, newestFirst: Boolean, query: String): List<Int> {
+fun visibleChapters(list: ChapterList, unreadOnly: Boolean, newestFirst: Boolean, query: String, savedOnly: Boolean = false): List<Int> {
     val q = query.trim()
     val number = q.toIntOrNull()
     val found = list.rows.indices.filter { i ->
         val row = list.rows[i]
-        (!unreadOnly || !row.isRead) &&
+        (!unreadOnly || !row.isRead) && (!savedOnly || row.isDownloaded) &&
             (q.isEmpty() || (number != null && list.numberAt(i) == number) || row.title.contains(q, ignoreCase = true))
     }
     val ordered = if (newestFirst) found.asReversed() else found
@@ -163,19 +163,23 @@ fun readingTimeText(words: Long): String {
     }
 }
 
-/** What the NSFW part of the menu says under the choice. */
+/** The NSFW answer in one short line. */
 fun ratingText(rating: ContentRatingEntity?): String {
     val detected = ContentRating.of(rating?.detected) ?: ContentRating.UNCHECKED
     return when {
-        rating?.userChoice == ContentRating.NSFW.name -> "You marked it as NSFW."
-        rating?.userChoice == ContentRating.SAFE.name -> "You marked it as not NSFW."
-        detected == ContentRating.NSFW -> "The app thinks it is NSFW."
-        detected == ContentRating.SAFE -> "The app thinks it is not NSFW."
-        detected == ContentRating.UNSURE -> "The app isn't sure about this one."
-        else -> "The app hasn't checked it yet."
+        rating?.userChoice == ContentRating.NSFW.name -> "You marked this as NSFW"
+        rating?.userChoice == ContentRating.SAFE.name -> "You marked this as not NSFW"
+        detected == ContentRating.NSFW -> "Looks NSFW"
+        detected == ContentRating.SAFE -> "Looks not NSFW"
+        detected == ContentRating.UNSURE -> "Is this NSFW?"
+        else -> "Is this NSFW?"
     }
 }
 
-/** Unread first, from where the reader is, so "next 50" means the 50 they will read next. */
-fun chaptersToSave(list: ChapterList, from: Int, unreadOnly: Boolean, limit: Int = Int.MAX_VALUE): List<ChapterRow> =
-    list.rows.filter { !it.isDownloaded && it.chapterIndex >= from && (!unreadOnly || !it.isRead) }.take(limit)
+/** Why the app answered as it did. */
+fun ratingReason(rating: ContentRatingEntity?): String = when {
+    rating?.userChoice != null -> "The app keeps to your answer."
+    rating == null || rating.reasons.isBlank() -> "The app hasn't checked it yet."
+    // Two short sentences say enough here.
+    else -> rating.reasons.lines().filter { it.isNotBlank() }.take(2).joinToString(" ")
+}

@@ -56,6 +56,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.deathknell.vellumnovel.data.repository.DownloadRange
 import com.deathknell.vellumnovel.ui.components.ConfirmDialog
 import com.deathknell.vellumnovel.ui.components.Dimens
 import com.deathknell.vellumnovel.ui.components.Notice
@@ -86,6 +87,7 @@ internal fun NovelPage(
     if (tab !in tabs) tab = NovelTab.CHAPTERS
 
     var unreadOnly by rememberSaveable(ui.novel.id) { mutableStateOf(false) }
+    var savedOnly by rememberSaveable(ui.novel.id) { mutableStateOf(false) }
     var newestFirst by rememberSaveable(ui.novel.id) { mutableStateOf(false) }
     var searching by rememberSaveable(ui.novel.id) { mutableStateOf(false) }
     var query by rememberSaveable(ui.novel.id) { mutableStateOf("") }
@@ -94,8 +96,8 @@ internal fun NovelPage(
     var removing by remember { mutableStateOf(false) }
     var toolsHeight by remember { mutableIntStateOf(0) }
 
-    val shown = remember(list, unreadOnly, newestFirst, query) {
-        if (list == null) emptyList() else visibleChapters(list, unreadOnly, newestFirst, query)
+    val shown = remember(list, unreadOnly, savedOnly, newestFirst, query) {
+        if (list == null) emptyList() else visibleChapters(list, unreadOnly, newestFirst, query, savedOnly)
     }
     val here = if (button.kind == ReadKind.CONTINUE) button.chapterIndex else -1
 
@@ -103,6 +105,7 @@ internal fun NovelPage(
     fun jumpTo(position: Int) {
         val all = list ?: return
         unreadOnly = false
+        savedOnly = false
         searching = false
         query = ""
         val at = if (newestFirst) all.size - 1 - position else position
@@ -155,7 +158,7 @@ internal fun NovelPage(
                         options = tabs.map { it.label },
                         selectedIndex = tabs.indexOf(tab),
                         onSelect = { tab = tabs[it]; picked = emptySet() },
-                        modifier = Modifier.padding(start = Dimens.Page, end = Dimens.Page, top = 22.dp)
+                        modifier = Modifier.padding(start = NovelSide, end = NovelSide, top = 22.dp)
                     )
                 }
                 when (tab) {
@@ -168,12 +171,14 @@ internal fun NovelPage(
                         item(key = "no_chapters", contentType = "empty") { NoChapters(ui) }
                     } else {
                         item(key = "count", contentType = "count") {
-                            ChapterCountRow(list, shown.size, unreadOnly || query.isNotBlank(), newestFirst, ui.site.online) { newestFirst = !newestFirst }
+                            ChapterCountRow(list, shown.size, unreadOnly || savedOnly || query.isNotBlank(), newestFirst, ui.site.online, ui.stats?.lockedNote(ui.site.name)) { newestFirst = !newestFirst }
                         }
                         stickyHeader(key = "tools", contentType = "tools") {
                             ChapterTools(
                                 unreadOnly = unreadOnly,
                                 onUnreadOnly = { unreadOnly = !unreadOnly },
+                                savedOnly = savedOnly,
+                                onSavedOnly = if (savedOnly || (ui.site.online && list.savedCount in 1 until list.size)) ({ savedOnly = !savedOnly }) else null,
                                 canFindPlace = here >= 0,
                                 onMyPlace = { jumpTo(list.positionOf(here).coerceAtLeast(0)) },
                                 onGoTo = { goingTo = true },
@@ -200,7 +205,7 @@ internal fun NovelPage(
                         }
                         if (shown.isEmpty()) {
                             item(key = "nothing", contentType = "empty") {
-                                EmptyText(if (query.isNotBlank()) "No chapter with that name or number." else "Every chapter is read.")
+                                EmptyText(if (query.isNotBlank()) "No chapter with that name or number." else if (savedOnly) "No saved chapter fits." else "Every chapter is read.")
                             }
                         }
                     }
@@ -235,7 +240,7 @@ internal fun NovelPage(
                     on.markRead(list.rows.filter { it.chapterIndex <= last && !it.isRead }.map { it.id }, true)
                     close()
                 },
-                onSave = { on.saveOffline(rows.filter { !it.isDownloaded }.map { it.id }); close() },
+                onSave = { on.saveOffline(DownloadRange.Only(rows.filter { !it.isDownloaded }.mapTo(HashSet()) { it.id })); close() },
                 onRemove = { removing = true }
             )
         }
@@ -301,7 +306,7 @@ private fun NoChapters(ui: NovelPageUi) {
         ui.site.online -> EmptyText("${ui.site.name} has no chapters for this novel yet.")
         else -> Notice(
             text = "This file has no chapters the app can read. Choose the book file again, or pick another copy of it.",
-            modifier = Modifier.padding(horizontal = Dimens.Page, vertical = 18.dp)
+            modifier = Modifier.padding(horizontal = NovelSide, vertical = 18.dp)
         )
     }
 }
@@ -323,6 +328,6 @@ private fun EmptyText(text: String) {
         style = MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.Page, vertical = 32.dp)
+        modifier = Modifier.fillMaxWidth().padding(horizontal = NovelSide, vertical = 32.dp)
     )
 }

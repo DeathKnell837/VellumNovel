@@ -4,12 +4,15 @@ import com.deathknell.vellumnovel.data.edits.BookDetails
 import com.deathknell.vellumnovel.data.edits.NovelEdit
 import com.deathknell.vellumnovel.data.edits.ShownTags
 import com.deathknell.vellumnovel.data.local.ChapterRow
+import com.deathknell.vellumnovel.data.local.ContentRating
+import com.deathknell.vellumnovel.data.local.ContentRatingEntity
 import com.deathknell.vellumnovel.data.local.NovelEntity
 import com.deathknell.vellumnovel.ui.screens.novel.ChapterList
 import com.deathknell.vellumnovel.ui.screens.novel.ReadKind
 import com.deathknell.vellumnovel.ui.screens.novel.SiteInfo
-import com.deathknell.vellumnovel.ui.screens.novel.chaptersToSave
 import com.deathknell.vellumnovel.ui.screens.novel.factsLine
+import com.deathknell.vellumnovel.ui.screens.novel.ratingReason
+import com.deathknell.vellumnovel.ui.screens.novel.ratingText
 import com.deathknell.vellumnovel.ui.screens.novel.readButton
 import com.deathknell.vellumnovel.ui.screens.novel.readingTimeText
 import com.deathknell.vellumnovel.ui.screens.novel.visibleChapters
@@ -74,11 +77,19 @@ class NovelPageModelTest {
     }
 
     @Test
-    fun savingStartsWhereTheReaderIs() {
+    fun savedChaptersCanBeListedAlone() {
         val list = chapters(200, read = 20, saved = 25)
-        val next = chaptersToSave(list, from = 20, unreadOnly = false, limit = 50)
-        assertEquals(25, next.first().chapterIndex)
-        assertEquals(50, next.size)
+        assertEquals((0 until 25).toList(), visibleChapters(list, false, false, "", savedOnly = true))
+        assertEquals((20 until 25).toList(), visibleChapters(list, true, false, "", savedOnly = true))
+    }
+
+    @Test
+    fun theNsfwAnswerSaysWhy() {
+        val seen = ContentRatingEntity("n", ContentRating.NSFW.name, 90, "The tags say Adult.\nSeveral chapters are explicit.\nThird.", null, 1, 1L)
+        assertEquals("Looks NSFW", ratingText(seen))
+        assertEquals("The tags say Adult. Several chapters are explicit.", ratingReason(seen))
+        assertEquals("You marked this as not NSFW", ratingText(seen.copy(userChoice = ContentRating.SAFE.name)))
+        assertEquals("The app hasn't checked it yet.", ratingReason(null))
     }
 
     @Test

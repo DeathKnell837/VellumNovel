@@ -8,33 +8,31 @@ import com.deathknell.vellumnovel.data.engine.AutoFixEngine
 import com.deathknell.vellumnovel.data.engine.EpubExporter
 import com.deathknell.vellumnovel.data.local.AutoFixConfig
 import com.deathknell.vellumnovel.data.local.CategoryEntity
+import com.deathknell.vellumnovel.data.local.Shelves
 import com.deathknell.vellumnovel.data.local.VellumDatabase
+import com.deathknell.vellumnovel.data.local.shelfName
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /** A longer job on one book, shown on its page while it runs. */
 data class BookJob(val label: String, val done: Int, val total: Int)
 
 /** What the page of a book can do to it. Never loads more than one chapter's text at a time. */
 object BookActions {
-    const val SHELF_READING = 1L
-    const val SHELF_PLAN = 2L
-    const val SHELF_COMPLETED = 3L
-
     private val _jobs = MutableStateFlow<Map<String, BookJob>>(emptyMap())
     val jobs: StateFlow<Map<String, BookJob>> = _jobs.asStateFlow()
 
     suspend fun addToLibrary(db: VellumDatabase, novelId: String): CategoryEntity? {
         val novel = db.novelDao().getById(novelId) ?: return null
         val shelves = db.categoryDao().getAllOnce()
-        val wanted = if (novel.lastReadAt > 0L) SHELF_READING else SHELF_PLAN
+        val wanted = if (novel.lastReadAt > 0L) Shelves.READING else Shelves.PLAN_TO_READ
         val shelf = shelves.firstOrNull { it.id == wanted } ?: shelves.firstOrNull()
-        db.novelDao().setLibraryState(novelId, true, shelf?.id ?: SHELF_READING, System.currentTimeMillis())
+        db.novelDao().setLibraryState(novelId, true, shelf?.id ?: Shelves.READING, System.currentTimeMillis())
         return shelf
     }
 
@@ -47,7 +45,7 @@ object BookActions {
     suspend fun newShelf(db: VellumDatabase, name: String): Long {
         val clean = name.trim().replace(Regex("\\s+"), " ").take(40)
         val all = db.categoryDao().getAllOnce()
-        all.firstOrNull { it.name.equals(clean, ignoreCase = true) }?.let { return it.id }
+        all.firstOrNull { it.name.equals(clean, ignoreCase = true) || it.shelfName.equals(clean, ignoreCase = true) }?.let { return it.id }
         return db.categoryDao().insert(CategoryEntity(name = clean, sortOrder = (all.maxOfOrNull { it.sortOrder } ?: 0) + 1))
     }
 
@@ -56,8 +54,8 @@ object BookActions {
         val last = db.chapterDao().getChapterRowsOnce(novelId).lastOrNull()?.chapterIndex ?: (novel.totalChapters - 1).coerceAtLeast(0)
         db.chapterDao().markAll(novelId, true)
         db.novelDao().updateReadProgress(novelId, last, 0, System.currentTimeMillis())
-        if (moveShelf && novel.inLibrary && db.categoryDao().getAllOnce().any { it.id == SHELF_COMPLETED }) {
-            db.novelDao().moveNovelsToCategory(listOf(novelId), SHELF_COMPLETED)
+        if (moveShelf && novel.inLibrary && db.categoryDao().getAllOnce().any { it.id == Shelves.FINISHED }) {
+            db.novelDao().moveNovelsToCategory(listOf(novelId), Shelves.FINISHED)
         }
     }
 
