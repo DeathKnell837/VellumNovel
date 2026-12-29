@@ -4,6 +4,7 @@ import com.deathknell.vellumnovel.data.local.ChapterRow
 import com.deathknell.vellumnovel.data.local.ContentRating
 import com.deathknell.vellumnovel.data.local.ContentRatingEntity
 import com.deathknell.vellumnovel.data.local.NovelEntity
+import com.deathknell.vellumnovel.data.local.Shelves
 import com.deathknell.vellumnovel.data.migration.ChapterMatcher
 import com.deathknell.vellumnovel.data.repository.BookJob
 import com.deathknell.vellumnovel.data.repository.DownloadProgress
@@ -105,9 +106,9 @@ fun readButton(novel: NovelEntity, chapters: ChapterList?, site: SiteInfo): Read
     if (!isStarted(novel)) return ReadButton("Start reading", ReadKind.START, chapters.rows.first().chapterIndex)
     var at = chapters.positionOf(novel.lastReadChapterIndex)
     if (at < 0) at = novel.lastReadChapterIndex.coerceIn(0, chapters.size - 1)
-    if (chapters.rows[at].isRead) {
-        if (at == chapters.size - 1) return ReadButton("Read again", ReadKind.AGAIN, chapters.rows.first().chapterIndex)
-        if (!chapters.rows[at + 1].isRead) at++
+    // Always the exact place. A read mark does not say that the end was reached: 1.4.0 set it on opening a chapter.
+    if (at == chapters.size - 1 && chapters.rows[at].isRead && novel.categoryId == Shelves.FINISHED) {
+        return ReadButton("Read again", ReadKind.AGAIN, chapters.rows.first().chapterIndex)
     }
     val number = chapters.numberAt(at)
     return ReadButton(

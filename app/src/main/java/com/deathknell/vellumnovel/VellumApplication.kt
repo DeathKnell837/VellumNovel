@@ -33,6 +33,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -93,7 +94,10 @@ class VellumApplication : Application(), ImageLoaderFactory {
         super.onCreate()
         ResilientHttpClient.initFromContext(this)
         container = AppContainer(this)
-        container.contentRatings.keepSorted(container.preferencesStore.preferencesFlow.map { it.content.sortAfterImport })
+        // Waits for an import to end: both together make the import take much longer.
+        container.contentRatings.keepSorted(
+            combine(container.preferencesStore.preferencesFlow, container.bulkImportCoordinator.state) { p, adding -> p.content.sortAfterImport && !adding.isActive }
+        )
         container.appScope.launch {
             SampleLibrarySeeder.seedIfNeeded(container.database)
             LibraryTidy.run(this@VellumApplication, container.database, container.preferencesStore) { container.contentRatings.startScan() }

@@ -186,7 +186,7 @@ class Run:
     def search(self, words):
         self.home()
         s = self.p.look()
-        leave = s.find(["desc=Clear"])
+        leave = s.find(["desc~^clear"])
         if leave:
             self.p.tap_at(leave.cx, leave.cy)
             s = self.p.look()

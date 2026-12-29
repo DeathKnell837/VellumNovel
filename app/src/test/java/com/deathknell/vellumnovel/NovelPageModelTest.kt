@@ -7,6 +7,7 @@ import com.deathknell.vellumnovel.data.local.ChapterRow
 import com.deathknell.vellumnovel.data.local.ContentRating
 import com.deathknell.vellumnovel.data.local.ContentRatingEntity
 import com.deathknell.vellumnovel.data.local.NovelEntity
+import com.deathknell.vellumnovel.data.local.Shelves
 import com.deathknell.vellumnovel.ui.screens.novel.ChapterList
 import com.deathknell.vellumnovel.ui.screens.novel.ReadKind
 import com.deathknell.vellumnovel.ui.screens.novel.SiteInfo
@@ -38,17 +39,18 @@ class NovelPageModelTest {
             assertEquals("Continue, chapter 48", it.label)
             assertEquals(47, it.chapterIndex)
         }
-        assertEquals("Read again", readButton(novel(last = 9, at = 5L), chapters(10, read = 10), phone).label)
+        assertEquals("Read again", readButton(novel(last = 9, at = 5L).copy(categoryId = Shelves.FINISHED), chapters(10, read = 10), phone).label)
         assertEquals("Choose the book file", readButton(novel("tracked", saved = 0), chapters(0), phone).label)
         assertEquals(ReadKind.MOVE, readButton(novel("tapas"), chapters(0), site.copy(gone = true)).kind)
         assertEquals(ReadKind.WAIT, readButton(novel("royalroad"), chapters(0), site).kind)
     }
 
     @Test
-    fun aFinishedChapterLeadsToTheNextOne() {
+    fun aReadMarkNeverMovesThePlace() {
+        // 1.4.0 marked a chapter as read on opening it.
         val b = readButton(novel(last = 9, at = 5L), chapters(15, read = 10), site)
-        assertEquals("Continue, chapter 11", b.label)
-        assertEquals(10, b.chapterIndex)
+        assertEquals("Continue, chapter 10", b.label)
+        assertEquals(9, b.chapterIndex)
     }
 
     @Test
