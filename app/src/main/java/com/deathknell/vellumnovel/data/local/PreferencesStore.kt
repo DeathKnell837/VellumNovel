@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
@@ -331,6 +332,15 @@ class PreferencesStore(private val context: Context) {
         if (name in done) return
         block()
         context.vellumDataStore.edit { it[Keys.DONE_ONCE] = it[Keys.DONE_ONCE].orEmpty() + name }
+    }
+
+    /** What the reader typed over a book's details, as text. Read and written by NovelEdits. */
+    fun novelEdit(novelId: String): Flow<String?> =
+        context.vellumDataStore.data.map { it[stringPreferencesKey("novel_edit:$novelId")] }.distinctUntilChanged()
+
+    suspend fun setNovelEdit(novelId: String, edit: String?) = context.vellumDataStore.edit { p ->
+        val key = stringPreferencesKey("novel_edit:$novelId")
+        if (edit == null) p.remove(key) else p[key] = edit
     }
 
     /** Every setting as text, for backups: name -> "type:value". */
