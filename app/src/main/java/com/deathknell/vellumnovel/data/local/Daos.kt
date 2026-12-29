@@ -162,6 +162,22 @@ interface ChapterDao {
     @Query("DELETE FROM chapters WHERE novelId = :novelId")
     suspend fun deleteByNovelId(novelId: String)
 
+    /** Moves every chapter out of the way, so new places can be given without two chapters meeting on one. */
+    @Query("UPDATE chapters SET chapterIndex = -chapterIndex - 1 WHERE novelId = :novelId AND chapterIndex >= 0")
+    suspend fun setPlacesAside(novelId: String)
+
+    @Query("UPDATE chapters SET chapterIndex = :index, title = :title, sourceUrl = :sourceUrl WHERE id = :chapterId")
+    suspend fun updatePlace(chapterId: String, index: Int, title: String, sourceUrl: String)
+
+    @Query("UPDATE chapters SET rawContent = :raw, cleanedContent = :cleaned, isDownloaded = 1, wordCount = :words, autoFixCount = :fixes, updatedAt = :at WHERE id = :chapterId")
+    suspend fun saveText(chapterId: String, raw: String, cleaned: String, words: Int, fixes: Int, at: Long)
+
+    @Query("UPDATE chapters SET cleanedContent = :cleaned, wordCount = :words, autoFixCount = :fixes WHERE id = :chapterId")
+    suspend fun saveCleanedText(chapterId: String, cleaned: String, words: Int, fixes: Int)
+
+    @Query("DELETE FROM chapters WHERE id IN (:chapterIds)")
+    suspend fun deleteByIds(chapterIds: List<String>)
+
     @Query("SELECT COALESCE(SUM(LENGTH(rawContent) + LENGTH(cleanedContent)), 0) FROM chapters WHERE novelId NOT IN (SELECT id FROM novels WHERE inLibrary = 1)")
     suspend fun estimateClearableTextCacheBytes(): Long
 
