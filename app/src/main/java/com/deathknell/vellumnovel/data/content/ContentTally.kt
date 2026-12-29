@@ -23,23 +23,28 @@ class ContentTally(val totalChapters: Int) {
     private var english = 0L
     private var otherLetters = 0L
 
-    /** Looks at one chapter. Very long ones, such as a whole book in one file, are judged in parts. */
+    /** Looks at one chapter. */
     fun add(text: String) {
-        if (text.length <= LONG_CHAPTER) addPart(text)
-        else {
-            var from = 0
-            while (from < text.length) {
-                var to = minOf(from + PART, text.length)
-                if (to < text.length) text.lastIndexOf('\n', to).let { if (it > from + PART / 2) to = it }
-                addPart(text.substring(from, to))
-                from = to
-            }
-        }
+        addPieces(text)
         endChapter()
     }
 
-    /** For a chapter that arrives in several pieces: call this for each and [endChapter] once. */
-    fun addPart(text: String) {
+    /**
+     * Very long texts, such as a whole book in one file, are judged in parts. A chapter may also
+     * arrive in several calls: then call [endChapter] once at its end.
+     */
+    fun addPieces(text: String) {
+        if (text.length <= LONG_CHAPTER) return addPart(text)
+        var from = 0
+        while (from < text.length) {
+            var to = minOf(from + PART, text.length)
+            if (to < text.length) text.lastIndexOf('\n', to).let { if (it > from + PART / 2) to = it }
+            addPart(text.substring(from, to))
+            from = to
+        }
+    }
+
+    private fun addPart(text: String) {
         val f = scanner.scan(text)
         if (f.words == 0 && f.otherLetters == 0) return
         parts++
@@ -66,6 +71,9 @@ class ContentTally(val totalChapters: Int) {
 
     /** True when reading on would not change the answer any more. */
     val settled: Boolean get() = read >= 12 && explicit >= 4
+
+    /** True when the chapters read so far are plainly clean, so a first look may stop there. */
+    val quiet: Boolean get() = explicit == 0 && brief == 0 && soft <= read / 20
 
     val otherLanguage: Boolean
         get() = otherLetters > words * 3 + 200 || words >= 300 && english < words * MIN_ENGLISH

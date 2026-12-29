@@ -69,7 +69,7 @@ internal object ContentTerms {
 
     private val english = "the and of to a in was he she it i you his her that with for had but"
 
-    private val harmless = "shit shits shitty damn damned bitch bitches bastard bastards hell crap nigger niggers kill kills killed die died dead suicide drug drugs blood rape raped god lord slap"
+    private val harmless = "shit shits shitty damn damned bitch bitches bastard bastards hell crap kill kills killed die died dead suicide drug drugs blood rape raped god lord slap"
 
     /** Two words in a row: kind, weight, first words, second words. Harmless ones take back what the word alone counted. */
     private val phrases = """

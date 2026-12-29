@@ -85,7 +85,7 @@ object ContentClassifier {
     private fun text(t: ContentTally): ContentVerdict {
         val x = t.explicitChapters
         return when {
-            t.weight >= 2f && t.share >= 0.004f || t.explicit >= 2 -> ContentVerdict(
+            t.explicit >= 4 || t.explicit >= 2 && t.share >= 0.005f || t.weight >= 2f && t.share >= 0.02f -> ContentVerdict(
                 ContentRating.NSFW,
                 (78 + x * 3 + (t.share * 100).toInt()).coerceIn(75, 98),
                 listOf(
@@ -96,8 +96,13 @@ object ContentClassifier {
                     }
                 )
             )
-            t.explicit == 1 && t.share >= 0.02f -> ContentVerdict(ContentRating.NSFW, 68, listOf(if (t.totalChapters > 1) "One chapter has an explicit scene." else "It has an explicit scene."))
-            t.explicit == 1 -> ContentVerdict(ContentRating.UNSURE, 50, listOf("Only one of ${t.totalChapters} chapters looks explicit."))
+            // One scene decides a short book, but not a long one, and not while most of it is unread.
+            t.explicit == 1 && t.share >= 0.04f && t.readAll ->
+                ContentVerdict(ContentRating.NSFW, 68, listOf(if (t.totalChapters > 1) "One chapter has an explicit scene." else "It has an explicit scene."))
+            t.explicit >= 1 -> ContentVerdict(
+                ContentRating.UNSURE, 50,
+                listOf(if (x >= 2) "Only $x of ${t.totalChapters} chapters look explicit." else "Only one of ${t.totalChapters} chapters looks explicit.")
+            )
             t.brief >= 2 && t.brief >= t.parts * 0.01f -> ContentVerdict(ContentRating.UNSURE, 45, listOf("A few lines look explicit, the rest does not."))
             t.soft >= 4 && t.soft >= t.parts * 0.08f -> ContentVerdict(ContentRating.UNSURE, 40, listOf("Many chapters are suggestive, none is plainly explicit."))
             t.otherLanguage -> ContentVerdict(ContentRating.UNSURE, 0, listOf("It is not in English, so the app cannot judge the text."))
@@ -132,7 +137,7 @@ object ContentClassifier {
         if (tags.any { it in ContentTerms.adultTags }) strong += "Its tags say it is for adults."
         else if (tags.any { it in ContentTerms.matureTags }) medium += "Its tags hint at mature content."
 
-        val marked = input.chapterTitles.count { CHAPTER_MARK.containsMatchIn(it) && !CHAPTER_UNMARK.containsMatchIn(it) }
+        val marked = input.chapterTitles.count(::isMarked)
         if (marked > 0) strong += if (marked == 1) "One chapter name is marked as adult." else "$marked chapter names are marked as adult."
 
         val about = input.synopsis.take(6000)
@@ -151,6 +156,10 @@ object ContentClassifier {
         if (level == 0 && denies) return Labels(0, true, listOf("Its description says it has no adult content."))
         return Labels(level, false, strong + medium)
     }
+
+    /** True for a chapter whose own name says it is adult. */
+    fun isMarked(chapterTitle: String): Boolean =
+        CHAPTER_MARK.containsMatchIn(chapterTitle) && !CHAPTER_UNMARK.containsMatchIn(chapterTitle)
 
     internal fun realTags(tags: List<String>): List<String> =
         tags.map { it.lowercase().replace(NOT_WORD, " ").trim() }.filter { it.isNotEmpty() && it !in ContentTerms.emptyTags }.distinct()
