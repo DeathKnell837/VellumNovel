@@ -175,10 +175,15 @@ internal class TurnTaker<T : Any> {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Any, Plan<T>>?): Boolean = size > 8
     }
 
+    /** Forgets what ran out. For when the reader starts the same list again. */
+    @Synchronized
+    fun restart(key: Any) {
+        plans.remove(key)
+    }
+
     /** The group and its own page number for [page], or null when every group ran out. */
     @Synchronized
     fun turn(key: Any, groups: List<T>, page: Int): Pair<T, Int>? {
-        if (page <= 1) plans.remove(key)
         val plan = plans.getOrPut(key) { Plan(groups) }
         while (plan.turns.size < page) {
             val last = plan.turns.lastOrNull()?.first ?: -1

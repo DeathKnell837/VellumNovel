@@ -99,6 +99,7 @@ class ScribbleHubSource(
         if (groups.isNotEmpty()) applied += "tags"
 
         val key = query.copy(page = 0)
+        if (query.page <= 1) turns.restart(key)
         val options = groups.ifEmpty { listOf("") }
         repeat(options.size) {
             val (group, sitePage) = turns.turn(key, options, query.page) ?: return DiscoverPage(emptyList(), applied, hasMore = false)

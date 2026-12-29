@@ -26,7 +26,8 @@ import java.net.URLEncoder
 
 /**
  * Royal Road answers two ways: small data answers, and the normal web pages. The data answers are asked
- * first because they are quick and light. When they stop working, the web pages do the same job.
+ * first for lists and details because they are quick and light. When they stop working, the web pages
+ * do the same job. Chapters come from the web page, which keeps italics and bold.
  * Searching with filters always uses the web page, where the site's own form shows every option.
  */
 class RoyalRoadSource(
@@ -135,7 +136,8 @@ class RoyalRoadSource(
         base.append(
             when (query.sort) {
                 DiscoverSort.POPULAR -> "&orderBy=popularity"
-                DiscoverSort.TOP_RATED -> "&orderBy=rating"
+                // Sorted by rating, the site puts stories nobody rated first. Well-liked and read a lot works better.
+                DiscoverSort.TOP_RATED -> "&minRating=4.5&orderBy=popularity"
                 DiscoverSort.NEWEST -> "&orderBy=release_date"
             }
         ).append("&dir=desc")
@@ -149,14 +151,17 @@ class RoyalRoadSource(
         }
 
         val key = query.copy(page = 0)
+        if (query.page <= 1) turns.restart(key)
         val options = wanted.ifEmpty { listOf("") }
         repeat(options.size) {
             val (tag, sitePage) = turns.turn(key, options, query.page) ?: return DiscoverPage(emptyList(), applied, hasMore = false)
             val html = page("$base${if (tag.isEmpty()) "" else "&tagsAdd=$tag"}&page=$sitePage")
             val found = parseListHtml(html)
             if (found.isNotEmpty()) {
-                val longEnough = found.filter { it.totalChapters >= query.minChapters }
-                return DiscoverPage(longEnough, applied, hasMore = true)
+                val fitting = found.filter {
+                    it.totalChapters >= query.minChapters && (query.sort != DiscoverSort.TOP_RATED || it.rating > 0f)
+                }
+                return DiscoverPage(fitting, applied, hasMore = true)
             }
             turns.ranOut(key, query.page)
         }
@@ -185,10 +190,15 @@ class RoyalRoadSource(
     override suspend fun fetchChapterRaw(novel: NovelEntity, chapter: ChapterEntity): String {
         val id = CHAPTER_ID_REGEX.find(chapter.sourceUrl)?.groupValues?.get(1)
             ?: chapter.sourceUrl.trimEnd('/').substringAfterLast('/')
-        return dataOrWeb(
-            data = { parseChapterJson(data("/fiction/chapters/$id")).ifBlank { throw PlainException("Royal Road sent an empty chapter.") } },
-            web = { parseChapterHtml(page("$WEB_BASE/fiction/${novel.externalId}/-/chapter/$id")) }
-        )
+        // The data answer has the words without italics or bold, so the page goes first here.
+        val url = chapter.sourceUrl.takeIf { it.startsWith("http") } ?: "$WEB_BASE/fiction/${novel.externalId}/-/chapter/$id"
+        val fromPage = try {
+            parseChapterHtml(page(url))
+        } catch (e: SiteAnswerException) {
+            if (e.code == 404 || e.code == 410) throw e
+            ""
+        }
+        return fromPage.ifBlank { parseChapterJson(data("/fiction/chapters/$id")) }
     }
 
     private fun stub(id: String) = NovelEntity(

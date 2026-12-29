@@ -3,9 +3,11 @@ package com.deathknell.vellumnovel.data.sources
 import com.deathknell.vellumnovel.data.local.ChapterEntity
 import com.deathknell.vellumnovel.data.local.CustomFeedEntity
 import com.deathknell.vellumnovel.data.local.NovelEntity
+import com.deathknell.vellumnovel.data.network.PlainException
 import com.deathknell.vellumnovel.data.network.ResilientHttpClient
 import org.jsoup.Jsoup
 import org.jsoup.parser.Parser
+import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 
@@ -18,25 +20,22 @@ class RssSerialSource(
 
     override val meta = SourceMeta(
         id = "rss_serial",
-        displayName = "Web Serial RSS",
-        shortName = "RSS Serial",
-        badge = "RSS",
-        description = "Subscribe to RSS/Atom web-fiction feeds (Royal Road, WordPress, Substack, Ghost) with full-article extraction.",
-        healthCheckUrl = "https://www.royalroad.com/fiction/syndication/21220",
+        displayName = "Story feeds",
+        shortName = "Story feed",
+        badge = "SF",
+        description = "Stories you follow by their feed address",
+        healthCheckUrl = "",
         accentColorHex = 0xFFBE185DL,
-        iconLabel = "RSS",
-        webUrl = "https://www.royalroad.com"
+        iconLabel = "SF"
     )
 
     override suspend fun browse(page: Int): List<NovelEntity> {
         val feeds = getFeeds().filter { it.enabled && it.feedType.equals("RSS", ignoreCase = true) }
-        return feeds.mapNotNull { feed ->
-            runCatching {
-                val normalized = normalizeFeedUrl(feed.url)
-                val xml = fetchFeedXmlCached(normalized, feed.name)
-                val (novel, chapters) = parseSerialFeed(xml, normalized, feed.name)
-                novel.copy(totalChapters = chapters.size)
-            }.getOrNull()
+        if (page > 1) return emptyList()
+        return everyFeed(feeds) { feed ->
+            val normalized = normalizeFeedUrl(feed.url)
+            val (novel, chapters) = parseSerialFeed(fetchFeedXmlCached(normalized, feed.name), normalized, feed.name)
+            listOf(novel.copy(totalChapters = chapters.size))
         }
     }
 
@@ -45,11 +44,9 @@ class RssSerialSource(
         if (trimmed.isEmpty()) return browse(page)
         if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
             val normalized = normalizeFeedUrl(trimmed)
-            return runCatching {
-                val xml = fetchFeedXmlCached(normalized, meta.displayName, forceRefresh = true)
-                val (novel, chapters) = parseSerialFeed(xml, normalized, "Web Serial")
-                listOf(novel.copy(totalChapters = chapters.size))
-            }.getOrDefault(emptyList())
+            val xml = fetchFeedXmlCached(normalized, meta.displayName, forceRefresh = true)
+            val (novel, chapters) = parseSerialFeed(xml, normalized, SourceNames.of(meta.id))
+            return if (chapters.isEmpty()) emptyList() else listOf(novel.copy(totalChapters = chapters.size))
         }
         val q = trimmed.lowercase()
         return browse(page).filter {
@@ -102,10 +99,14 @@ class RssSerialSource(
         // Auto-fetch the full linked article when RSS is summary-only or chapter scrolled off a rolling feed
         val articleUrl = chapter.sourceUrl.takeIf { it.startsWith("http://") || it.startsWith("https://") }
         if (articleUrl != null) {
-            val extracted = runCatching {
+            val extracted = try {
                 val pageHtml = httpClient.getString(articleUrl, meta.id, meta.displayName, maxRetries = 1)
                 WebArticleExtractor.extract(pageHtml, articleUrl)
-            }.getOrNull().orEmpty()
+            } catch (e: IOException) {
+                // The short text from the feed is better than nothing.
+                if (inlineBody.isBlank()) throw e
+                ""
+            }
             if (extracted.isNotBlank()) {
                 val extractedWords = Jsoup.parse(extracted).text().trim().split(Regex("\\s+")).size
                 if (inlineBody.isBlank() || extractedWords >= maxOf(150, (inlineWords * 1.5).toInt())) {
@@ -114,7 +115,7 @@ class RssSerialSource(
             }
         }
         if (inlineBody.isNotBlank()) return inlineBody
-        error("Chapter content not present in RSS feed.")
+        throw PlainException("This chapter is no longer in the feed, and it has no page of its own.")
     }
 
     private suspend fun fetchFeedXmlCached(url: String, label: String, forceRefresh: Boolean = false): String {
@@ -149,7 +150,7 @@ class RssSerialSource(
                 ?: doc.selectFirst("channel > managingEditor")?.text()
                 ?: doc.selectFirst("item > author")?.text()
         })?.trim()?.takeIf { it.isNotBlank() }
-            ?: if (feedUrl.contains("royalroad.com")) "Royal Road Author" else "RSS Serial"
+            ?: "Unknown Author"
 
         val items = if (isAtom) {
             doc.select("entry").mapIndexed { idx, e ->
@@ -178,9 +179,9 @@ class RssSerialSource(
             externalId = key,
             title = title,
             author = author,
-            synopsis = desc.ifBlank { "Subscribed open web-serial RSS feed." },
+            synopsis = desc,
             coverUrl = cover,
-            tagsCsv = if (feedUrl.contains("royalroad.com")) "Web Serial,Royal Road,RSS" else "Web Serial,RSS",
+            tagsCsv = "",
             status = "Ongoing",
             totalChapters = orderedItems.size,
             sourceUrl = feedUrl
@@ -234,4 +235,19 @@ class RssSerialSource(
             return digest.take(8).joinToString("") { "%02x".format(it) }
         }
     }
+}
+
+/** Reads each feed the reader added. One broken feed doesn't hide the others, but when all fail the reader hears why. */
+internal suspend fun everyFeed(feeds: List<CustomFeedEntity>, read: suspend (CustomFeedEntity) -> List<NovelEntity>): List<NovelEntity> {
+    var error: IOException? = null
+    val all = feeds.flatMap { feed ->
+        try {
+            read(feed)
+        } catch (e: IOException) {
+            error = error ?: e
+            emptyList()
+        }
+    }
+    if (all.isEmpty()) error?.let { throw it }
+    return all
 }

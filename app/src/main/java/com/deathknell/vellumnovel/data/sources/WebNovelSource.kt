@@ -105,6 +105,7 @@ class WebNovelSource(
         ) applied += "withoutTags"
         if (wanted.isNotEmpty() || wantedCategories.isNotEmpty()) applied += "tags"
         val key = query.copy(page = 0)
+        if (query.page <= 1) turns.restart(key)
 
         // The site's tag pages can't be narrowed to finished novels and don't show lengths.
         if (wanted.isNotEmpty() && !query.completedOnly && query.minChapters == 0) {

@@ -123,17 +123,13 @@ object MigrationReconciler {
                 if (pos >= 0) allNovels[pos] = merged
                 mergedCount++
             } else {
-                val direct = resolveDirectSource(entry.apiName, entry.sourceUrl)
+                val direct = resolveDirectSource(entry.sourceUrl)
                 val extId = direct?.second ?: "qn_${entry.qnId}"
                 val targetSourceId = direct?.first ?: "tracked"
                 novelId = when (direct?.first) {
                     "royalroad" -> "rr_$extId"
                     "scribblehub" -> "sh_$extId"
                     "webnovel" -> "wn_$extId"
-                    "wattpad" -> "wp_$extId"
-                    "tapas" -> "tp_$extId"
-                    "ao3" -> "ao3_$extId"
-                    "spacebattles" -> "sb_$extId"
                     else -> "tracked_$extId"
                 }
                 val tagList = buildList {
@@ -152,9 +148,9 @@ object MigrationReconciler {
                     author = entry.author,
                     synopsis = entry.synopsis.ifBlank {
                         if (direct != null) {
-                            "Migrated directly from QuickNovel to ${entry.apiName}. Open to sync chapters & continue reading."
+                            "This novel came from your old reader app. Open it to load its chapters."
                         } else {
-                            "Migrated from QuickNovel (${entry.apiName}). Tap Migrate Source (≥ ${entry.totalChapters} ch) or Link Local EPUB to continue reading."
+                            "This novel came from your old reader app. Add its file or move it to another source to go on reading."
                         }
                     },
                     coverUrl = entry.coverUrl,
@@ -189,7 +185,7 @@ object MigrationReconciler {
                             isRegex = false,
                             ignoreCase = true,
                             enabled = true,
-                            label = "QN: $find"
+                            label = "From your old app: $find"
                         )
                     )
                 }
@@ -203,40 +199,14 @@ object MigrationReconciler {
     }
 
     /**
-     * Maps QuickNovel backup entries directly to live VellumNovel sources when supported,
-     * so migrated novels keep syncing chapters, updates, tags, and ratings immediately.
+     * Finds the app's own source for a novel from an old backup, so it goes on getting chapters there.
+     * Everything else comes in as a novel that still needs a file or another source.
      */
-    fun resolveDirectSource(apiName: String, sourceUrl: String): Pair<String, String>? {
-        val url = sourceUrl.trim()
-        val api = apiName.trim().lowercase()
-        val rrId = Regex("royalroad\\.com/fiction/(\\d+)", RegexOption.IGNORE_CASE).find(url)?.groupValues?.getOrNull(1)
-        if (rrId != null || api.contains("royalroad")) {
-            if (rrId != null) return "royalroad" to rrId
-        }
-        val shId = Regex("scribblehub\\.com/series/(\\d+)", RegexOption.IGNORE_CASE).find(url)?.groupValues?.getOrNull(1)
-        if (shId != null || api.contains("scribblehub")) {
-            if (shId != null) return "scribblehub" to shId
-        }
-        val wnId = Regex("webnovel\\.com/book/(?:[^/]+_)?(\\d+)", RegexOption.IGNORE_CASE).find(url)?.groupValues?.getOrNull(1)
-        if (wnId != null || api == "webnovel") {
-            if (wnId != null) return "webnovel" to wnId
-        }
-        val wpId = Regex("wattpad\\.com/story/(\\d+)", RegexOption.IGNORE_CASE).find(url)?.groupValues?.getOrNull(1)
-        if (wpId != null || api.contains("wattpad")) {
-            if (wpId != null) return "wattpad" to wpId
-        }
-        val tpId = Regex("tapas\\.io/series/(\\d+)", RegexOption.IGNORE_CASE).find(url)?.groupValues?.getOrNull(1)
-        if (tpId != null || api.contains("tapas")) {
-            if (tpId != null) return "tapas" to tpId
-        }
-        val ao3Id = Regex("archiveofourown\\.org/works/(\\d+)", RegexOption.IGNORE_CASE).find(url)?.groupValues?.getOrNull(1)
-        if (ao3Id != null || api.contains("ao3") || api.contains("archiveofourown")) {
-            if (ao3Id != null) return "ao3" to ao3Id
-        }
-        val sbId = Regex("(?:spacebattles|sufficientvelocity)\\.com/threads/(?:[^/]+\\.)?(\\d+)", RegexOption.IGNORE_CASE).find(url)?.groupValues?.getOrNull(1)
-        if (sbId != null || api.contains("spacebattles") || api.contains("sufficientvelocity")) {
-            if (sbId != null) return "spacebattles" to sbId
-        }
+    fun resolveDirectSource(sourceUrl: String): Pair<String, String>? {
+        fun id(pattern: String) = Regex(pattern, RegexOption.IGNORE_CASE).find(sourceUrl)?.groupValues?.get(1)
+        id("royalroad\\.com/fiction/(\\d+)")?.let { return "royalroad" to it }
+        id("scribblehub\\.com/(?:series|read)/(\\d+)")?.let { return "scribblehub" to it }
+        id("webnovel\\.com/book/(?:[^/?#]*_)?(\\d+)")?.let { return "webnovel" to it }
         return null
     }
 

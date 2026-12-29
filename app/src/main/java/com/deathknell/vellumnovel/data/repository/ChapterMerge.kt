@@ -36,7 +36,8 @@ internal object ChapterMerge {
         }
 
         // A list that lost most of its chapters is more likely a bad answer than a real change.
-        val looksBroken = saved.size >= 10 && fromSite.size < saved.size / 2
+        // A story feed only ever holds the newest few, so there the older ones always stay.
+        val looksBroken = sourceId == "rss_serial" || (saved.size >= 10 && fromSite.size < saved.size / 2)
         val left = saved.filter { it.id !in used }
         val stay = left.filter { looksBroken || it.isDownloaded || it.chapterIndex in keep }
         val removed = left.map { it.id } - stay.map { it.id }.toSet()

@@ -1,9 +1,75 @@
 package com.deathknell.vellumnovel.ui.screens.more
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.FormatListBulleted
+import androidx.compose.material.icons.rounded.RssFeed
+import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.WifiOff
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.deathknell.vellumnovel.AppContainer
+import com.deathknell.vellumnovel.data.extensions.DynamicJsonSource
+import com.deathknell.vellumnovel.data.local.AppPreferences
+import com.deathknell.vellumnovel.data.local.CustomFeedEntity
+import com.deathknell.vellumnovel.data.local.ExtensionRepoEntity
+import com.deathknell.vellumnovel.data.local.InstalledExtensionEntity
+import com.deathknell.vellumnovel.data.network.PlainError
+import com.deathknell.vellumnovel.data.network.ResilientHttpClient
+import com.deathknell.vellumnovel.data.sources.NovelSource
 import com.deathknell.vellumnovel.ui.components.BackPage
+import com.deathknell.vellumnovel.ui.components.ExtensionIconAvatar
+import com.deathknell.vellumnovel.ui.components.GroupCard
 import com.deathknell.vellumnovel.ui.components.HelpText
+import com.deathknell.vellumnovel.ui.components.ListRow
+import com.deathknell.vellumnovel.ui.components.Notice
+import com.deathknell.vellumnovel.ui.components.RowDivider
+import com.deathknell.vellumnovel.ui.components.SecondButton
+import com.deathknell.vellumnovel.ui.components.SectionTitle
+import com.deathknell.vellumnovel.ui.components.SourceBrowserDialog
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+
+/** What is open on top of the page. */
+private sealed interface Open {
+    data class Site(val id: String) : Open
+    data class Mine(val id: String) : Open
+    data class SourceList(val id: Long) : Open
+    data class Feed(val id: Long) : Open
+    data class AddSource(val address: String = "") : Open
+    data object AddFeed : Open
+}
 
 @Composable
 fun SourcesScreen(
@@ -11,9 +77,342 @@ fun SourcesScreen(
     onBack: () -> Unit,
     onMessage: (String) -> Unit,
     onOpenSource: (String) -> Unit,
-    onPickSourceFile: () -> Unit
+    onPickSourceFile: () -> Unit,
+    online: () -> Boolean = { ResilientHttpClient.looksOnline() != false },
+    now: Long = remember { System.currentTimeMillis() }
 ) {
+    val db = container.database
+    val registry = container.sourceRegistry
+    val prefs by container.preferencesStore.preferencesFlow.collectAsStateWithLifecycle(initialValue = AppPreferences())
+    val health by db.sourceHealthDao().observeAll().collectAsStateWithLifecycle(initialValue = emptyList())
+    val added by container.extensionManager.observeInstalled().collectAsStateWithLifecycle(initialValue = emptyList())
+    val lists by container.extensionManager.observeRepos().collectAsStateWithLifecycle(initialValue = emptyList())
+    val offered by container.extensionManager.catalogByRepo.collectAsStateWithLifecycle()
+    val feeds by db.customFeedDao().observeAll().collectAsStateWithLifecycle(initialValue = emptyList())
+    // Known here too, so a source shows up in the moment it is added.
+    val active by registry.sourcesFlow.collectAsStateWithLifecycle()
+
+    val scope = rememberCoroutineScope()
+    var open by remember { mutableStateOf<Open?>(null) }
+    var browser by remember { mutableStateOf<Pair<NovelSource, String>?>(null) }
+    var checking by remember { mutableStateOf(emptySet<String>()) }
+    var offline by remember { mutableStateOf(!online()) }
+    var clock by remember { mutableStateOf(now) }
+
+    val healthOf = remember(health) { health.associateBy { it.sourceId } }
+    fun statusOf(id: String, on: Boolean) = SourceStatus.of(healthOf[id], on, clock)
+
+    fun check(sources: List<NovelSource>) {
+        offline = !online()
+        if (offline) return
+        val todo = sources.filter { it.meta.id !in checking }
+        checking = checking + todo.map { it.meta.id }
+        todo.forEach { source ->
+            scope.launch {
+                try {
+                    registry.check(source)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    offline = true
+                } finally {
+                    clock = System.currentTimeMillis()
+                    checking = checking - source.meta.id
+                }
+            }
+        }
+    }
+
+    // A vellumnovel:// link only fills in the address. The reader decides whether to add it.
+    LaunchedEffect(Unit) {
+        val session = container.sessionState
+        val link = session.pendingExtensionRepoUrl ?: session.pendingExtensionSourceUrl
+        if (!link.isNullOrBlank()) {
+            session.pendingExtensionRepoUrl = null
+            session.pendingExtensionSourceUrl = null
+            open = Open.AddSource(link)
+        }
+    }
+
+    val myActive = remember(added, active) { added.filter { it.enabled }.mapNotNull { registry.byId(it.id) } }
+    val inUse = registry.sites.filter { it.meta.id !in prefs.sourcesOff } + myActive
+    val wantsCheck = inUse.firstOrNull { statusOf(it.meta.id, true).mood == SourceStatus.Mood.WANTS_CHECK }
+
     BackPage(title = "Sources", onBack = onBack) {
-        item { HelpText("Not built yet.") }
+        item(key = "intro") {
+            HelpText("Where Discover finds novels. Turning one off only hides it there. Your saved novels stay.")
+        }
+        if (offline) {
+            item(key = "offline") {
+                Notice(
+                    title = "You are offline",
+                    text = "Sources can't be checked now. Saved chapters still open.",
+                    icon = Icons.Rounded.WifiOff,
+                    actionLabel = "Try again",
+                    onAction = { check(inUse) }
+                )
+            }
+        } else if (wantsCheck != null) {
+            item(key = "check") {
+                Notice(
+                    title = "${wantsCheck.meta.displayName} wants to check you're human",
+                    text = "Open it once, then come back.",
+                    icon = Icons.Rounded.VerifiedUser,
+                    actionLabel = "Open site",
+                    onAction = { browser = wantsCheck to wantsCheck.checkPage() }
+                )
+            }
+        }
+
+        item(key = "built-in") {
+            Column {
+                SectionTitle("Built in")
+                GroupCard {
+                    registry.sites.forEachIndexed { i, source ->
+                        val on = source.meta.id !in prefs.sourcesOff
+                        if (i > 0) RowDivider()
+                        SourceRow(
+                            source = source,
+                            on = on,
+                            status = statusOf(source.meta.id, on),
+                            busy = source.meta.id in checking,
+                            onOpen = { open = Open.Site(source.meta.id) },
+                            onSwitch = { scope.launch { container.preferencesStore.setSourceOn(source.meta.id, it) } }
+                        )
+                    }
+                }
+                Spacer(Modifier.size(12.dp))
+                SecondButton(
+                    text = if (checking.isEmpty()) "Check now" else "Checking",
+                    enabled = checking.isEmpty() && inUse.isNotEmpty(),
+                    onClick = { check(inUse) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        item(key = "added") {
+            Column {
+                SectionTitle("Added by you")
+                GroupCard {
+                    added.forEach { mine ->
+                        registry.byId(mine.id)?.let { source ->
+                            SourceRow(
+                                source = source,
+                                on = mine.enabled,
+                                status = statusOf(mine.id, mine.enabled),
+                                busy = mine.id in checking,
+                                onOpen = { open = Open.Mine(mine.id) },
+                                onSwitch = { container.extensionManager.setEnabled(mine.id, it) }
+                            )
+                            RowDivider()
+                        }
+                    }
+                    lists.forEach { list ->
+                        ListRow(
+                            title = list.name,
+                            subtitle = countOf(offered[list.id]?.size ?: list.sourceCount, "source") + " to pick from",
+                            icon = Icons.Rounded.FormatListBulleted,
+                            onClick = { open = Open.SourceList(list.id) }
+                        )
+                        RowDivider()
+                    }
+                    ListRow(
+                        title = "Add a source",
+                        subtitle = "From a file or a web address",
+                        icon = Icons.Rounded.Add,
+                        onClick = { open = Open.AddSource() }
+                    )
+                }
+            }
+        }
+
+        item(key = "feeds") {
+            Column {
+                SectionTitle("Feeds")
+                GroupCard {
+                    feeds.forEach { feed ->
+                        ListRow(
+                            title = feed.name,
+                            subtitle = if (feed.isCatalog) "Book catalog" else "Story feed",
+                            icon = if (feed.isCatalog) Icons.AutoMirrored.Rounded.LibraryBooks else Icons.Rounded.RssFeed,
+                            onClick = { open = Open.Feed(feed.id) }
+                        )
+                        RowDivider()
+                    }
+                    ListRow(
+                        title = "Add a feed",
+                        subtitle = "Follow one story, or open your own book collection",
+                        icon = Icons.Rounded.Add,
+                        onClick = { open = Open.AddFeed }
+                    )
+                }
+            }
+        }
+    }
+
+    val close: () -> Unit = { open = null }
+    when (val o = open) {
+        null -> Unit
+        is Open.Site -> registry.byId(o.id)?.let { source ->
+            val on = o.id !in prefs.sourcesOff
+            SourceSheet(
+                source = source,
+                status = statusOf(o.id, on),
+                busy = o.id in checking,
+                on = on,
+                onCheck = { check(listOf(source)) },
+                onOpenSite = { close(); browser = source to source.meta.webUrl },
+                onBrowse = { close(); onOpenSource(o.id) },
+                onRemove = null,
+                onDismiss = close
+            )
+        }
+        is Open.Mine -> {
+            val mine: InstalledExtensionEntity? = added.firstOrNull { it.id == o.id }
+            val source = registry.byId(o.id)
+            if (mine != null && source != null) {
+                SourceSheet(
+                    source = source,
+                    status = statusOf(o.id, mine.enabled),
+                    busy = o.id in checking,
+                    on = mine.enabled,
+                    onCheck = { check(listOf(source)) },
+                    onOpenSite = { close(); browser = source to source.meta.webUrl },
+                    onBrowse = { close(); onOpenSource(o.id) },
+                    onRemove = {
+                        close()
+                        scope.launch {
+                            container.extensionManager.uninstall(o.id)
+                            onMessage("${mine.name} was removed")
+                        }
+                    },
+                    sourceFile = { container.extensionManager.exportSpecJson(mine) },
+                    onDismiss = close
+                )
+            }
+        }
+        is Open.SourceList -> lists.firstOrNull { it.id == o.id }?.let { list: ExtensionRepoEntity ->
+            SourceListSheet(
+                list = list,
+                offered = offered[list.id].orEmpty(),
+                added = added.associateBy({ it.id }, { it.version }),
+                onAdd = { container.extensionManager.installSpec(it, list.url).map { saved -> saved.name } },
+                onRefresh = { container.extensionManager.refreshRepo(list).exceptionOrNull()?.let(PlainError::of) },
+                onRemove = {
+                    close()
+                    scope.launch {
+                        container.extensionManager.removeRepo(list)
+                        onMessage("${list.name} was removed")
+                    }
+                },
+                onDismiss = close
+            )
+        }
+        is Open.Feed -> feeds.firstOrNull { it.id == o.id }?.let { feed ->
+            FeedSheet(
+                feed = feed,
+                onBrowse = { close(); onOpenSource(if (feed.isCatalog) "opds" else "rss_serial") },
+                onRemove = {
+                    close()
+                    scope.launch {
+                        db.customFeedDao().delete(feed)
+                        onMessage("${feed.name} was removed")
+                    }
+                },
+                onDismiss = close
+            )
+        }
+        is Open.AddSource -> AddSourceSheet(
+            startAddress = o.address,
+            onAdd = { container.extensionManager.addFromAddress(it) },
+            onPickFile = { close(); onPickSourceFile() },
+            onOneAdded = { close(); onMessage("$it was added") },
+            onListAdded = { open = Open.SourceList(it) },
+            onDismiss = close
+        )
+        Open.AddFeed -> AddFeedSheet(
+            onAdd = { draft -> addFeed(container, draft) },
+            onAdded = { close(); onMessage("$it was added. You find it in Discover.") },
+            onDismiss = close
+        )
+    }
+
+    browser?.let { (source, url) ->
+        val done = {
+            browser = null
+            check(listOf(source))
+        }
+        SourceBrowserDialog(url = url, sourceName = source.meta.displayName, onRetry = done, onDismiss = done)
+    }
+}
+
+/** The page whose human check blocks the app. Only its own cookie helps. */
+private fun NovelSource.checkPage(): String =
+    if (this is DynamicJsonSource) meta.webUrl else meta.healthCheckUrl.ifBlank { meta.webUrl }
+
+internal val CustomFeedEntity.isCatalog: Boolean get() = feedType.equals("OPDS", ignoreCase = true)
+
+internal fun countOf(n: Int, word: String): String = if (n == 1) "1 $word" else "$n ${word}s"
+
+@Composable
+private fun SourceRow(
+    source: NovelSource,
+    on: Boolean,
+    status: SourceStatus,
+    busy: Boolean,
+    onOpen: () -> Unit,
+    onSwitch: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClickLabel = "Details", onClick = onOpen)
+            .defaultMinSize(minHeight = 76.dp).padding(start = 18.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SourceIcon(source)
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(source.meta.displayName, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            StatusLine(status, busy)
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(
+            checked = on,
+            onCheckedChange = onSwitch,
+            modifier = Modifier.semantics { contentDescription = "Use ${source.meta.displayName}" }
+        )
+    }
+}
+
+@Composable
+internal fun SourceIcon(source: NovelSource) {
+    ExtensionIconAvatar(
+        label = source.meta.iconLabel,
+        accentColor = Color(source.meta.accentColorHex),
+        iconUrl = source.meta.iconUrl,
+        iconGlyph = source.meta.iconGlyph,
+        size = 44.dp
+    )
+}
+
+@Composable
+internal fun StatusLine(status: SourceStatus, busy: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        when {
+            busy -> CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+            status.mood == SourceStatus.Mood.GOOD ->
+                Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = colors.primary, modifier = Modifier.size(18.dp))
+            status.mood == SourceStatus.Mood.WANTS_CHECK ->
+                Icon(Icons.Rounded.VerifiedUser, contentDescription = null, tint = colors.tertiary, modifier = Modifier.size(18.dp))
+            status.mood == SourceStatus.Mood.BAD ->
+                Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = colors.error, modifier = Modifier.size(18.dp))
+        }
+        if (busy || status.mood != SourceStatus.Mood.UNKNOWN) Spacer(Modifier.width(8.dp))
+        Text(
+            if (busy) "Checking" else status.text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.onSurfaceVariant
+        )
     }
 }

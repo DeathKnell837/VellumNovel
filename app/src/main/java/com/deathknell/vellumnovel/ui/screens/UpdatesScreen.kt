@@ -93,7 +93,7 @@ fun UpdatesScreen(
 
     val startUpdateCheck: () -> Unit = {
         container.appScope.launch {
-            val count = container.libraryRepository.checkAllLibraryUpdates()
+            val count = container.libraryRepository.checkAllLibraryUpdates().sumOf { it.newChapters }
             onMessage(if (count > 0) "Found $count new chapters!" else "Library is up to date")
         }
     }

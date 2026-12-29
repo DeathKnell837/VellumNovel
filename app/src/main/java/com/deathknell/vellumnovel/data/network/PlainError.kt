@@ -26,7 +26,7 @@ class SiteAnswerException(val code: Int, val url: String, val retryAfterSec: Lon
 class BrowserCheckRequiredException(
     val targetUrl: String,
     val sourceName: String
-) : PlainException("$sourceName wants a quick site check first. Open it, finish the check, then tap Done.", PlainError.Kind.SITE_CHECK)
+) : PlainException("$sourceName wants to check you're human. Open it once, then come back.", PlainError.Kind.SITE_CHECK)
 
 /** The one place that turns an error into words for the reader. */
 object PlainError {

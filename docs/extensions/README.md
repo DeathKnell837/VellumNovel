@@ -1,32 +1,23 @@
-# VellumNovel Extension Repositories
+# Source files
 
-VellumNovel uses **safe, declarative JSON extension repos** inspired by Tachiyomi/Mihon — no APK installs and no arbitrary remote code execution.
+A source file tells VellumNovel how to read one more novel site. It is plain text and can't run any code.
+Only make or share files for sites that have the right to show their novels.
 
-## Add a Repository (Tachiyomi-style)
+## Add one
 
-1. Open **VellumNovel → Discover → Extensions**.
-2. Tap **+ Repo** and paste a repository `index.json` URL.
-3. Tap **Install** (or **Update** when a source bumps `version`) on any source in the repo.
+1. Open **More > Sources > Add a source**.
+2. Paste the web address of a source file, or pick a file on the phone. A file with several sources becomes a list to pick from.
 
-**Official Example Repo URL:**
-```
-https://raw.githubusercontent.com/DeathKnell837/VellumNovel/main/docs/extensions/index.json
-```
+Example list: `https://raw.githubusercontent.com/DeathKnell837/VellumNovel/main/docs/extensions/index.json`
 
-**One-Tap Deep Links (from any browser or README):**
-- Add a repo: `vellumnovel://add-repo?url=https://example.com/index.json`
-- Import a single source JSON: `vellumnovel://add-source?url=https://example.com/source.json`
+Links that open the app with the address filled in:
+- `vellumnovel://add-repo?url=https://example.com/index.json`
+- `vellumnovel://add-source?url=https://example.com/source.json`
 
-## Create Your Own Custom Source In-App
+The address of a novel site itself often works too: the app looks at the page and keeps the source when it finds novels.
+To pass a source on, open it in **More > Sources** and tap **Copy for a friend**.
 
-No coding needed:
-1. Open **Discover → Extensions → + Custom**.
-2. Paste the site URL and tap **Detect** (auto-detects **Madara / WordPress**, **Novel Catalog**, or **Blog / Web Serial** layouts).
-3. Tap **Test Live** to verify item count, latency, and chapters.
-4. Tap **Save & Install** — it immediately appears in Discover, search, updates, and migration.
-5. Tap **JSON** on any installed extension to copy and share its spec with friends or publish it in your own GitHub repo.
-
-## JSON Schema (`index.json`)
+## What is in the file
 
 ```json
 {

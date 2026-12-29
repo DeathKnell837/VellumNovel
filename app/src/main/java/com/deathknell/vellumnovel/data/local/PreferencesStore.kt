@@ -140,6 +140,8 @@ data class AppPreferences(
     val updates: UpdatePrefs = UpdatePrefs(),
     /** Moves a book to Reading when it is opened and to Completed after its last chapter. */
     val autoShelves: Boolean = true,
+    /** Built-in sources the reader switched off, by id. */
+    val sourcesOff: Set<String> = emptySet(),
     val isLoaded: Boolean = false
 )
 
@@ -185,6 +187,7 @@ class PreferencesStore(private val context: Context) {
         val TASTE_NO_HISTORICAL = booleanPreferencesKey("taste_no_historical")
         val TASTE_HIDE_READ = booleanPreferencesKey("taste_hide_read")
         val TASTE_LIKED = stringPreferencesKey("taste_liked")
+        val SOURCES_OFF = stringPreferencesKey("sources_off")
         val TASTE_AVOIDED = stringPreferencesKey("taste_avoided")
         val TASTE_MIN_CHAPTERS = intPreferencesKey("taste_min_chapters")
 
@@ -239,6 +242,7 @@ class PreferencesStore(private val context: Context) {
             taste = readTaste(p),
             updates = readUpdates(p),
             autoShelves = p[Keys.AUTO_SHELVES] ?: true,
+            sourcesOff = p[Keys.SOURCES_OFF].orEmpty().split(',').filter { it.isNotEmpty() }.toSet(),
             isLoaded = true
         )
     }
@@ -300,6 +304,11 @@ class PreferencesStore(private val context: Context) {
         p[Keys.UPDATE_INTERVAL] = v.interval.name
         p[Keys.UPDATE_WIFI_ONLY] = v.wifiOnly
         p[Keys.UPDATE_NOTIFY] = v.notify
+    }
+
+    suspend fun setSourceOn(id: String, on: Boolean) = context.vellumDataStore.edit { p ->
+        val off = p[Keys.SOURCES_OFF].orEmpty().split(',').filter { it.isNotEmpty() }.toSet()
+        p[Keys.SOURCES_OFF] = (if (on) off - id else off + id).joinToString(",")
     }
 
     suspend fun updateAutoShelves(enabled: Boolean) = context.vellumDataStore.edit { it[Keys.AUTO_SHELVES] = enabled }
