@@ -75,6 +75,7 @@ class LibraryPicturesTest : PictureTestBase() {
                 tagsCsv = "Fantasy,Mystery",
                 title = if (i % 6 == 2) "${book.title} and the Unreasonably Long Road Back to the City Under the Lake, Volume ${i + 1}" else book.title,
                 sourceId = if (i % 40 == 3) "royalroad" else "local",
+                localCoverPath = if (i < 60 && i % 11 != 6) DemoCovers.file(File(app.cacheDir, "covers"), i, book.title) else null,
                 downloadedChapters = if (i % 40 == 3) 4 else book.totalChapters
             )
         })
@@ -112,6 +113,7 @@ class LibraryPicturesTest : PictureTestBase() {
         fill(LibraryLayoutMode.GRID)
         showLibrary()
         waitForText("Continue reading")
+        settle(1_500L)
         capture("library-grid")
         compose.onAllNodes(hasScrollToIndexAction())[0].performScrollToIndex(40)
         capture("library-grid-scrolled")
@@ -122,13 +124,27 @@ class LibraryPicturesTest : PictureTestBase() {
         fill(LibraryLayoutMode.LIST)
         showLibrary()
         waitForText("Continue reading")
+        settle(2_000L)
         capture("library-list")
+        compose.onAllNodes(hasScrollToIndexAction())[0].performScrollToIndex(6)
+        settle(1_500L)
+        capture("library-list-scrolled")
+        compose.onAllNodes(hasScrollToIndexAction())[0].performScrollToIndex(0)
         compose.onNode(hasSetTextAction()).performTextInput("lantern")
         settle()
         capture("library-search")
         compose.onNode(hasSetTextAction()).performTextInput(" nowhere")
         waitForText("Nothing found")
         capture("library-search-nothing")
+    }
+
+    @Test
+    fun listLight() {
+        fill(LibraryLayoutMode.LIST)
+        showLibrary(AppThemeMode.entries.first { !it.isDark })
+        waitForText("Continue reading")
+        settle(1_500L)
+        capture("library-list-light")
     }
 
     @Test
@@ -144,12 +160,13 @@ class LibraryPicturesTest : PictureTestBase() {
         fill(LibraryLayoutMode.LIST)
         showLibrary(fontScale = 1.3f)
         waitForText("Continue reading")
+        settle(1_500L)
         capture("library-list-big-letters")
     }
 
     @Test
     fun selecting() {
-        fill(LibraryLayoutMode.GRID)
+        fill(LibraryLayoutMode.LIST)
         showLibrary()
         waitForText("Continue reading")
         compose.onAllNodes(hasText(DemoLibrary.title(9)) and hasClickAction())[0].performTouchInput { longClick(durationMillis = 800) }

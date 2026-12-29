@@ -154,6 +154,10 @@ fun factsLine(book: NovelEntity): String {
     }
 }
 
+/** For the list: a book that was never opened only says how long it is. */
+fun rowFactsLine(book: NovelEntity): String =
+    if (!book.wasOpened && !book.isTrackedOnly && book.totalChapters > 0 && book.categoryId != Shelves.FINISHED) chaptersText(book.totalChapters) else factsLine(book)
+
 /** For the narrow columns of the cover view. */
 fun shortFactsLine(book: NovelEntity): String = when {
     book.isTrackedOnly -> "Needs its file"
