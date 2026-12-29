@@ -1,0 +1,46 @@
+package com.deathknell.vellumnovel.data.work
+
+import android.content.Context
+import com.deathknell.vellumnovel.data.engine.LocalBookImporter
+import com.deathknell.vellumnovel.data.local.PreferencesStore
+import com.deathknell.vellumnovel.data.local.VellumDatabase
+import com.deathknell.vellumnovel.data.migration.BulkImportCoordinator
+import com.deathknell.vellumnovel.data.repository.LibraryRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+
+/** Everything that looks after the library: backup, chapter checks, storage, clean up, files from other apps. */
+class CareCenter(
+    context: Context,
+    db: VellumDatabase,
+    private val preferences: PreferencesStore,
+    library: LibraryRepository,
+    importer: LocalBookImporter,
+    imports: BulkImportCoordinator,
+    private val scope: CoroutineScope
+) {
+    val state = CareState(context)
+    val backups = BackupRunner(context, db, preferences, state, scope)
+    val checks = ChapterChecks(context, db, preferences, library, state, scope)
+    val opener = BookOpener(context, db, preferences, importer, scope)
+    val storage = StorageCare(context, db, scope) { imports.state.value.isActive || opener.state.value is OpeningState.Working }
+    val cleanup = CleanupRunner(context, db, scope)
+    private val scheduler = CareScheduler(context)
+
+    /** Called once when the app starts. Follows the settings from then on. */
+    fun start() {
+        scope.launch {
+            preferences.preferencesFlow.map { it.updates }.distinctUntilChanged().collect {
+                scheduler.chapterChecks(WorkPlans.chapterChecks(it))
+            }
+        }
+        if (state.notes.value.autoBackup) scheduler.autoBackup(WorkPlans.autoBackup(state.notes.value))
+    }
+
+    fun setAutoBackup(change: (CareNotes) -> CareNotes) {
+        state.update(change)
+        scheduler.autoBackup(WorkPlans.autoBackup(state.notes.value))
+    }
+}

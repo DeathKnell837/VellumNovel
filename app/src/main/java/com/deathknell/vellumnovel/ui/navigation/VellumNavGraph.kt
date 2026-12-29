@@ -60,6 +60,7 @@ import com.deathknell.vellumnovel.ui.screens.more.AboutScreen
 import com.deathknell.vellumnovel.ui.screens.more.AlreadyReadScreen
 import com.deathknell.vellumnovel.ui.screens.more.AppearanceScreen
 import com.deathknell.vellumnovel.ui.screens.more.BackupScreen
+import com.deathknell.vellumnovel.ui.screens.more.CleanupScreen
 import com.deathknell.vellumnovel.ui.screens.more.ContentReviewScreen
 import com.deathknell.vellumnovel.ui.screens.more.ContentScreen
 import com.deathknell.vellumnovel.ui.screens.more.HelpScreen
@@ -100,9 +101,7 @@ fun VellumNavGraph(
     onImportFolder: () -> Unit,
     onImportQuickNovelBackup: () -> Unit,
     onPickExtensionJsonFile: () -> Unit,
-    onLinkLocalEpubToNovel: (String) -> Unit,
-    onExportBackup: () -> Unit,
-    onRestoreBackup: () -> Unit
+    onLinkLocalEpubToNovel: (String) -> Unit
 ) {
     val nav = rememberNavController()
     val snackbar = remember { SnackbarHostState() }
@@ -128,7 +127,11 @@ fun VellumNavGraph(
     // A shared link or a vellumnovel:// link opens the page that deals with it.
     LaunchedEffect(pendingSharedUrlTick) {
         val session = container.sessionState
+        val page = session.pendingRoute
+        session.pendingRoute = null
         when {
+            page != null && tabs.any { it.route == page } -> nav.openTab(page)
+            page != null -> nav.navigate(page) { launchSingleTop = true }
             !session.pendingSharedUrl.isNullOrBlank() -> nav.openTab(Routes.DISCOVER)
             !session.pendingExtensionRepoUrl.isNullOrBlank() ||
                 !session.pendingExtensionSourceUrl.isNullOrBlank() ->
@@ -218,18 +221,13 @@ fun VellumNavGraph(
                         }
                         composable(Routes.UPDATE_CHECKS) { UpdateChecksScreen(container, back, message) }
                         composable(Routes.BACKUP) {
-                            BackupScreen(
-                                container, back, message,
-                                onExportBackup = onExportBackup,
-                                onRestoreBackup = onRestoreBackup,
-                                onImportOtherApp = onImportQuickNovelBackup
-                            )
+                            BackupScreen(container, back, message)
                         }
                         composable(Routes.STORAGE) {
                             StorageScreen(container, back, message, onOpenCleanup = { nav.navigate(Routes.CLEANUP) })
                         }
                         composable(Routes.CLEANUP) {
-                            AutoFixLabScreen(container, hasAllFilesAccess, onRequestAllFilesAccess, message, initialTab = 0)
+                            CleanupScreen(container, hasAllFilesAccess, onRequestAllFilesAccess, back, message)
                         }
                         composable(Routes.TEXT_FIXES) {
                             AutoFixLabScreen(container, hasAllFilesAccess, onRequestAllFilesAccess, message, initialTab = 1)

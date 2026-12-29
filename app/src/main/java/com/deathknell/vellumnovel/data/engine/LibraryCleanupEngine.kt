@@ -1,300 +1,311 @@
 package com.deathknell.vellumnovel.data.engine
 
-import android.content.Context
-import android.os.Environment
 import androidx.room.withTransaction
+import com.deathknell.vellumnovel.BuildConfig
+import com.deathknell.vellumnovel.data.local.ChapterTitleRef
+import com.deathknell.vellumnovel.data.local.ImportLedgerEntity
 import com.deathknell.vellumnovel.data.local.NovelEntity
 import com.deathknell.vellumnovel.data.local.VellumDatabase
 import com.deathknell.vellumnovel.data.migration.DirectStorageScanner
-import com.deathknell.vellumnovel.data.migration.MigrationReconciler
-import com.deathknell.vellumnovel.data.migration.QuickNovelBackupParser
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.deathknell.vellumnovel.data.repository.LibraryRepository
+import kotlinx.coroutines.ensureActive
 import java.io.File
 import java.io.FileInputStream
 import java.security.MessageDigest
+import kotlin.coroutines.coroutineContext
 
-data class DuplicateNovelGroup(
-    val keep: NovelEntity,
-    val duplicates: List<NovelEntity>,
-    val reason: String
-)
+/** Two entries in the library that are one book. [sure] is false when the reader should look first. */
+data class SameBook(val keep: NovelEntity, val extra: NovelEntity, val why: String, val whyKeep: String, val sure: Boolean)
 
-data class DuplicateDownloadFile(
-    val keepFile: File,
-    val duplicateFiles: List<File>,
-    val reclaimableBytes: Long
-)
+data class SameFile(val keep: File, val extra: File, val bytes: Long)
 
-data class ReadDownloadFile(
-    val file: File,
-    val displayPath: String,
-    val sizeBytes: Long,
-    val matchedNovelId: String,
-    val matchedTitle: String,
-    val reason: String
-)
+data class FinishedFile(val file: File, val bytes: Long, val novelId: String, val title: String, val why: String)
 
-data class FullCleanupReport(
-    val duplicateGroups: List<DuplicateNovelGroup>,
-    val duplicateDownloadFiles: List<DuplicateDownloadFile>,
-    val readDownloadFiles: List<ReadDownloadFile>,
-    val clearableCacheBytes: Long,
-    val hasStorageAccess: Boolean
+data class CleanupReport(
+    val sameBooks: List<SameBook> = emptyList(),
+    val sameFiles: List<SameFile> = emptyList(),
+    val finishedFiles: List<FinishedFile> = emptyList(),
+    /** Only files that lie directly in one of these may ever be deleted. */
+    val folders: Set<String> = emptySet(),
+    val booksLookedAt: Int = 0,
+    val filesLookedAt: Int = 0,
+    val sawFiles: Boolean = false
 ) {
-    val totalDuplicateLibraryCount: Int get() = duplicateGroups.sumOf { it.duplicates.size }
-    val totalDuplicateFileBytes: Long get() = duplicateDownloadFiles.sumOf { it.reclaimableBytes }
-    val totalReadDownloadBytes: Long get() = readDownloadFiles.sumOf { it.sizeBytes }
-    val totalReclaimableBytes: Long get() = totalDuplicateFileBytes + totalReadDownloadBytes + clearableCacheBytes
+    val isEmpty: Boolean get() = sameBooks.isEmpty() && sameFiles.isEmpty() && finishedFiles.isEmpty()
 }
 
-/**
- * "Auto-Fix Everything" engine:
- * 1. Detects & merges duplicate novels inside the Room library (by contentHash or normalized title)
- * 2. Detects exact duplicate EPUB/FB2/TXT files inside Download/ & Download/Epub/ (SHA-256)
- * 3. Detects already-read / Completed novels sitting in Download/ & Download/Epub/ for safe 1-tap deletion
- */
+data class DeletedFiles(val count: Int = 0, val bytes: Long = 0L, val failed: Int = 0)
+
+/** Reads chapters for the comparison. Apart from the database so the rules can be tested. */
+interface ChapterLook {
+    suspend fun titles(novelId: String): List<ChapterTitleRef>
+    suspend fun text(novelId: String, chapterIndex: Int): String
+}
+
 object LibraryCleanupEngine {
+    const val COMPLETED_SHELF = 3L
 
-    suspend fun scanAll(
-        context: Context,
-        db: VellumDatabase,
-        rootDir: File = Environment.getExternalStorageDirectory(),
-        hasStorageAccessOverride: Boolean? = null
-    ): FullCleanupReport = withContext(Dispatchers.IO) {
-        val libraryNovels = db.novelDao().getLibraryOnce()
-        val duplicateGroups = findDuplicateNovelGroups(libraryNovels)
-        val cacheBytes = runCatching { db.chapterDao().estimateClearableTextCacheBytes() }.getOrDefault(0L) +
-            dirSize(File(context.cacheDir, "coil_cover_cache")) +
-            dirSize(File(context.cacheDir, "import_tmp"))
+    // --- The same book twice in the library ---
 
-        val hasAccess = hasStorageAccessOverride ?: DirectStorageScanner.hasAllFilesPermission(context)
-        if (!hasAccess) {
-            return@withContext FullCleanupReport(
-                duplicateGroups = duplicateGroups,
-                duplicateDownloadFiles = emptyList(),
-                readDownloadFiles = emptyList(),
-                clearableCacheBytes = cacheBytes,
-                hasStorageAccess = false
-            )
+    suspend fun findSameBooks(
+        novels: List<NovelEntity>,
+        look: ChapterLook,
+        onProgress: (Float) -> Unit = {}
+    ): List<SameBook> {
+        val found = ArrayList<SameBook>()
+        val gone = HashSet<String>()
+
+        novels.filter { !it.contentHash.isNullOrBlank() }.groupBy { it.contentHash }.values.filter { it.size > 1 }.forEach { copies ->
+            val ranked = copies.sortedWith(bestFirst)
+            ranked.drop(1).forEach { extra ->
+                gone += extra.id
+                found += SameBook(ranked.first(), extra, "The same file was added twice.", whyKeep(ranked.first(), extra), sure = true)
+            }
         }
 
-        val scan = DirectStorageScanner.scanStorage(rootDir)
-        val bookFiles = scan.folders.flatMap { it.files }
-        val dupFiles = findDuplicateDownloadFiles(bookFiles)
-        val readFiles = findReadDownloadFiles(bookFiles, libraryNovels, rootDir)
-
-        FullCleanupReport(
-            duplicateGroups = duplicateGroups,
-            duplicateDownloadFiles = dupFiles,
-            readDownloadFiles = readFiles,
-            clearableCacheBytes = cacheBytes,
-            hasStorageAccess = true
-        )
+        val clusters = novels.filter { it.id !in gone }.groupBy { BookIdentity.titleKey(it.title) }
+            .filter { (key, list) -> key.length >= 3 && list.size > 1 }.values.toList()
+        clusters.forEachIndexed { i, cluster ->
+            onProgress(i.toFloat() / clusters.size)
+            val left = cluster.sortedWith(bestFirst).toMutableList()
+            while (left.size > 1) {
+                coroutineContext.ensureActive()
+                val keep = left.removeAt(0)
+                val others = left.iterator()
+                while (others.hasNext()) {
+                    val extra = others.next()
+                    val same = compare(keep, extra, look) ?: continue
+                    found += same
+                    others.remove()
+                }
+            }
+        }
+        return found.sortedWith(compareByDescending<SameBook> { it.sure }.thenBy { it.keep.title.lowercase() })
     }
 
-    fun findDuplicateNovelGroups(novels: List<NovelEntity>): List<DuplicateNovelGroup> {
-        val used = mutableSetOf<String>()
-        val groups = mutableListOf<DuplicateNovelGroup>()
+    private val bestFirst = compareByDescending<NovelEntity> { it.downloadedChapters }
+        .thenByDescending { it.sourceId != "tracked" }
+        .thenByDescending { it.totalChapters }
+        .thenByDescending { it.lastReadAt }
+        .thenBy { it.addedAt }
 
-        // 1. Exact SHA-256 content hash duplicates
-        novels.filter { !it.contentHash.isNullOrBlank() }
-            .groupBy { it.contentHash!! }
-            .values
-            .filter { it.size > 1 }
-            .forEach { cluster ->
-                val ranked = rankNovels(cluster)
-                groups.add(
-                    DuplicateNovelGroup(
-                        keep = ranked.first(),
-                        duplicates = ranked.drop(1),
-                        reason = "Identical file content (SHA-256)"
-                    )
-                )
-                cluster.forEach { used.add(it.id) }
+    /** Both have the same title already. Null means: treat them as two books. */
+    private suspend fun compare(keep: NovelEntity, extra: NovelEntity, look: ChapterLook): SameBook? {
+        val sameAuthor = BookIdentity.sameAuthor(keep.author, extra.author)
+        if (sameAuthor == false) return null
+        fun same(why: String, sure: Boolean) = SameBook(keep, extra, why, whyKeep(keep, extra), sure)
+
+        if (extra.downloadedChapters == 0) {
+            if (keep.downloadedChapters == 0 && LibraryRepository.isOnlineSource(keep.sourceId)) return null
+            if (LibraryRepository.isOnlineSource(extra.sourceId)) {
+                if (sameAuthor != true) return null
+                return same("Same title and author. The other one comes from a site and can still get new chapters.", sure = false)
             }
+            return if (sameAuthor == true) same("Same title and author. The other one has no text.", sure = true)
+            else same("Same title. The other one has no text, and its author is not known.", sure = false)
+        }
 
-        // 2. Normalized title duplicates (excluding already grouped IDs)
-        novels.filter { it.id !in used }
-            .groupBy { MigrationReconciler.normalizeTitle(it.title) }
-            .filter { (key, list) -> key.length >= 3 && list.size > 1 }
-            .values
-            .forEach { cluster ->
-                val ranked = rankNovels(cluster)
-                groups.add(
-                    DuplicateNovelGroup(
-                        keep = ranked.first(),
-                        duplicates = ranked.drop(1),
-                        reason = "Same title (${ranked.first().title})"
-                    )
-                )
-            }
+        val keepTitles = look.titles(keep.id)
+        val extraTitles = look.titles(extra.id)
+        if (keepTitles.isEmpty() || extraTitles.isEmpty()) return null
+        val missing = BookIdentity.missingIn(keepTitles, extraTitles)
+        if (missing > extraTitles.size / 10) return null
 
-        return groups.sortedByDescending { it.duplicates.size }
+        val map = BookIdentity.chapterMap(extraTitles, keepTitles)
+        // Volumes of one series often share a title, an author, "Chapter 1, 2, 3" and the first and last
+        // page. So the text inside decides, looked at in five places away from both ends.
+        val picks = listOf(1, 3, 5, 7, 9).map { it * extraTitles.size / 10 }.distinct().map { extraTitles[it].chapterIndex }
+        val answers = picks.mapNotNull { index ->
+            BookIdentity.sameText(look.text(extra.id, index), look.text(keep.id, map[index] ?: index))
+        }
+        val different = answers.count { !it }
+        if (answers.isEmpty() || different > answers.size / 5) return null
+        return when {
+            missing > 0 -> same("Same title and text, but the other one has $missing ${if (missing == 1) "chapter" else "chapters"} this one lacks.", sure = false)
+            LibraryRepository.isOnlineSource(extra.sourceId) && !LibraryRepository.isOnlineSource(keep.sourceId) ->
+                same("Same title and text. The other one comes from a site and can still get new chapters.", sure = false)
+            else -> same("Same title and the same text.", sure = different == 0)
+        }
     }
 
-    private fun rankNovels(cluster: List<NovelEntity>): List<NovelEntity> =
-        cluster.sortedWith(
-            compareByDescending<NovelEntity> { it.sourceId != "tracked" }
-                .thenByDescending { it.downloadedChapters }
-                .thenByDescending { it.totalChapters }
-                .thenByDescending { it.lastReadAt }
-                .thenByDescending { it.rating }
-                .thenBy { it.addedAt }
-        )
+    private fun whyKeep(keep: NovelEntity, extra: NovelEntity): String = when {
+        keep.downloadedChapters > extra.downloadedChapters && extra.downloadedChapters == 0 -> "It has the text."
+        keep.downloadedChapters > extra.downloadedChapters -> "It has more chapters."
+        keep.lastReadAt > extra.lastReadAt -> "You read this one last."
+        else -> "It was added first."
+    }
 
-    fun findDuplicateDownloadFiles(files: List<File>): List<DuplicateDownloadFile> {
-        val bySize = files.filter { it.isFile && it.length() > 0L }.groupBy { it.length() }
-        val result = mutableListOf<DuplicateDownloadFile>()
-        for ((size, sameSizeFiles) in bySize) {
-            if (sameSizeFiles.size < 2) continue
-            val byHash = sameSizeFiles.groupBy { sha256Of(it) }
-            for ((hash, dupes) in byHash) {
-                if (hash.isBlank() || dupes.size < 2) continue
-                // Prefer keeping files inside Download/Epub or oldest canonical copy
-                val sorted = dupes.sortedWith(
+    /**
+     * Joins [extraId] into [keepId]. The further place, all bookmarks, highlights, notes, read chapters,
+     * reading time and the reader's NSFW choice end up on the one that stays.
+     */
+    suspend fun mergeBooks(db: VellumDatabase, keepId: String, extraId: String): Boolean {
+        if (keepId == extraId) return false
+        var coverToDrop: String? = null
+        val done = db.withTransaction {
+            val keep = db.novelDao().getById(keepId) ?: return@withTransaction false
+            val extra = db.novelDao().getById(extraId) ?: return@withTransaction false
+            val keepTitles = db.chapterDao().getChapterTitlesOnce(keepId)
+            val map = BookIdentity.chapterMap(db.chapterDao().getChapterTitlesOnce(extraId), keepTitles)
+            fun place(index: Int) = map[index] ?: if (keepTitles.isEmpty()) index else index.coerceAtMost(keepTitles.last().chapterIndex)
+
+            val extraPlace = place(extra.lastReadChapterIndex)
+            val extraIsFurther = extra.lastReadAt > 0L &&
+                (keep.lastReadAt == 0L || extraPlace > keep.lastReadChapterIndex ||
+                    (extraPlace == keep.lastReadChapterIndex && extra.lastReadParagraphIndex > keep.lastReadParagraphIndex))
+            val keepHasCover = keep.localCoverPath?.let { File(it).isFile } == true
+            val extraHasCover = extra.localCoverPath?.let { File(it).isFile } == true
+            if (extraHasCover && keepHasCover && extra.localCoverPath != keep.localCoverPath) coverToDrop = extra.localCoverPath
+
+            db.novelDao().upsert(
+                keep.copy(
+                    author = if (keep.author.isBlank() || keep.author in BackupMerge.UNKNOWN_AUTHORS) extra.author else keep.author,
+                    synopsis = if (keep.synopsis.length >= extra.synopsis.length) keep.synopsis else extra.synopsis,
+                    coverUrl = keep.coverUrl?.takeIf { it.isNotBlank() } ?: extra.coverUrl,
+                    localCoverPath = if (!keepHasCover && extraHasCover) extra.localCoverPath else keep.localCoverPath,
+                    tagsCsv = (keep.tags + extra.tags.filterNot { it.equals("Tracked", true) || it.startsWith("Provider:") }).distinct().joinToString(","),
+                    // The shelf the reader used last says most about where the book belongs.
+                    categoryId = if (extra.lastReadAt > keep.lastReadAt || (keep.categoryId == 1L && keep.lastReadAt == 0L)) extra.categoryId else keep.categoryId,
+                    lastReadChapterIndex = if (extraIsFurther) extraPlace else keep.lastReadChapterIndex,
+                    lastReadParagraphIndex = if (extraIsFurther) extra.lastReadParagraphIndex else keep.lastReadParagraphIndex,
+                    lastReadAt = maxOf(keep.lastReadAt, extra.lastReadAt),
+                    addedAt = minOf(keep.addedAt, extra.addedAt),
+                    rating = maxOf(keep.rating, extra.rating),
+                    userNotes = BackupMerge.joinNotes(keep.userNotes, extra.userNotes),
+                    inLibrary = true
+                )
+            )
+
+            db.chapterDao().getChapterRowsOnce(extraId).filter { it.isRead }.map { place(it.chapterIndex) }.distinct()
+                .chunked(400).forEach { db.chapterDao().markReadIndices(keepId, it) }
+
+            val marks = db.bookmarkDao().getAllOnce()
+            val taken = marks.filter { it.novelId == keepId }.mapTo(HashSet()) { BackupMerge.keyOf(it) }
+            for (m in marks) if (m.novelId == extraId) {
+                val moved = m.copy(novelId = keepId, chapterIndex = place(m.chapterIndex))
+                if (taken.add(BackupMerge.keyOf(moved))) db.bookmarkDao().insert(moved) else db.bookmarkDao().delete(m)
+            }
+            val highlights = db.highlightDao().getAllOnce()
+            val here = highlights.filter { it.novelId == keepId }.associateByTo(HashMap()) { BackupMerge.keyOf(it) }
+            for (h in highlights) if (h.novelId == extraId) {
+                val moved = h.copy(novelId = keepId, chapterIndex = place(h.chapterIndex))
+                val mine = here[BackupMerge.keyOf(moved)]
+                if (mine == null) {
+                    here[BackupMerge.keyOf(moved)] = moved
+                    db.highlightDao().insert(moved)
+                } else {
+                    db.highlightDao().update(mine.copy(noteText = BackupMerge.joinNotes(mine.noteText, h.noteText)))
+                    db.highlightDao().delete(h)
+                }
+            }
+            db.replaceRuleDao().migrateNovelId(extraId, keepId)
+
+            db.contentRatingDao().getById(extraId)?.let { theirs ->
+                val mine = db.contentRatingDao().getById(keepId)
+                db.contentRatingDao().upsertAll(listOf(BackupMerge.mergeRating(mine, theirs, keepId)))
+                db.contentRatingDao().deleteById(extraId)
+            }
+            val sql = db.openHelper.writableDatabase
+            sql.execSQL("UPDATE reading_sessions SET novelId = ? WHERE novelId = ?", arrayOf<Any>(keepId, extraId))
+            // The file of the copy that goes now belongs to the one that stays, or the next import would bring it back.
+            sql.execSQL("UPDATE import_ledger SET novelId = ? WHERE novelId = ?", arrayOf<Any>(keepId, extraId))
+            db.chapterUpdateDao().deleteByNovelId(extraId)
+            db.chapterDao().deleteByNovelId(extraId)
+            db.novelDao().deleteById(extraId)
+            true
+        }
+        if (done) coverToDrop?.let { File(it).delete() }
+        return done
+    }
+
+    // --- Files on the phone ---
+
+    suspend fun findSameFiles(files: List<File>, hash: suspend (File) -> String): List<SameFile> {
+        val result = ArrayList<SameFile>()
+        val distinct = files.distinctBy { DirectStorageScanner.safeCanonical(it) }
+        for ((size, sameSize) in distinct.filter { it.length() > 0L }.groupBy { it.length() }) {
+            if (sameSize.size < 2) continue
+            for ((sum, copies) in sameSize.groupBy { hash(it) }) {
+                if (sum.isBlank() || copies.size < 2) continue
+                val sorted = copies.sortedWith(
                     compareByDescending<File> { it.parentFile?.name.equals("Epub", ignoreCase = true) }
                         .thenBy { it.name.length }
                         .thenBy { it.absolutePath }
                 )
-                val toRemove = sorted.drop(1)
-                result.add(
-                    DuplicateDownloadFile(
-                        keepFile = sorted.first(),
-                        duplicateFiles = toRemove,
-                        reclaimableBytes = size * toRemove.size
-                    )
-                )
+                sorted.drop(1).forEach { result += SameFile(sorted.first(), it, size) }
             }
         }
-        return result.sortedByDescending { it.reclaimableBytes }
+        return result.sortedByDescending { it.bytes }
     }
 
-    fun findReadDownloadFiles(
+    /** Why the file of [novel] is not needed any more, or null when it has to stay. */
+    fun whyFinished(novel: NovelEntity): String? = when {
+        // The file may be the only place the text is.
+        novel.downloadedChapters <= 0 || novel.downloadedChapters < novel.totalChapters -> null
+        !novel.inLibrary -> null
+        novel.lastReadAt > 0L && novel.readChapterCount >= novel.totalChapters -> "You read it to the last chapter."
+        novel.categoryId == COMPLETED_SHELF && novel.lastReadAt > 0L -> "It is on your Completed shelf."
+        novel.categoryId == COMPLETED_SHELF -> "It is on your Completed shelf, but you never opened it in this app."
+        else -> null
+    }
+
+    /** A file belongs to a book only when it was imported as that book or is the very same file. Titles are not enough. */
+    suspend fun findFinishedFiles(
         files: List<File>,
         novels: List<NovelEntity>,
-        rootDir: File
-    ): List<ReadDownloadFile> {
-        val finishedNovels = novels.filter { n ->
-            n.categoryId == 3L ||
-                (n.totalChapters > 0 && n.readChapterCount >= n.totalChapters) ||
-                (n.status.equals("Completed", ignoreCase = true) && n.unreadChapters == 0 && n.lastReadAt > 0L)
-        }
-        if (finishedNovels.isEmpty()) return emptyList()
-
-        val byHash = finishedNovels.filter { !it.contentHash.isNullOrBlank() }.associateBy { it.contentHash!! }
-        val rootCanonical = DirectStorageScanner.safeCanonical(rootDir)
-        val matched = mutableListOf<ReadDownloadFile>()
-
-        for (file in files) {
-            if (!file.isFile || file.length() <= 0L) continue
-            val fileHash = if (byHash.isNotEmpty()) sha256Of(file) else ""
-            val hashMatch = if (fileHash.isNotBlank()) byHash[fileHash] else null
-
-            val titleMatch = if (hashMatch == null) {
-                val base = file.nameWithoutExtension
-                val sanitized = QuickNovelBackupParser.sanitizeFilename(base).lowercase()
-                val norm = MigrationReconciler.normalizeTitle(base)
-                finishedNovels.firstOrNull { n ->
-                    val nSan = QuickNovelBackupParser.sanitizeFilename(n.title).lowercase()
-                    val nNorm = MigrationReconciler.normalizeTitle(n.title)
-                    (sanitized.length >= 3 && sanitized == nSan) || (norm.length >= 3 && norm == nNorm)
-                }
-            } else null
-
-            val novel = hashMatch ?: titleMatch ?: continue
-            val reason = when {
-                novel.categoryId == 3L -> "In Completed shelf"
-                novel.totalChapters > 0 && novel.readChapterCount >= novel.totalChapters ->
-                    "Finished (${novel.readChapterCount}/${novel.totalChapters} ch)"
-                else -> "Completed & fully read"
-            }
-            matched.add(
-                ReadDownloadFile(
-                    file = file,
-                    displayPath = DirectStorageScanner.relativePath(rootCanonical, file),
-                    sizeBytes = file.length(),
-                    matchedNovelId = novel.id,
-                    matchedTitle = novel.title,
-                    reason = reason
-                )
-            )
-        }
-        return matched.sortedByDescending { it.sizeBytes }
+        imports: List<ImportLedgerEntity>,
+        hash: suspend (File) -> String
+    ): List<FinishedFile> {
+        val finished = novels.mapNotNull { n -> whyFinished(n)?.let { n.id to (n to it) } }.toMap()
+        if (finished.isEmpty()) return emptyList()
+        val added = imports.filter { it.status == "COMPLETED" }
+        val byPlace = added.associate { it.fingerprint to it.novelId }
+        val byHash = added.filter { it.contentSha256.isNotBlank() }.associate { it.contentSha256 to it.novelId } +
+            novels.filter { !it.contentHash.isNullOrBlank() }.associate { it.contentHash!! to it.id }
+        return files.distinctBy { DirectStorageScanner.safeCanonical(it) }.mapNotNull { file ->
+            coroutineContext.ensureActive()
+            val size = file.length()
+            if (size <= 0L) return@mapNotNull null
+            val id = byPlace["file://${DirectStorageScanner.safeCanonical(file)}|$size|${file.lastModified()}"] ?: byHash[hash(file)]
+            finished[id]?.let { (novel, why) -> FinishedFile(file, size, novel.id, novel.title, why) }
+        }.sortedByDescending { it.bytes }
     }
 
-    suspend fun mergeAndRemoveLibraryDuplicates(
-        db: VellumDatabase,
-        groups: List<DuplicateNovelGroup>
-    ): Int = withContext(Dispatchers.IO) {
-        var removedCount = 0
-        for (group in groups) {
-            val all = listOf(group.keep) + group.duplicates
-            val merged = group.keep.copy(
-                author = all.firstOrNull { it.author.isNotBlank() && it.author != "Unknown Author" && it.author != "Local Import" }?.author
-                    ?: group.keep.author,
-                synopsis = all.maxByOrNull { it.synopsis.length }?.synopsis ?: group.keep.synopsis,
-                coverUrl = all.firstOrNull { !it.coverUrl.isNullOrBlank() }?.coverUrl ?: group.keep.coverUrl,
-                localCoverPath = all.firstOrNull { !it.localCoverPath.isNullOrBlank() }?.localCoverPath ?: group.keep.localCoverPath,
-                tagsCsv = all.flatMap { it.tags }.distinct().take(12).joinToString(","),
-                lastReadChapterIndex = all.maxOf { it.lastReadChapterIndex },
-                lastReadAt = all.maxOf { it.lastReadAt },
-                rating = all.maxOf { it.rating },
-                userNotes = all.map { it.userNotes.trim() }.filter { it.isNotBlank() }.distinct().joinToString("\n\n"),
-                inLibrary = true,
-                updatedAt = System.currentTimeMillis()
-            )
-            db.withTransaction {
-                db.novelDao().upsert(merged)
-                for (dup in group.duplicates) {
-                    db.bookmarkDao().migrateNovelId(dup.id, merged.id)
-                    db.highlightDao().migrateNovelId(dup.id, merged.id)
-                    db.replaceRuleDao().migrateNovelId(dup.id, merged.id)
-                    db.importLedgerDao().deleteByNovelId(dup.id)
-                    db.chapterDao().deleteByNovelId(dup.id)
-                    db.novelDao().deleteById(dup.id)
-                    removedCount++
-                }
-            }
+    /**
+     * Deletes files the reader ticked. Everything is looked at again right before: the file must still be
+     * the one that was shown and lie in a scanned folder, and a copy goes only while the other one is there.
+     */
+    fun deleteFiles(copies: List<SameFile>, finished: List<FinishedFile>, folders: Set<String>, testApp: Boolean = BuildConfig.TEST_APP): DeletedFiles {
+        if (testApp) return DeletedFiles()
+        var count = 0
+        var bytes = 0L
+        var failed = 0
+        fun delete(file: File, size: Long, extraCheck: Boolean) {
+            val parent = file.parentFile?.let { DirectStorageScanner.safeCanonical(it) }
+            val inside = parent != null && parent in folders && DirectStorageScanner.safeCanonical(file).startsWith("$parent${File.separator}")
+            if (inside && extraCheck && file.isFile && file.length() == size && file.delete()) {
+                count++
+                bytes += size
+            } else failed++
         }
-        removedCount
+        copies.forEach { delete(it.extra, it.bytes, it.keep.isFile && it.keep.length() == it.bytes && it.keep != it.extra) }
+        finished.forEach { delete(it.file, it.bytes, true) }
+        return DeletedFiles(count, bytes, failed)
     }
 
-    suspend fun deleteDownloadFiles(
-        files: List<File>,
-        db: VellumDatabase? = null,
-        alsoRemoveNovelIds: Set<String> = emptySet()
-    ): Pair<Int, Long> = withContext(Dispatchers.IO) {
-        var deleted = 0
-        var bytesFreed = 0L
-        for (file in files) {
-            val size = runCatching { file.length() }.getOrDefault(0L)
-            if (file.exists() && runCatching { file.delete() }.getOrDefault(false)) {
-                deleted++
-                bytesFreed += size
-            }
-        }
-        if (db != null && alsoRemoveNovelIds.isNotEmpty()) {
-            db.novelDao().removeFromLibrary(alsoRemoveNovelIds.toList())
-        }
-        deleted to bytesFreed
-    }
-
-    private fun sha256Of(file: File): String = runCatching {
+    suspend fun sha256Of(file: File): String = try {
         val digest = MessageDigest.getInstance("SHA-256")
         FileInputStream(file).use { input ->
-            val buf = ByteArray(32 * 1024)
-            var n = input.read(buf)
-            while (n != -1) {
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                coroutineContext.ensureActive()
+                val n = input.read(buf)
+                if (n < 0) break
                 digest.update(buf, 0, n)
-                n = input.read(buf)
             }
         }
         digest.digest().joinToString("") { "%02x".format(it) }
-    }.getOrDefault("")
-
-    private fun dirSize(dir: File): Long {
-        if (!dir.exists()) return 0L
-        return runCatching { dir.walkTopDown().filter { it.isFile }.sumOf { it.length() } }.getOrDefault(0L)
+    } catch (e: java.io.IOException) {
+        ""
     }
 }

@@ -21,6 +21,7 @@ import com.deathknell.vellumnovel.data.repository.LibraryRepository
 import com.deathknell.vellumnovel.data.repository.ReaderRepository
 import com.deathknell.vellumnovel.data.sources.SourceRegistry
 import com.deathknell.vellumnovel.data.taste.ReadTitleRepository
+import com.deathknell.vellumnovel.data.work.CareCenter
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +48,8 @@ class AppSessionState {
     var pendingSharedUrl: String? = null
     var pendingExtensionRepoUrl: String? = null
     var pendingExtensionSourceUrl: String? = null
+    /** A page MainActivity wants opened, see [com.deathknell.vellumnovel.ui.navigation.Routes]. */
+    var pendingRoute: String? = null
 }
 
 class AppContainer(application: Application) {
@@ -73,6 +76,7 @@ class AppContainer(application: Application) {
     val ttsController: TtsController by lazy { TtsController(application) }
     val contentRatings: ContentRatingRepository = ContentRatingRepository(database, appScope)
     val readTitles: ReadTitleRepository = ReadTitleRepository(database, appScope)
+    val care: CareCenter = CareCenter(application, database, preferencesStore, libraryRepository, localBookImporter, bulkImportCoordinator, appScope)
 }
 
 class VellumApplication : Application(), ImageLoaderFactory {
@@ -86,6 +90,7 @@ class VellumApplication : Application(), ImageLoaderFactory {
         container.appScope.launch {
             SampleLibrarySeeder.seedIfNeeded(container.database)
         }
+        container.care.start()
     }
 
     override fun onTerminate() {
