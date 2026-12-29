@@ -226,11 +226,6 @@ class ReaderRepository(
 
     suspend fun removeBookmark(bookmark: BookmarkEntity) = db.bookmarkDao().delete(bookmark)
 
-    /** Puts back what was just removed, under its old id. */
-    suspend fun putBack(bookmark: BookmarkEntity) {
-        db.bookmarkDao().insert(bookmark)
-    }
-
     suspend fun saveHighlight(highlight: HighlightNoteEntity) {
         db.highlightDao().insert(highlight)
     }
