@@ -27,7 +27,6 @@ import com.deathknell.vellumnovel.data.local.TastePrefs
 import com.deathknell.vellumnovel.data.taste.TagWords
 import com.deathknell.vellumnovel.ui.components.BackPage
 import com.deathknell.vellumnovel.ui.components.ConfirmDialog
-import com.deathknell.vellumnovel.ui.components.Dimens
 import com.deathknell.vellumnovel.ui.components.GroupCard
 import com.deathknell.vellumnovel.ui.components.HelpText
 import com.deathknell.vellumnovel.ui.components.ListRow
@@ -92,8 +91,7 @@ fun TasteScreen(
         item(key = "intro") {
             HelpText(
                 if (isNew == true) "Tap what fits you and skip the rest. Each choice counts at once, for every list in Discover. Search still finds everything."
-                else "Counts for every list in Discover. Search still finds everything.",
-                margin
+                else "Counts for every list in Discover. Search still finds everything."
             )
         }
 
@@ -146,7 +144,7 @@ fun TasteScreen(
         }
 
         item(key = "done") {
-            Column(modifier = margin.padding(top = Dimens.Section, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(modifier = Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 MainButton("Done", onBack, Modifier.fillMaxWidth())
                 if (taste != TastePrefs()) SecondButton("Start over", { startOver = true }, Modifier.fillMaxWidth())
             }
@@ -173,10 +171,8 @@ fun TasteScreen(
     )
 }
 
-private val margin = Modifier.padding(horizontal = Dimens.Page)
-
 private fun LazyListScope.part(key: String, title: String, content: @Composable () -> Unit) = item(key = key) {
-    Column(modifier = margin.padding(top = Dimens.Section)) {
+    Column(modifier = Modifier.padding(top = 10.dp)) {
         SectionTitle(title)
         content()
     }

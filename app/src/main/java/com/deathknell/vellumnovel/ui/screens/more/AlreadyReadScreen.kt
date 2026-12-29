@@ -12,8 +12,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
 import androidx.compose.material.icons.rounded.Add
@@ -131,23 +134,21 @@ fun AlreadyReadScreen(
             return@BackPage
         }
         if (hidden) item(key = "kinds") {
-            Segments(listOf("Already read", "Don't show"), if (showHidden) 1 else 0, { showHidden = it == 1 }, side.padding(bottom = 12.dp))
+            Segments(listOf("Already read", "Don't show"), if (showHidden) 1 else 0, { showHidden = it == 1 })
         }
-        item(key = "search") { PlainField(search, { search = it }, if (count == 1) "Search 1 title" else "Search $count titles", side.padding(bottom = 6.dp)) }
+        item(key = "search") { PlainField(search, { search = it }, if (count == 1) "Search 1 title" else "Search $count titles") }
         if (rows.isEmpty()) item(key = "none") {
-            HelpText(if (search.isNotBlank()) "No title like that on this list." else "Nothing on this list.", side.padding(vertical = 20.dp))
+            HelpText(if (search.isNotBlank()) "No title like that on this list." else "Nothing on this list.", Modifier.padding(vertical = 20.dp))
         }
         items(rows, key = { it.titleKey }, contentType = { "title" }) { item ->
-            Column(modifier = side.padding(vertical = 5.dp)) {
-                if (item.titleKey in removed) {
-                    UndoRow(item.title, "Taken off the list") {
-                        removed = removed - item.titleKey
-                        scope.launch { repo.putBack(item) }
-                    }
-                } else TitleRow(item) {
-                    removed = removed + (item.titleKey to item)
-                    scope.launch { repo.remove(item.titleKey) }
+            if (item.titleKey in removed) {
+                UndoRow(item.title, "Taken off the list") {
+                    removed = removed - item.titleKey
+                    scope.launch { repo.putBack(item) }
                 }
+            } else TitleRow(item) {
+                removed = removed + (item.titleKey to item)
+                scope.launch { repo.remove(item.titleKey) }
             }
         }
     }
@@ -176,8 +177,6 @@ fun AlreadyReadScreen(
     }
 }
 
-private val side = Modifier.padding(horizontal = 16.dp)
-
 private fun isFinished(n: NovelEntity) = n.categoryId == Shelves.FINISHED || (n.wasOpened && n.totalChapters > 0 && n.unreadChapters == 0)
 
 @Composable
@@ -203,8 +202,9 @@ internal fun ColumnScope.AddWaysBody(
     onLibrary: (onlyFinished: Boolean) -> Unit
 ) {
     var title by rememberSaveable { mutableStateOf("") }
-    PlainField(title, { title = it }, "Type one title", onDone = { if (title.isNotBlank()) onTitle(title.trim()) })
-    if (title.isNotBlank()) MainButton("Add this title", { onTitle(title.trim()) }, Modifier.fillMaxWidth().padding(top = 12.dp))
+    val margin = Modifier.padding(horizontal = Dimens.Page)
+    PlainField(title, { title = it }, "Type one title", margin, onDone = { if (title.isNotBlank()) onTitle(title.trim()) })
+    if (title.isNotBlank()) MainButton("Add this title", { onTitle(title.trim()) }, margin.fillMaxWidth().padding(top = 12.dp))
     Spacer(Modifier.height(16.dp))
     GroupCard {
         ListRow("Paste a list", subtitle = "One title on each line", icon = Icons.Rounded.ContentPaste, onClick = onPaste)
@@ -235,20 +235,22 @@ internal fun ColumnScope.PasteBody(text: String, onText: (String) -> Unit, known
             }
         }
     }
-    PlainField(text, onText, "One title on each line. Numbers, dots and \"by author\" are fine.", lines = 7)
     val (new, there) = found ?: (emptyList<ListedTitle>() to 0)
     val line = when {
         text.isBlank() || found == null -> ""
         new.isEmpty() && there == 0 -> "No titles found in this text yet."
-        new.isEmpty() -> "All $there are on your list already."
-        else -> "Reads as: " + new.take(3).joinToString(", ") { it.title } + (if (new.size > 3) " and ${new.size - 3} more" else "") +
-            "." + if (there > 0) " $there more on your list already." else ""
+        new.isEmpty() -> "These are all on your list already."
+        else -> "Reads as: " + new.take(3).joinToString(", ") { it.title } + (if (new.size > 3) ", and ${new.size - 3} more" else "") +
+            "." + when (there) { 0 -> ""; 1 -> " One title is on your list already."; else -> " $there titles are on your list already." }
     }
-    HelpText(line, Modifier.padding(top = 12.dp, bottom = 12.dp))
-    MainButton(
-        when (new.size) { 0 -> "Add titles"; 1 -> "Add 1 title"; else -> "Add ${new.size} titles" },
-        { onAdd(new) }, Modifier.fillMaxWidth(), enabled = new.isNotEmpty()
-    )
+    Column(modifier = Modifier.imePadding().verticalScroll(rememberScrollState()).padding(horizontal = Dimens.Page), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        PlainField(text, onText, "One title on each line. Numbers, dots and \"by author\" are fine.", lines = 7)
+        if (line.isNotEmpty()) HelpText(line)
+        MainButton(
+            when (new.size) { 0 -> "Add titles"; 1 -> "Add 1 title"; else -> "Add ${new.size} titles" },
+            { onAdd(new) }, Modifier.fillMaxWidth(), enabled = new.isNotEmpty()
+        )
+    }
 }
 
 private const val LARGEST_FILE = 2_000_000
