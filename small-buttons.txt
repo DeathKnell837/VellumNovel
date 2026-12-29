@@ -1,0 +1,45 @@
+new-1-library-2: 'Import or Migrate QuickNovel' is 40x48 dp
+new-1-library-2: 'Sort' is 40x48 dp
+new-1-library-2: a 164x48 dp button without words at 112,70
+new-1-library-2: a 336x19 dp button without words at 24,252
+new-1-library-2: a 48x30 dp button without words at 588,1247
+new-1-library-3: 'All (220)' is 90x34 dp
+new-1-library-3: 'Downloads (219)' is 146x34 dp
+new-1-library-3: 'Import or Migrate QuickNovel' is 40x48 dp
+new-1-library-3: 'Sort' is 40x48 dp
+new-1-library-3: a 164x48 dp button without words at 112,70
+new-1-library: 'Import or Migrate QuickNovel' is 40x48 dp
+new-1-library: 'Sort' is 40x48 dp
+new-1-library: a 164x48 dp button without words at 112,70
+new-1-library: a 336x28 dp button without words at 24,1252
+new-1-library: a 48x2 dp button without words at 588,1304
+new-2-discover-2: 'LitRPG' is 74x38 dp
+new-2-discover: a 68x16 dp button without words at 191,1276
+new-2-discover: a 74x16 dp button without words at 28,1276
+new-2-discover: a 80x16 dp button without words at 342,1276
+new-4-more: 'Sources' is 320x24 dp
+new-book-2: 'EPUB' is 48x42 dp
+new-book-2: 'Local' is 48x42 dp
+new-book-2: 'Reverse order' is 40x48 dp
+new-book-long-name-2: 'EPUB' is 48x42 dp
+new-book-long-name-2: 'Local' is 48x42 dp
+new-book-long-name-2: 'Reverse order' is 40x48 dp
+new-book-long-name: 'EPUB' is 48x42 dp
+new-book-long-name: 'Local' is 48x42 dp
+new-book-long-name: 'Reverse order' is 40x48 dp
+new-book-needs-file: 'Read more' is 62x28 dp
+new-book-needs-file: 'Tracked' is 62x42 dp
+new-book: 'EPUB' is 48x42 dp
+new-book: 'Local' is 48x42 dp
+new-book: 'Reverse order' is 40x48 dp
+new-first-start-later: 'Import or Migrate QuickNovel' is 40x48 dp
+new-first-start-later: 'Sort' is 40x48 dp
+new-first-start-later: a 164x48 dp button without words at 112,70
+new-first-start: 'Import or Migrate QuickNovel' is 40x48 dp
+new-first-start: 'Sort' is 40x48 dp
+new-first-start: a 164x48 dp button without words at 112,70
+new-more-add-books-2: a 48x48 dp button without words at 80,830
+new-more-add-books: a 48x48 dp button without words at 80,1204
+new-more-reading: a 320x4 dp button without words at 40,144
+new-more-text-fixes-3: a 52x48 dp button without words at 468,1015
+new-more-text-fixes-3: a 52x48 dp button without words at 468,1183

@@ -1,0 +1,104 @@
+  size: v1.4.0 2649360, new 2665740 bytes
+  starting the phone: 81s
+  220 files, 213 good books, 18544 chapters, 18 MB
+  screen Physical size: 720x1612, Physical density: 320, Android 13
+
+== Version 1.4.0
+  old version  1.4.0
+PASS           import 1.4.0: 213 books, 18544 chapters, 4 unreadable files, 29s  [59s]
+PASS           1.4.0: read, bookmark, next chapter: chapter 3, paragraph 11  [93s]
+PASS           1.4.0: highlight with a note  [44s]
+NOT CHECKED    1.4.0: own shelf, move a book: not found: text~^(shelf|new shelf|add shelf)$ or desc~^(new|add) shelf  [36s]
+PASS           1.4.0: theme and text size  [43s]
+PASS           1.4.0: fill in the rest of a used library  [10s]
+PASS           1.4.0: speed: cold start 1211 ms, the rest in speed.txt  [114s]
+PASS           1.4.0: where three books open: The Harbour of Small Lights at 3.10, Postcards to Orion at 2.5, Underneath the Ferris Wheel at 3.4  [80s]
+PASS           saved data of 1.4.0: database version 3, 81 MB  [3s]
+
+== The update
+PASS           update in place: now version 2.0.0, first start 1443 ms  [32s]
+  saved data                   1.4.0       new
+  novels in the library          220       220
+  novels in all                  221       221
+  chapters                     18585     18585
+  chapters with text           18581     18581
+  chapters marked read          1474      1474
+  books started                   48        48
+  bookmarks                       36        36
+  highlights                      31        31
+  notes on highlights             16        16
+  notes on books                  15        15
+  shelves                          7         7
+  reading sessions                47        47
+  word rules                       5         5
+  own sources                      1         1
+  web feeds                        2         2
+  import records                 219       219
+  covers                         186       186
+  settings                         3         3
+PASS           nothing is lost: nothing lost in 19156 rows, database 3 to 4, 0 expected tidy-ups, 0 other changes (changes.txt)  [1s]
+PASS           open The Harbour of Small Lights: chapter 3, paragraph 10 then 10  [29s]
+PASS           open Underneath the Ferris Wheel: chapter 3, paragraph 4 then 4  [27s]
+PASS           open Lanterns over Quillmere | SampleSite: opens at chapter 5, paragraph 3  [27s]
+NOT CHECKED    books from the five retired sites: not found: text~^Postcards\ to\ Orion  [130s]
+PASS           a book that still needs its file  [21s]
+
+== Pages
+PASS           main tabs: library, discover, recent, more  [71s]
+  note         still empty pages: NSFW sorting, Backup, My taste, Sources, New chapter checks, Reading stats, Appearance, Storage, Help, Text, scrolling and page turning, About
+PASS           every page under More: Add books, NSFW sorting, Clean up, Backup, My taste, Sources, New chapter checks, Reading, Text fixes, Reading stats, Appearance, Storage, Help, Text, scrolling and page turning, About  [379s]
+PASS           reader menus and book pages  [171s]
+PASS           small or unnamed buttons: 45 to look at in small-buttons.txt (a hint, not a failure)  [0s]
+
+== Rough handling
+PASS           turn the phone while reading: chapter 3, paragraph 11 then 11  [33s]
+PASS           turn the phone after Next chapter: chapter 4, paragraph 8 then 8  [54s]
+PASS           ended in the background while reading: chapter 4, paragraph 11 then 11  [40s]
+FAIL           ended in the background after Next chapter: Android ended the app in the background: was at chapter 5 paragraph 8, now at chapter 4 paragraph 1  [58s]
+PASS           forced stop while reading: chapter 5, paragraph 11 then 10  [65s]
+PASS           no connection: books open without a connection (chapter 5 and chapter 2)  [105s]
+PASS           text at 1.3 times the size  [80s]
+PASS           speed of the new version: cold start 1373 ms, the rest in speed.txt  [114s]
+PASS           the rest of the library after all this: 9 opened books left out, the rest is unchanged  [6s]
+
+== The test app beside it
+PASS           import with the test app: 213 books, 18544 chapters, 4 unreadable files, 30s  [99s]
+  note         backup and restore: skipped, the Backup page is not built yet
+PASS           backup and restore: skipped  [19s]
+PASS           book files on the phone: all 220 book files are still on the phone  [0s]
+
+  Measured on an emulator on a server with software graphics. Compare the columns with each other;
+  these are not the numbers of a real phone. Lower is better, apart from the number of frames.
+  
+                                                                       1.4.0                       new                  test app
+  import, seconds in all                                                29.0                                                29.6
+  import, ms a book                                                      132                                                 135
+  import, ms a chapter                                                   1.6                                                 1.6
+  cold start, ms (middle of 5)                                          1211                      1373                          
+  cold start, ms (all)                              1211 1198 1293 1555 1199  1111 1373 1429 1140 1479                          
+  library list, frames                                                 243.0                     316.0                          
+  library list, janky %                                                60.91                     46.52                          
+  library list, 50th percentile, ms                                     57.0                      46.0                          
+  library list, 90th percentile, ms                                     69.0                      61.0                          
+  library list, 95th percentile, ms                                     73.0                      65.0                          
+  library list, 99th percentile, ms                                     81.0                      73.0                          
+  memory in the library, MB                                              127                       124                          
+  1500 chapter list, frames                                            453.0                     449.0                          
+  1500 chapter list, janky %                                            2.21                      2.67                          
+  1500 chapter list, 50th percentile, ms                                19.0                      18.0                          
+  1500 chapter list, 90th percentile, ms                                26.0                      25.0                          
+  1500 chapter list, 95th percentile, ms                                28.0                      29.0                          
+  1500 chapter list, 99th percentile, ms                                32.0                      34.0                          
+  memory on the 1500 chapter page, MB                                    229                       166                          
+  memory reading the 1500 chapter book, MB                               189                       224                          
+  reader, frames                                                       207.0                     196.0                          
+  reader, janky %                                                      47.34                     47.45                          
+  reader, 50th percentile, ms                                           42.0                      44.0                          
+  reader, 90th percentile, ms                                           77.0                      81.0                          
+  reader, 95th percentile, ms                                           85.0                      85.0                          
+  reader, 99th percentile, ms                                          109.0                     250.0                          
+  database, MB                                                          76.9                      77.0                          
+  first start after the update, ms                                                                1443                          
+
+RESULT: 3 steps failed or could not be checked, 34 minutes
+  the test: 2046s

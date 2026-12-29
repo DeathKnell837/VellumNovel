@@ -1,0 +1,14 @@
+== LOST OR CHANGED, MUST NOT HAPPEN: 0
+
+
+== expected tidying: 0
+
+
+== other changes: 0
+
+
+== after using the new version, lost: 0
+
+
+== other: 1
+reading_sessions: 21 new rows, such as ['48', '49', '50', '51']
