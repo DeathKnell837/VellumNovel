@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -81,14 +82,56 @@ fun BulkImportSheet(
     onDismiss: () -> Unit,
     onMessage: (String) -> Unit
 ) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface
+    ) {
+        BulkImportSheetContent(
+            hasAllFilesAccess = hasAllFilesAccess,
+            autoFixConfig = autoFixConfig,
+            coordinator = coordinator,
+            onRequestAllFilesAccess = onRequestAllFilesAccess,
+            onPickSafFolder = onPickSafFolder,
+            onPickMultiFiles = onPickMultiFiles,
+            onPickBackupFile = onPickBackupFile,
+            onDismiss = onDismiss,
+            onMessage = onMessage
+        )
+    }
+}
+
+@Composable
+internal fun BulkImportSheetContent(
+    hasAllFilesAccess: Boolean,
+    autoFixConfig: AutoFixConfig,
+    coordinator: BulkImportCoordinator,
+    onRequestAllFilesAccess: () -> Unit,
+    onPickSafFolder: () -> Unit,
+    onPickMultiFiles: () -> Unit,
+    onPickBackupFile: () -> Unit,
+    onDismiss: () -> Unit,
+    onMessage: (String) -> Unit,
+    initialScanResult: StorageScanResult? = null
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val effectiveAccess = hasAllFilesAccess || DirectStorageScanner.hasAllFilesPermission(context)
 
     var scanning by remember { mutableStateOf(false) }
-    var scanResult by remember { mutableStateOf<StorageScanResult?>(null) }
-    var selectedFolderPaths by remember { mutableStateOf(setOf<String>()) }
-    var selectedBackupPaths by remember { mutableStateOf(setOf<String>()) }
+    var scanResult by remember(initialScanResult) { mutableStateOf(initialScanResult) }
+    var selectedFolderPaths by remember(initialScanResult) {
+        mutableStateOf(
+            initialScanResult?.folders?.filter {
+                it.displayPath.contains("epub", ignoreCase = true) || it.displayPath.equals("Download", ignoreCase = true)
+            }?.map { it.dirPath }?.toSet()
+                ?.ifEmpty { initialScanResult.folders.map { it.dirPath }.toSet() }
+                ?: emptySet()
+        )
+    }
+    var selectedBackupPaths by remember(initialScanResult) {
+        mutableStateOf(initialScanResult?.backups?.map { it.file.absolutePath }?.toSet() ?: emptySet())
+    }
 
     var showBrowser by remember { mutableStateOf(false) }
     var browserDir by remember { mutableStateOf(DirectStorageScanner.defaultBrowseStartDir()) }
@@ -125,19 +168,14 @@ fun BulkImportSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = MaterialTheme.colorScheme.onSurface
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .navigationBarsPadding()
+            .padding(start = 18.dp, end = 18.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(start = 18.dp, end = 18.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -391,6 +429,7 @@ fun BulkImportSheet(
                 OutlinedButton(
                     onClick = { onDismiss(); onPickSafFolder() },
                     shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -400,6 +439,7 @@ fun BulkImportSheet(
                 OutlinedButton(
                     onClick = { onDismiss(); onPickMultiFiles() },
                     shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -409,6 +449,7 @@ fun BulkImportSheet(
                 OutlinedButton(
                     onClick = { onDismiss(); onPickBackupFile() },
                     shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Rounded.HistoryEdu, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -417,6 +458,5 @@ fun BulkImportSheet(
                 }
             }
             Spacer(Modifier.height(4.dp))
-        }
     }
 }

@@ -145,7 +145,7 @@ fun ReaderAppearancePanel(
             modifier = modifier
                 .fillMaxWidth()
                 .heightIn(max = 315.dp),
-            color = readerScheme.surfaceContainerHigh.copy(alpha = 0.98f),
+            color = readerScheme.surfaceContainerHigh,
             contentColor = readerScheme.onSurface,
             shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
             shadowElevation = 12.dp,

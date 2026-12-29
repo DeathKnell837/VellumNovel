@@ -42,14 +42,17 @@ jobs:
       - name: Assemble debug APK
         run: ./gradlew assembleDebug --no-daemon
 
-      - name: Prepare optional release keystore
+      - name: Prepare release keystore
         env:
           VELLUM_KEYSTORE_BASE64: ${{ secrets.VELLUM_KEYSTORE_BASE64 }}
+          VELLUM_STORE_PASSWORD: ${{ secrets.VELLUM_STORE_PASSWORD }}
         run: |
-          if [ -n "$VELLUM_KEYSTORE_BASE64" ]; then
-            echo "$VELLUM_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/vellumnovel-release.jks"
-            echo "VELLUM_KEYSTORE_PATH=$RUNNER_TEMP/vellumnovel-release.jks" >> "$GITHUB_ENV"
+          if [ -z "$VELLUM_KEYSTORE_BASE64" ] || [ -z "$VELLUM_STORE_PASSWORD" ]; then
+            echo "::error::Missing VELLUM_KEYSTORE_BASE64 or VELLUM_STORE_PASSWORD secrets. Refusing to fall back to ephemeral debug signing!"
+            exit 1
           fi
+          echo "$VELLUM_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/vellumnovel-release.jks"
+          echo "VELLUM_KEYSTORE_PATH=$RUNNER_TEMP/vellumnovel-release.jks" >> "$GITHUB_ENV"
 
       - name: Assemble release APK
         env:
@@ -64,6 +67,17 @@ jobs:
           DEBUG_APK="VellumNovel-${TAG_NAME}-debug.apk"
           cp app/build/outputs/apk/release/app-release.apk "$RELEASE_APK"
           cp app/build/outputs/apk/debug/app-debug.apk "$DEBUG_APK"
+          APKSIGNER="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner not found in ANDROID_HOME"
+            exit 1
+          fi
+          CERT_OUT="$("$APKSIGNER" verify --print-certs "$RELEASE_APK")"
+          echo "$CERT_OUT"
+          if echo "$CERT_OUT" | grep -q "CN=Android Debug"; then
+            echo "::error::Release APK is signed with Android Debug certificate!"
+            exit 1
+          fi
           sha256sum "$RELEASE_APK" "$DEBUG_APK" > SHA256SUMS.txt
           ls -lh "$RELEASE_APK" "$DEBUG_APK" SHA256SUMS.txt
           cat SHA256SUMS.txt

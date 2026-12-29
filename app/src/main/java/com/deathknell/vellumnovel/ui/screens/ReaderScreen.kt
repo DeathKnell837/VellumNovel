@@ -405,15 +405,8 @@ fun ReaderScreen(
                     savedNovel.lastReadParagraphIndex
                 } else 0
             pendingRestoreParagraph = null
+            loading = false
 
-            val paraCount = loaded.displayText.split(Regex("\\n\\s*\\n+")).count { it.isNotBlank() }
-            if (!prefs.pagedMode) {
-                // +1 accounts for the chapter header item at index 0
-                val targetItem = if (restoreIdx > 0) (restoreIdx + 1).coerceIn(0, paraCount) else 0
-                if (switchingChapter || restoreIdx > 0) {
-                    listState.scrollToItem(targetItem)
-                }
-            }
             container.readerRepository.saveProgress(novelId, loaded.chapter.id, loaded.chapter.chapterIndex, restoreIdx, markRead = true)
 
             if (autoAdvanceTts && loaded.displayText.isNotBlank()) {
@@ -426,13 +419,22 @@ fun ReaderScreen(
                     }
                 }
             }
+
+            val paraCount = loaded.displayText.split(Regex("\\n\\s*\\n+")).count { it.isNotBlank() }
+            if (!prefs.pagedMode) {
+                // +1 accounts for the chapter header item at index 0
+                val targetItem = if (restoreIdx > 0) (restoreIdx + 1).coerceIn(0, paraCount) else 0
+                if (switchingChapter || restoreIdx > 0) {
+                    listState.requestScrollToItem(targetItem)
+                }
+            }
         }.onFailure { e ->
             loadError = e.message ?: "Failed to load chapter"
             if (e is BrowserCheckRequiredException) {
                 browserCheckTarget = e.targetUrl to e.sourceName
             }
+            loading = false
         }
-        loading = false
     }
 
     val paragraphs = remember(displayText) {

@@ -260,73 +260,16 @@ fun VellumNavGraph(
                     .imePadding()
                     .padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
-                    shape = CircleShape,
-                    tonalElevation = 6.dp,
-                    shadowElevation = 10.dp,
-                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)),
-                    modifier = Modifier.fillMaxWidth().height(60.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        bottomTabs.forEach { tab ->
-                            val isSelected = currentRoute == tab.route
-                            val pillColor by animateColorAsState(
-                                targetValue = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-                                animationSpec = spring(stiffness = Spring.StiffnessMedium),
-                                label = "navPill"
-                            )
-                            val fgColor by animateColorAsState(
-                                targetValue = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                label = "navFg"
-                            )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center,
-                                modifier = Modifier
-                                    .height(44.dp)
-                                    .clip(CircleShape)
-                                    .background(pillColor)
-                                    .clickable {
-                                        if (!isSelected) {
-                                            navController.navigate(tab.route) {
-                                                popUpTo("library") { saveState = true }
-                                                launchSingleTop = true
-                                                restoreState = true
-                                            }
-                                        }
-                                    }
-                                    .semantics {
-                                        role = Role.Tab
-                                        selected = isSelected
-                                    }
-                                    .padding(horizontal = if (isSelected) 14.dp else 12.dp)
-                            ) {
-                                Icon(
-                                    imageVector = tab.icon,
-                                    contentDescription = if (isSelected) null else tab.label,
-                                    tint = fgColor,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                                if (isSelected) {
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        text = tab.label,
-                                        color = fgColor,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-                            }
+                VellumFloatingBottomBar(
+                    currentRoute = currentRoute,
+                    onSelectRoute = { route ->
+                        navController.navigate(route) {
+                            popUpTo("library") { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
                         }
                     }
-                }
+                )
             }
 
             SnackbarHost(
@@ -352,5 +295,74 @@ fun VellumNavGraph(
             onDismiss = { showImportHub = false },
             onMessage = showMessage
         )
+    }
+}
+
+@Composable
+internal fun VellumFloatingBottomBar(
+    currentRoute: String,
+    onSelectRoute: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+        shape = CircleShape,
+        tonalElevation = 6.dp,
+        shadowElevation = 10.dp,
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)),
+        modifier = modifier.fillMaxWidth().height(60.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            bottomTabs.forEach { tab ->
+                val isSelected = currentRoute == tab.route
+                val pillColor by animateColorAsState(
+                    targetValue = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                    animationSpec = spring(stiffness = Spring.StiffnessMedium),
+                    label = "navPill"
+                )
+                val fgColor by animateColorAsState(
+                    targetValue = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    label = "navFg"
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier
+                        .height(44.dp)
+                        .clip(CircleShape)
+                        .background(pillColor)
+                        .clickable {
+                            if (!isSelected) onSelectRoute(tab.route)
+                        }
+                        .semantics {
+                            role = Role.Tab
+                            selected = isSelected
+                        }
+                        .padding(horizontal = if (isSelected) 14.dp else 12.dp)
+                ) {
+                    Icon(
+                        imageVector = tab.icon,
+                        contentDescription = if (isSelected) null else tab.label,
+                        tint = fgColor,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    if (isSelected) {
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = tab.label,
+                            color = fgColor,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+        }
     }
 }

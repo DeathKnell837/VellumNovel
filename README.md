@@ -11,6 +11,28 @@
 
 Grab the latest **signed release APK** or debug build directly from the [GitHub Releases page](https://github.com/DeathKnell837/VellumNovel/releases/latest).
 
+> **Signing consistency**: Every release from `v1.1.0` onward is signed with the same persistent `VellumNovel` release certificate (`SHA-256: E9:29:D0:93:…:A4:51`), so future updates install cleanly in-place with zero package conflicts.
+
+---
+
+## Screenshots
+
+Captured directly from real Jetpack Compose screens at `360×806dp` (`720×1612`, `xhdpi` — Infinix HOT 40i layout).
+
+### Library & Web-Novel Discovery
+
+| Library & Shelves | 3-Column Source Hub | Scribble Hub Catalog & Tags | Novel Detail & 4-Axis Scores |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/01_library.png" width="195" alt="Library & Shelves" /> | <img src="docs/screenshots/02_discover_hub.png" width="195" alt="3-Column Source Hub" /> | <img src="docs/screenshots/03_discover_scribblehub.png" width="195" alt="Scribble Hub Catalog & Tags" /> | <img src="docs/screenshots/04_novel_detail.png" width="195" alt="Novel Detail & 4-Axis Scores" /> |
+| Continue Reading hero, progress bars, unread badges & custom shelves | Scribble Hub, Royal Road, Inkitt, Wattpad Free, RSS & OPDS with live health dots | Ratings, status pills, chapter counts, synopses & single-line budget tags (`+N`) | Stats strip, 2×2 4-axis scores, content warnings, clickable tags & `Chapters \| Reviews \| Similar` tabs |
+
+### Reader & Power Features
+
+| Live Preview Reader (`14sp` Sans) | Auto-Fix Everything Hub | 250+ EPUB Bulk Import | Updates, History & Stats |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/05_reader_live_preview.png" width="195" alt="Live Preview Reader" /> | <img src="docs/screenshots/06_autofix_hub.png" width="195" alt="Auto-Fix Everything Hub" /> | <img src="docs/screenshots/07_bulk_import.png" width="195" alt="250+ EPUB Bulk Import" /> | <img src="docs/screenshots/08_updates_history.png" width="195" alt="Updates, History & Stats" /> |
+| QuickNovel-matched `14sp` Sans Scroll Mode with non-scrimmed real-time appearance panel | Duplicate library merger, duplicate file remover & already-read `Download/` cleaner | One-tap Auto-Scan `Download/Epub` + QuickNovel/NeoQN backup migration & SAF picker | Streak, reading time & words strip, dual `Updates \| History` tabs & 1-tap resume |
+
 ---
 
 ## What's New in v1.1.0

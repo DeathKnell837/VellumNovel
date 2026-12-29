@@ -804,7 +804,7 @@ private fun ContinueReadingHero(
             .padding(12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            NovelCover(novel = novel, modifier = Modifier.width(66.dp).height(98.dp), cornerRadius = 11.dp)
+            NovelCover(novel = novel, modifier = Modifier.width(66.dp).height(98.dp), cornerRadius = 11.dp, compactThumbnail = true)
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -814,7 +814,13 @@ private fun ContinueReadingHero(
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(Modifier.height(3.dp))
-                Text(novel.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    novel.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
                 Text(
                     novel.author,
                     style = MaterialTheme.typography.bodySmall,

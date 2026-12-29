@@ -51,6 +51,10 @@ class LibraryRepository(
     private val _richStats = MutableStateFlow<Map<String, NovelRichStats>>(emptyMap())
     val richStats: StateFlow<Map<String, NovelRichStats>> = _richStats.asStateFlow()
 
+    internal fun seedRichStatsForPreview(novelId: String, stats: NovelRichStats) {
+        _richStats.update { it + (novelId to stats) }
+    }
+
     private val _updateCheckRunning = MutableStateFlow(false)
     val updateCheckRunning: StateFlow<Boolean> = _updateCheckRunning.asStateFlow()
     private val updateCheckGuard = AtomicBoolean(false)
