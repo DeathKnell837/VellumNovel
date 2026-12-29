@@ -1,252 +1,287 @@
 package com.deathknell.vellumnovel.audio
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.os.PowerManager
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.Locale
-import java.util.concurrent.atomic.AtomicLong
 
-data class TtsState(
-    val isReady: Boolean = false,
-    val isPlaying: Boolean = false,
-    val isPaused: Boolean = false,
-    val currentSentenceIndex: Int = -1,
-    val totalSentences: Int = 0,
-    val currentSentenceText: String = "",
-    val speed: Float = 1.0f,
-    val pitch: Float = 1.0f,
-    val sleepTimerRemainingSec: Int = 0,
-    val availableVoices: List<String> = emptyList(),
-    val selectedVoiceName: String = ""
-)
-
+/**
+ * Reads books aloud with the phone's own voices. It looks after the sound: it stops for calls and
+ * other players, pauses when headphones are pulled, and keeps going with the screen off through
+ * [ReadAloudService]. What is said and when is up to [ReadAloudPlayer].
+ */
 class TtsController(context: Context) {
+    private val app = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val generation = AtomicLong(0L)
-    private var tts: TextToSpeech? = null
-    private var sentences: List<String> = emptyList()
-    private var voiceMap: Map<String, Voice> = emptyMap()
-    private var sleepJob: Job? = null
-    private var onChapterFinished: (() -> Unit)? = null
+    private val audio = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val engine = PhoneEngine()
+    private val player = ReadAloudPlayer(engine, scope)
 
-    private val _state = MutableStateFlow(TtsState())
-    val state: StateFlow<TtsState> = _state.asStateFlow()
+    val state: StateFlow<TtsState> = player.state
+
+    private var resumeAfterCall = false
+    private var hasFocus = false
+    private var noisyRegistered = false
+    private var pendingStart: (() -> Unit)? = null
+
+    private val wakeLock: PowerManager.WakeLock by lazy {
+        (app.getSystemService(Context.POWER_SERVICE) as PowerManager)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "VellumNovel:ReadAloud")
+            .apply { setReferenceCounted(false) }
+    }
+
+    private val speech = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_MEDIA)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+        .build()
+
+    private val focusRequest by lazy {
+        AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(speech)
+            .setWillPauseWhenDucked(true)
+            .setOnAudioFocusChangeListener { change -> scope.launch { onFocusChange(change) } }
+            .build()
+    }
+
+    private val headphonesPulled = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) pause()
+        }
+    }
 
     init {
-        tts = TextToSpeech(context.applicationContext) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                tts?.language = Locale.getDefault()
-                val voices = runCatching {
-                    tts?.voices?.filter { it.locale.language == Locale.getDefault().language || it.locale.language == "en" }
-                        ?.sortedBy { it.name }.orEmpty()
-                }.getOrDefault(emptyList())
-                voiceMap = voices.associateBy { it.name }
-                val savedVoice = _state.value.selectedVoiceName
-                if (savedVoice.isNotBlank()) voiceMap[savedVoice]?.let { tts?.voice = it }
-                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) {
-                        val (gen, idx) = parseUtteranceId(utteranceId) ?: return
-                        if (gen != generation.get()) return
-                        scope.launch {
-                            if (gen != generation.get()) return@launch
-                            _state.update {
-                                it.copy(
-                                    isPlaying = true,
-                                    isPaused = false,
-                                    currentSentenceIndex = idx,
-                                    currentSentenceText = sentences.getOrNull(idx).orEmpty()
-                                )
-                            }
-                        }
-                    }
+        scope.launch {
+            state.map { it.status }.distinctUntilChanged().collect(::onStatus)
+        }
+        // A lock with a time limit, renewed by every sentence, can't be left behind.
+        scope.launch {
+            state.map { it.sentence }.distinctUntilChanged().collect { if (state.value.isPlaying) holdAwake() }
+        }
+    }
 
-                    override fun onDone(utteranceId: String?) {
-                        val (gen, idx) = parseUtteranceId(utteranceId) ?: return
-                        if (gen != generation.get()) return
-                        scope.launch {
-                            if (gen != generation.get() || !_state.value.isPlaying) return@launch
-                            if (idx + 1 < sentences.size) {
-                                speakSentence(idx + 1)
-                            } else {
-                                _state.update { it.copy(isPlaying = false, isPaused = false, currentSentenceIndex = -1) }
-                                onChapterFinished?.invoke()
-                            }
-                        }
-                    }
-
-                    @Deprecated("Deprecated in Java")
-                    override fun onError(utteranceId: String?) {
-                        val (gen, _) = parseUtteranceId(utteranceId) ?: return
-                        if (gen != generation.get()) return
-                        scope.launch {
-                            if (gen == generation.get()) {
-                                _state.update { it.copy(isPlaying = false) }
-                            }
-                        }
-                    }
-                })
-                _state.update { it.copy(isReady = true, availableVoices = voices.map { v -> v.name }) }
+    fun start(book: ReadAloudBook, chapter: Int, paragraph: Int, char: Int = 0) {
+        resumeAfterCall = false
+        val go = { if (takeFocus()) player.start(book, chapter, paragraph, char) }
+        when (engine.condition) {
+            EngineCondition.READY -> go()
+            else -> {
+                player.waitForEngine(book, chapter)
+                pendingStart = go
+                engine.wake()
             }
         }
-    }
-
-    fun startFromParagraph(paragraphs: List<String>, startParagraphIndex: Int, onFinished: () -> Unit) {
-        val text = paragraphs.drop(startParagraphIndex.coerceAtLeast(0)).joinToString("\n\n")
-        if (text.isBlank()) return
-        startReading(text, 0, onFinished)
-    }
-
-    fun startReading(text: String, startIndex: Int = 0, onFinished: () -> Unit) {
-        onChapterFinished = onFinished
-        sentences = splitIntoSentences(text)
-        if (sentences.isEmpty()) return
-        val safeIdx = startIndex.coerceIn(0, sentences.lastIndex)
-        _state.update {
-            it.copy(
-                totalSentences = sentences.size,
-                isPlaying = true,
-                isPaused = false,
-                currentSentenceIndex = safeIdx,
-                currentSentenceText = sentences[safeIdx]
-            )
-        }
-        applyParams()
-        speakSentence(safeIdx)
     }
 
     fun pause() {
-        generation.incrementAndGet()
-        tts?.stop()
-        _state.update { it.copy(isPlaying = false, isPaused = true) }
+        resumeAfterCall = false
+        player.pause()
     }
 
     fun resume() {
-        if (sentences.isEmpty()) return
-        val idx = _state.value.currentSentenceIndex.coerceIn(0, sentences.lastIndex)
-        _state.update { it.copy(isPlaying = true, isPaused = false) }
-        applyParams()
-        speakSentence(idx)
+        resumeAfterCall = false
+        if (state.value.status == ListenStatus.PAUSED && takeFocus()) player.resume()
     }
 
-    fun nextSentence() {
-        if (sentences.isEmpty()) return
-        val idx = (_state.value.currentSentenceIndex + 1).coerceAtMost(sentences.lastIndex)
-        speakSentence(idx)
-    }
+    fun toggle() = if (state.value.isPlaying) pause() else resume()
 
-    fun previousSentence() {
-        if (sentences.isEmpty()) return
-        val idx = (_state.value.currentSentenceIndex - 1).coerceAtLeast(0)
-        speakSentence(idx)
-    }
+    fun nextParagraph() = player.next()
+    fun previousParagraph() = player.previous()
 
     fun stop() {
-        generation.incrementAndGet()
-        tts?.stop()
-        sleepJob?.cancel()
-        _state.update { it.copy(isPlaying = false, isPaused = false, currentSentenceIndex = -1, currentSentenceText = "", sleepTimerRemainingSec = 0) }
+        pendingStart = null
+        resumeAfterCall = false
+        player.stop()
     }
 
-    fun setSpeed(speed: Float) {
-        val s = speed.coerceIn(0.5f, 2.5f)
-        _state.update { it.copy(speed = s) }
-        tts?.setSpeechRate(s)
+    fun setSpeed(speed: Float) = player.setSpeed(speed)
+    fun setPitch(pitch: Float) = player.setPitch(pitch)
+    fun setVoice(id: String) = player.setVoice(id)
+    fun sleepAfter(minutes: Int) = player.sleepAfter(minutes)
+    fun sleepAtChapterEnd() = player.sleepAtChapterEnd()
+
+    /** Gets the list of voices ready without saying anything. */
+    fun wakeEngine() {
+        if (engine.condition == EngineCondition.ASLEEP) engine.wake()
     }
 
-    fun setPitch(pitch: Float) {
-        val p = pitch.coerceIn(0.5f, 1.8f)
-        _state.update { it.copy(pitch = p) }
-        tts?.setPitch(p)
+    private fun takeFocus(): Boolean {
+        if (hasFocus) return true
+        hasFocus = audio.requestAudioFocus(focusRequest) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        if (!hasFocus) player.fail(ListenProblem.SOUND_BUSY)
+        return hasFocus
     }
 
-    fun setVoice(name: String) {
-        voiceMap[name]?.let { tts?.voice = it }
-        _state.update { it.copy(selectedVoiceName = name) }
-    }
-
-    fun startSleepTimer(minutes: Int) {
-        sleepJob?.cancel()
-        if (minutes <= 0) {
-            _state.update { it.copy(sleepTimerRemainingSec = 0) }
-            return
-        }
-        sleepJob = scope.launch {
-            var remaining = minutes * 60
-            while (remaining > 0) {
-                _state.update { it.copy(sleepTimerRemainingSec = remaining) }
-                delay(1000L)
-                remaining--
+    private fun onFocusChange(change: Int) {
+        when (change) {
+            AudioManager.AUDIOFOCUS_GAIN -> {
+                hasFocus = true
+                if (resumeAfterCall) resume()
             }
-            stop()
-        }
-    }
-
-    private fun applyParams() {
-        tts?.setSpeechRate(_state.value.speed)
-        tts?.setPitch(_state.value.pitch)
-        voiceMap[_state.value.selectedVoiceName]?.let { tts?.voice = it }
-    }
-
-    private fun speakSentence(index: Int) {
-        val text = sentences.getOrNull(index) ?: return
-        val gen = generation.incrementAndGet()
-        _state.update { it.copy(currentSentenceIndex = index, currentSentenceText = text, isPlaying = true, isPaused = false) }
-        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "g${gen}_s$index")
-    }
-
-    private fun parseUtteranceId(id: String?): Pair<Long, Int>? {
-        if (id.isNullOrBlank() || !id.startsWith("g")) return null
-        val parts = id.removePrefix("g").split("_s")
-        if (parts.size != 2) return null
-        val gen = parts[0].toLongOrNull() ?: return null
-        val idx = parts[1].toIntOrNull() ?: return null
-        return gen to idx
-    }
-
-    fun release() {
-        stop()
-        tts?.shutdown()
-        tts = null
-    }
-
-    companion object {
-        private const val MAX_UTTERANCE_CHARS = 3500
-
-        fun splitIntoSentences(text: String): List<String> {
-            return text.split(Regex("\\n+"))
-                .flatMap { para ->
-                    para.split(Regex("(?<=[.!?…])\\s+(?=[A-Z“\"‘'])"))
-                }
-                .flatMap { chunkLongSentence(it.trim()) }
-                .filter { it.length >= 2 }
-        }
-
-        private fun chunkLongSentence(sentence: String): List<String> {
-            if (sentence.length <= MAX_UTTERANCE_CHARS) return listOf(sentence)
-            val result = mutableListOf<String>()
-            var start = 0
-            while (start < sentence.length) {
-                var end = (start + MAX_UTTERANCE_CHARS).coerceAtMost(sentence.length)
-                if (end < sentence.length) {
-                    val ws = sentence.lastIndexOf(' ', end)
-                    if (ws > start + MAX_UTTERANCE_CHARS / 2) end = ws
-                }
-                val part = sentence.substring(start, end).trim()
-                if (part.isNotEmpty()) result.add(part)
-                start = end
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                hasFocus = false
+                pause()
             }
-            return result
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                val wasPlaying = state.value.isPlaying
+                pause()
+                resumeAfterCall = wasPlaying
+            }
         }
+    }
+
+    private fun onStatus(status: ListenStatus) {
+        when (status) {
+            ListenStatus.PLAYING, ListenStatus.STARTING -> {
+                if (!noisyRegistered) {
+                    ContextCompat.registerReceiver(
+                        app, headphonesPulled, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), ContextCompat.RECEIVER_NOT_EXPORTED
+                    )
+                    noisyRegistered = true
+                }
+                if (status == ListenStatus.PLAYING) ReadAloudService.start(app)
+            }
+            ListenStatus.PAUSED -> letSleep()
+            ListenStatus.OFF, ListenStatus.FAILED -> {
+                letSleep()
+                if (noisyRegistered) runCatching { app.unregisterReceiver(headphonesPulled) }
+                noisyRegistered = false
+                if (hasFocus) audio.abandonAudioFocusRequest(focusRequest)
+                hasFocus = false
+            }
+        }
+    }
+
+    private fun holdAwake() {
+        runCatching { wakeLock.acquire(5 * 60_000L) }
+    }
+
+    private fun letSleep() {
+        runCatching { if (wakeLock.isHeld) wakeLock.release() }
+    }
+
+    private enum class EngineCondition { ASLEEP, WAKING, READY, MISSING }
+
+    private inner class PhoneEngine : SpeechEngine {
+        private var tts: TextToSpeech? = null
+        private var voices: Map<String, Voice> = emptyMap()
+        var condition = EngineCondition.ASLEEP
+            private set
+
+        fun wake() {
+            if (condition == EngineCondition.WAKING || condition == EngineCondition.READY) return
+            condition = EngineCondition.WAKING
+            tts?.shutdown()
+            tts = TextToSpeech(app) { status -> scope.launch { onReady(status == TextToSpeech.SUCCESS) } }
+        }
+
+        private fun onReady(ok: Boolean) {
+            val t = tts
+            if (!ok || t == null) {
+                condition = EngineCondition.MISSING
+                if (pendingStart != null) player.fail(ListenProblem.NO_VOICE)
+                pendingStart = null
+                return
+            }
+            condition = EngineCondition.READY
+            t.setAudioAttributes(speech)
+            val found = runCatching { t.voices.orEmpty() }.getOrDefault(emptySet())
+                .filter { TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty() }
+            voices = found.associateBy { it.name }
+            player.setVoices(VoiceNames.choices(found.map { VoiceNames.Raw(it.name, it.locale, it.isNetworkConnectionRequired) }))
+            useVoice()
+            t.setSpeechRate(state.value.speed)
+            t.setPitch(state.value.pitch)
+            t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(id: String) {
+                    scope.launch { player.onStart(id) }
+                }
+
+                override fun onDone(id: String) {
+                    scope.launch { player.onDone(id) }
+                }
+
+                @Deprecated("Deprecated in Java")
+                override fun onError(id: String) {
+                    scope.launch { player.onError(id) }
+                }
+
+                override fun onError(id: String, errorCode: Int) {
+                    scope.launch { player.onError(id) }
+                }
+            })
+            pendingStart?.invoke()
+            pendingStart = null
+        }
+
+        private fun useVoice() {
+            val t = tts ?: return
+            val picked = voices[state.value.voiceId]
+            if (picked != null) {
+                t.voice = picked
+                return
+            }
+            // Nearly every novel here is in English, whatever language the phone is set to.
+            val own = Locale.getDefault()
+            val tries = if (own.language == "en") listOf(own, Locale.US) else listOf(Locale.US, own)
+            tries.firstOrNull { t.setLanguage(it) >= TextToSpeech.LANG_AVAILABLE }
+        }
+
+        override fun speak(text: String, id: String, dropQueue: Boolean): Boolean {
+            val mode = if (dropQueue) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+            val ok = tts?.speak(text, mode, null, id) == TextToSpeech.SUCCESS
+            // The engine app was updated or closed. The next start binds to it again.
+            if (!ok) condition = EngineCondition.MISSING
+            return ok
+        }
+
+        override fun silence() {
+            tts?.stop()
+        }
+
+        override fun setSpeed(speed: Float) {
+            tts?.setSpeechRate(speed)
+        }
+
+        override fun setPitch(pitch: Float) {
+            tts?.setPitch(pitch)
+        }
+
+        override fun setVoice(id: String) = useVoice()
+    }
+}
+
+/** Turns names like "en-gb-x-rjs-local" into something a person can pick from. */
+object VoiceNames {
+    data class Raw(val id: String, val locale: Locale, val needsInternet: Boolean)
+
+    fun choices(raw: List<Raw>, own: Locale = Locale.getDefault()): List<VoiceChoice> {
+        val wanted = raw.filter { it.locale.language == "en" || it.locale.language == own.language }.ifEmpty { raw }
+        return wanted
+            .groupBy { it.locale }
+            .toList()
+            .sortedWith(compareBy({ it.first != own }, { it.first.language != "en" }, { it.first.getDisplayName(Locale.ENGLISH) }))
+            .flatMap { (locale, list) ->
+                val place = locale.getDisplayCountry(Locale.ENGLISH).ifBlank { locale.getDisplayLanguage(Locale.ENGLISH) }
+                val name = if (locale.language == "en") place else locale.getDisplayName(Locale.ENGLISH)
+                list.sortedWith(compareBy({ it.needsInternet }, { it.id })).mapIndexed { i, v ->
+                    VoiceChoice(v.id, if (list.size == 1) name else "$name, voice ${i + 1}", v.needsInternet)
+                }
+            }
     }
 }

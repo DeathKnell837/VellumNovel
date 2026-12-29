@@ -145,6 +145,10 @@ interface ChapterDao {
     @Query("SELECT * FROM chapters WHERE novelId = :novelId AND (cleanedContent LIKE '%' || :query || '%' OR title LIKE '%' || :query || '%') ORDER BY chapterIndex ASC")
     suspend fun searchInNovel(novelId: String, query: String): List<ChapterEntity>
 
+    /** Chapters that hold [query], without their text. The caller escapes %, _ and \\ with a backslash. */
+    @Query("SELECT chapterIndex FROM chapters WHERE novelId = :novelId AND (cleanedContent LIKE '%' || :query || '%' ESCAPE '\\' OR title LIKE '%' || :query || '%' ESCAPE '\\') ORDER BY chapterIndex ASC LIMIT :limit")
+    suspend fun findChaptersWith(novelId: String, query: String, limit: Int): List<Int>
+
     @Query(
         """
         SELECT c.id AS chapterId, c.novelId, n.title AS novelTitle, n.coverUrl, n.localCoverPath, n.sourceId,
