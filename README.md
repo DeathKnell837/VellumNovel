@@ -1,19 +1,39 @@
 # VellumNovel
 
-> A modern, ad-free, Material 3 Android novel & EPUB reader — built as a cleaner, faster, smarter successor to QuickNovel with **real-time live reader settings**, **tap-and-hold scrolling**, **Scribble Hub & modern web-novel sources with tags & reviews**, an **Auto-Fix Everything Hub** (text repair + duplicate remover + read downloads cleaner), and **one-tap 250+ EPUB bulk migration**.
+A novel reader for Android phones. It reads the books you already have, finds free novels on three websites, and keeps everything in one library. No ads, no account.
+
+It is one person's own app, made for one phone and shared as open code.
 
 [![Android CI](https://github.com/DeathKnell837/VellumNovel/actions/workflows/android-ci.yml/badge.svg)](https://github.com/DeathKnell837/VellumNovel/actions/workflows/android-ci.yml)
-![Kotlin](https://img.shields.io/badge/Kotlin-2.0.21-7F52FF?logo=kotlin&logoColor=white)
-![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=android&logoColor=white)
-![Min SDK](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84?logo=android&logoColor=white)
 
-## Download APK
+**Download:** the newest signed APK is on the [releases page](https://github.com/DeathKnell837/VellumNovel/releases/latest). It needs Android 8.0 or newer. Every release since 1.1.0 has the same signature, so a new one installs over the old one and keeps your library.
 
-Grab the latest **signed release APK** or debug build directly from the [GitHub Releases page](https://github.com/DeathKnell837/VellumNovel/releases/latest).
+## What it does
 
-> **Signing consistency**: Every release from `v1.1.0` onward is signed with the same persistent `VellumNovel` release certificate (`SHA-256: E9:29:D0:93:…:A4:51`), so future updates install cleanly in-place with zero package conflicts.
+**Library**
+- Adds EPUB, FB2 and text files, one at a time or hundreds at once. Your files stay where they are.
+- Brings your list and your place over from a QuickNovel or NeoQN backup.
+- A roomy list or covers, with shelves, sorting, filters and search.
+- Finds books you have twice and joins them, keeping the furthest place and all bookmarks and notes.
 
----
+**NSFW sorting**
+- Looks through the text of your books on the phone and tells you which ones are NSFW. Nothing is sent anywhere.
+- Your own answer always wins. You can blur or hide those covers and keep the books out of Recent and Discover.
+- How it decides, and how often it is wrong, is in [docs/content-sorting.md](docs/content-sorting.md).
+
+**Reader**
+- Scroll or turn pages, with your own text size, letters, spacing and page color.
+- Bookmarks, highlights, notes, word meanings and search inside a book.
+- Reads to you, also with the screen off.
+- Text fixes repair broken letters, take out ads and join cut lines. You can change words and names yourself. The original text is always kept.
+
+**Discover**
+- Looks through the sources for what you like and leaves out what you don't.
+- Can look for new chapters of the online novels in your library.
+
+**Looking after it**
+- Backups in one file, by hand or every week.
+- Pages for storage, reading stats and help.
 
 ## Screenshots
 
@@ -40,95 +60,52 @@ Captured directly from real Jetpack Compose screens at `360×806dp` (`720×1612`
   <sub>Add JSON repos, install/update sources in one tap, or build custom sources with Auto-Detect &amp; live testing — zero APK installs</sub>
 </p>
 
----
+## Sources
 
-## What's New in v1.4.0
+| Site | What the app reads |
+| --- | --- |
+| [Scribble Hub](https://www.scribblehub.com) | Novels that writers post there themselves |
+| [Royal Road](https://www.royalroad.com) | Novels that writers post there themselves |
+| [WebNovel](https://www.webnovel.com) | Free chapters only. Locked and paid chapters are skipped |
 
-### Better UX, Proper Extension Icons & Smarter Custom Sources
-- **Proper Extension Icons & Dark-Mode Polish**: New `ExtensionIconAvatar` with gradient backdrops, hairline borders, auto-fetched site favicons layered over monogram fallbacks, and an **Icon Style** picker (`Favicon`, `Book`, `Sparkles`, `Flame`, `Bolt`, `Globe`, `Castle`). Brightened dark-mode colors for AO3, Royal Road, Scribble Hub, Inkitt, SpaceBattles & WebNovel.
-- **Hotlink-Safe Cover Loading & Smarter Auto-Detect**: Coil now sends `Referer` and `Accept: image/*` headers so hotlink-protected covers load cleanly. `DynamicJsonSource` skips placeholder images, supports CSS `background-image`, and adds OpenGraph/Schema.org + automatic chapter-link fallbacks.
-- **Guided 3-Step `+ Custom` Source Builder**: Live tile preview, **Step 1** site homepage `Detect` (live selector scoring + `<form>` search URL + favicon), **Step 2** optional sample novel URL `Detect Chapters` (cover, author, synopsis, tags & chapter list), and **Step 3** icon/color picker + rich `Test Live` report (novels + covers + chapters).
-- **Organized Tabs & Built-In Instructions**:
-  - **Discover → Sources** organized into *Your Custom Sources*, *Web-Novel Platforms*, and *Feeds & Catalogs* with a **`?` Quick Guide** button and inline `Edit` button inside custom sources.
-  - **Auto-Fix Hub** reorganized into **`Cleanup | Text Fix | Sources`** segmented tabs (with inline `Verify` buttons for `403` / browser checks).
-  - **Quick Start & Help Guide** sheet accessible from Discover, Extensions, and Settings.
+The novels belong to their writers, and each site has its own rules. Whoever uses the app has to keep to them. The app is not connected to any of these sites, holds no novels itself, and asks for one page at a time.
 
----
+Some sites check that a person is there. The app shows you that check in its own browser window and you pass it by hand. It never goes around it.
 
-## What's New in v1.3.0
+You can also follow a story feed, open your own book collection from a home server, or add a source file for a site that has the right to show its novels. See [docs/extensions](docs/extensions/README.md).
 
-### Tachiyomi-Style Extension Repos & Custom Source Builder
-- **One-Tap JSON Extension Repositories** (`Discover → Extensions`) — paste any VellumNovel `index.json` repo URL (or open a `vellumnovel://add-repo?url=...` deep link) to browse, install, enable/disable, and update custom sources in one tap with zero APK installs or arbitrary code execution.
-- **Visual `+ Custom` Source Builder with Auto-Detect** — paste a website URL and tap **Detect** to auto-classify **Madara / WordPress**, **Novel Catalog**, or **Blog / Web Serial** layouts, pick a badge color, customize CSS selectors if needed, verify with **Test Live**, and **Save & Install** immediately.
-- **Import / Export JSON Sharing** — import a `.json` file, raw URL, or pasted JSON spec (`vellumnovel://add-source?url=...`), or tap **JSON** on any installed extension to copy and share it. Clear guidance is shown if a Tachiyomi APK or LNReader JS repo URL is pasted.
-- **Full Integration Everywhere** — installed custom extensions automatically appear in Discover's Source Hub, federated search, URL paste routing, background update checks, Smart Source Migration, and Library backups (with non-destructive Room **v2 → v3** migration).
-- **Official Example Repo** — see [`docs/extensions/index.json`](docs/extensions/index.json) and [`docs/extensions/README.md`](docs/extensions/README.md) (featuring public-domain **Standard Ebooks** sources).
+## Build it
 
----
-
-## What's New in v1.2.0
-
-### 1. Expanded True Light-Novel & Web-Novel Sources (10 Total!)
-- Added **4 major free web-novel & serial platforms** ranked at the top of the 3-column Source Hub:
-  - **WebNovel (Free)** — System, Cultivation, Isekai, Xianxia, Xuanhuan & Martial Arts rankings/genres; **strictly skips locked/paid chapters** (`<svg>` lock icons filtered out)
-  - **Tapas (Free)** — Official `COMMUNITY_NOVEL` JSON API (no Cloudflare) for free Action Fantasy, Romance Fantasy & light novels; **strictly filters out paid/WUF episodes**
-  - **AO3 Originals** — Original Works & long-form web fiction with rich tags, content warnings, stats (*Hits / Kudos / Bookmarks / Words*) & reader comments
-  - **SpaceBattles** — Progression Fantasy, LitRPG, sci-fi & original serials via XenForo 2 Threadmarks (also supports pasted **Sufficient Velocity** thread links)
-- **QuickNovel-Style Multi-Source Search Filter**: Toggle which sources appear directly inside federated search results with 1-tap `FilterChip` pills.
-
-### 2. Smart Source Migration (Strict `≥` Chapter-Count Guarantee)
-- **Automatic Direct Source Linking on Backup Import**: QuickNovel/NeoQN backup entries from Royal Road, Scribble Hub, WebNovel, Tapas, AO3, Wattpad, or SpaceBattles now link **directly to the live source** instead of staying as `"tracked"` placeholders.
-- **One-Tap Migrate Source Sheet** ([`MigrateSourceSheet`](app/src/main/java/com/deathknell/vellumnovel/ui/components/MigrateSourceSheet.kt)) on every Novel Detail screen — searches all web-novel sources, verifies exact chapter counts, shows chapter deltas (`+24 ch` / `Same ch` / `-40 ch`), and **strictly recommends only sources with `≥` current chapters**. Lower-count candidates are flagged with warnings and require explicit confirmation.
-- **Batch Auto-Migrate Sources (`≥ Chapters`)** card inside **Auto-Fix Hub** — automatically migrates QuickNovel-tracked entries to verified higher-or-equal-chapter sources while preserving reading progress, shelves, bookmarks, highlights, notes, and replace rules.
-
----
-
-## What's New in v1.1.0
-
-### 1. Legitimate Modern Web-Novel Sources (QuickNovel-Style 3-Column Hub)
-- Replaced old public-domain-only catalogs with modern, author-published free platforms:
-  - **Scribble Hub** — rankings (`Trending`, `Popular`, `Best Rated`, `Latest`, `Completed`), 22 genre filters, tags, ratings, views/readers stats, full chapter TOC, reader reviews & similar novels
-  - **Royal Road** — official JSON API with 8 rankings, 18 genre tags, 4-axis scores (*Story / Style / Grammar / Character*), content warnings, spoiler-tagged reviews, similar novels & author notes
-  - **Inkitt** — genres, search, JSON-LD book metadata, reviews & clean chapter extraction
-  - **Wattpad (Free Only)** — strictly free stories & parts (`isPaywalled`/`isPaid` filtered out), tags, reads/votes & comments
-  - **Web Serial RSS** — auto-fetches full chapter text on summary-only RSS feeds
-  - **OPDS 2.0 / 1.2** — Calibre, Kavita & Komga catalogs with Basic Auth support
-- **Rich Cards & Detail Pages**: Ratings, status pills, chapter counts, 2-line synopses, single-line budget tags (`+N`), stats strip, 2×2 4-axis scores, content warnings, clickable tag chips, sticky **`Chapters | Reviews | Similar`** tabs with Mali-G57-safe Spoiler Veil, and user-driven **`Open Web` / `Verify in Browser`** dialog (no automated CAPTCHA bypass).
-- **Direct URL Paste & Android Share Intent**: Paste or share any Scribble Hub, Royal Road, Inkitt, Wattpad, or RSS URL straight into VellumNovel.
-
-### 2. Reader UX (QuickNovel-Matched Default + Live Preview + Hold-to-Scroll)
-- **QuickNovel-Matched Default Style**: Clean Sans-Serif, `14sp`, `1.42x` line height, `10dp` paragraph gap, `18dp` margins, **Scroll Mode default**.
-- **Real-Time Live Preview Settings Panel**: Docked bottom panel with **zero dark blocking scrim** — drag Font Size, Line Spacing, Paragraph Gap, Side Margins, or Scroll Speed and watch the actual chapter text above update live at 90 Hz without closing the menu! Includes 1-tap *Reset to QuickNovel Default*.
-- **Tap to Show Menus & Tap-and-Hold to Scroll**: Single tap anywhere toggles the HUD; hold on text to smoothly scroll at 90 Hz and release to stop immediately. Dedicated *Highlight / Define* pick mode in the top HUD, plus Share Quote and Read Aloud From Here.
-
-### 3. One-Tap Bulk Import for 250+ EPUBs & QuickNovel/NeoQN Migration
-- **Auto-Scan Phone & Import All** (via optional `MANAGE_EXTERNAL_STORAGE` / All Files Access) — pre-checks `Download/Epub/` and QuickNovel/NeoQN backup files (`QN_Backup_*.txt`, `neoQN_Backup_*.json`) for zero-copy 2-worker parallel import.
-- **In-App Folder Browser** + SAF fallback (`OpenDocumentTree` pre-pointed to `Download/Epub`).
-- Fixed Android Base64 newline BitSet parsing (>456 ch), 16 KB backup sniffing, `+` URI decoding, and concurrent import deduplication.
-
-### 4. Auto-Fix Everything Hub
-- **Duplicate Library Merger**: Detects exact SHA-256 and normalized-title duplicates and merges them while keeping highest progress, bookmarks, highlights & replace rules.
-- **Duplicate File Remover**: Finds exact duplicate EPUB/book files in `Download/` & `Download/Epub/` with reclaimable MB preview.
-- **Already-Read Downloads Cleaner**: Matches finished/Completed novels against files in `Download/` & `Download/Epub/` with checkboxes, MB total, optional *Also remove from library*, and confirmation dialog.
-- **LitRPG-Safe Text Auto-Fix**: Preserves `<table>` status screens, `[System]` brackets, and `Lv.`/`Ch.` abbreviations while fixing mojibake, hard wraps, typography, duplicate titles & boilerplate.
-
-### 5. Library, Updates & History Upgrades
-- **Updates | History** dual tabs with Reading Stats strip and 1-tap resume.
-- **Download Queue Banner** with Cancel / Retry / Verify in Browser, 400ms courtesy delay, and 3-failure circuit breaker.
-- **Tag search** in Library, **Select All / Batch Download / Batch Mark Read**, and safe custom shelf deletion.
-
----
-
-## Build Locally
+You need JDK 17 and the Android SDK (API 35).
 
 ```bash
 git clone https://github.com/DeathKnell837/VellumNovel.git
 cd VellumNovel
-./gradlew testDebugUnitTest lintDebug assembleDebug
+./gradlew assembleDebug
 ```
 
-For a signed release APK, set `VELLUM_KEYSTORE_PATH`, `VELLUM_STORE_PASSWORD`, `VELLUM_KEY_ALIAS`, and `VELLUM_KEY_PASSWORD` before running `./gradlew assembleRelease`.
+The APK is in `app/build/outputs/apk/debug`.
 
-## License
+`./gradlew assemblePreview` makes a test app. It installs next to the real one, has its own library, and can't delete files on the phone.
 
-MIT License — VellumNovel does not host or redistribute copyrighted books. All built-in sources are legitimate author-published free platforms or open syndication/OPDS feeds, plus local files imported by the user.
+## Tests
+
+```bash
+./gradlew testDebugUnitTest
+```
+
+This runs the plain tests in a minute or two. To also run the database tests and draw every screen at the size of a 720 x 1612 phone:
+
+```bash
+./gradlew testDebugUnitTest -Dvellum.captureScreenshots=true
+```
+
+The pictures land in `app/build/pictures`.
+
+## For developers
+
+[docs/HANDOVER.md](docs/HANDOVER.md) is the map: screens, data, backup file, background work, tests, how a release is made, and what is still open.
+
+## Licence
+
+MIT. The libraries it is built with are listed in the app under More, About.

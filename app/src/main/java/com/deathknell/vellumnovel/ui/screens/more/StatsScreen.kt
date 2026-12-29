@@ -58,8 +58,7 @@ private const val TOP_BOOKS = 5
 @Composable
 fun StatsScreen(
     container: AppContainer,
-    onBack: () -> Unit,
-    onMessage: (String) -> Unit
+    onBack: () -> Unit
 ) {
     val dao = container.database.readingSessionDao()
     val today = remember { LocalDate.now() }
@@ -89,22 +88,22 @@ fun StatsScreen(
         item(key = "streak") { Streak(streak, days.last().seconds > 0) }
         item(key = "chart") {
             Column(Modifier.padding(top = 8.dp)) {
-                SectionTitle("This week")
+                SectionTitle("Last 7 days")
                 DayChart(days, today)
             }
         }
         item(key = "totals") {
             Column(Modifier.padding(top = 8.dp)) {
-            SectionTitle("In numbers")
-            GroupCard {
-                TotalRow("Today", days.last().seconds, days.last().words, days.last().chapters)
-                RowDivider()
-                TotalRow("Last 7 days", days.sumOf { it.seconds }, days.sumOf { it.words }, days.sumOf { it.chapters })
-                RowDivider()
-                TotalRow("All time", seconds, words, chapters)
-                RowDivider()
-                PlainRow("Finished books", "%,d".format(finished), "On your Finished shelf")
-            }
+                SectionTitle("In numbers")
+                GroupCard {
+                    TotalRow("Today", days.last().seconds, days.last().words, days.last().chapters)
+                    RowDivider()
+                    TotalRow("Last 7 days", days.sumOf { it.seconds }, days.sumOf { it.words }, days.sumOf { it.chapters })
+                    RowDivider()
+                    TotalRow("All time", seconds, words, chapters)
+                    RowDivider()
+                    NumberRow("Finished books", "On your Finished shelf", "%,d".format(finished))
+                }
             }
         }
         if (shownBooks.isNotEmpty()) {
@@ -168,27 +167,7 @@ private fun Streak(days: Int, readToday: Boolean) {
 }
 
 @Composable
-private fun TotalRow(label: String, seconds: Long, words: Long, chapters: Long) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp).semantics(mergeDescendants = true) {}
-    ) {
-        Text(label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-        Spacer(Modifier.width(12.dp))
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(ReadingStats.time(seconds), style = MaterialTheme.typography.titleMedium)
-            Text(
-                if (seconds <= 0L) "No reading" else "${count(chapters, "chapter")}, about ${words(words)}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.End
-            )
-        }
-    }
-}
-
-@Composable
-private fun PlainRow(label: String, value: String, note: String) {
+private fun NumberRow(label: String, note: String, value: String) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp).semantics(mergeDescendants = true) {}
@@ -201,6 +180,13 @@ private fun PlainRow(label: String, value: String, note: String) {
         Text(value, style = MaterialTheme.typography.titleMedium)
     }
 }
+
+@Composable
+private fun TotalRow(label: String, seconds: Long, words: Long, chapters: Long) = NumberRow(
+    label = label,
+    note = if (seconds <= 0L) "No reading" else "${count(chapters, "chapter")}, about ${words(words)}",
+    value = ReadingStats.time(seconds)
+)
 
 private fun count(n: Long, one: String): String = "%,d %s".format(n, if (n == 1L) one else one + "s")
 

@@ -59,8 +59,7 @@ fun AppThemeMode.plainName(): String = when (this) {
 @Composable
 fun AppearanceScreen(
     container: AppContainer,
-    onBack: () -> Unit,
-    onMessage: (String) -> Unit
+    onBack: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
     val store = container.preferencesStore

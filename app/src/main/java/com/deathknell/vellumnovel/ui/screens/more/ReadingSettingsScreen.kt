@@ -432,7 +432,7 @@ private fun ComfortGroup(prefs: AppPreferences, store: PreferencesStore) {
             RowDivider()
             SwitchRow(
                 title = "Bold word starts",
-                subtitle = "The first letters of each word are bold. Some people read faster this way",
+                subtitle = "The first letters of each word are bold. Some people find that easier to follow",
                 checked = prefs.bionicReading,
                 onCheckedChange = { on -> scope.launch { store.updateBionicReading(on) } }
             )

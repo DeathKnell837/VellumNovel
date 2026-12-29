@@ -33,7 +33,7 @@ private val WHATS_NEW = listOf(
     "NSFW sorting" to "The app looks through your books and tells you which ones are NSFW. You can correct it, and blur or hide those covers.",
     "Reader" to "New text settings, real page turning, and it opens at the exact line you left. It can read to you with the screen off.",
     "Discover" to "Looks for what you like and leaves out what you don't, also novels you have already read.",
-    "Sources" to "Scribble Hub, Royal Road and WebNovel. Sites that no longer worked well are gone. Books you saved from them still open.",
+    "Sources" to "Scribble Hub, Royal Road and WebNovel. The other built-in sites are gone, and books you saved from them still open.",
     "Text fixes" to "Better at broken letters, ads and cut lines, and you can always go back to the original text.",
     "Backup" to "Keeps your place, notes, ratings, settings and reading time, and can run by itself every week.",
     "Everything else" to "New pages for clean up, storage, new chapters, stats and help, in plain words."
@@ -73,7 +73,7 @@ fun AboutScreen(onBack: () -> Unit, onMessage: (String) -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 8.dp)) {
                 Text("VellumNovel", style = MaterialTheme.typography.headlineLarge)
                 Text("Version ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                HelpText("One person's own novel reader, made for one phone. It has no ads and no account, and what you read stays on the phone.")
+                HelpText("One person's own novel reader, made for one phone. It has no ads and no account.")
             }
         }
         item(key = "new") {

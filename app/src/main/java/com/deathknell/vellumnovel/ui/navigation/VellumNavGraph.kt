@@ -199,7 +199,7 @@ fun VellumNavGraph(
                         composable(Routes.MORE) {
                             MoreScreen(container, onOpen = openPage)
                         }
-                        composable(Routes.APPEARANCE) { AppearanceScreen(container, back, message) }
+                        composable(Routes.APPEARANCE) { AppearanceScreen(container, back) }
                         composable(Routes.READING) { ReadingSettingsScreen(container, back, message) }
                         composable(Routes.CONTENT) {
                             ContentScreen(
@@ -242,7 +242,7 @@ fun VellumNavGraph(
                             StorageScreen(container, back, message, onOpenCleanup = {})
                         }
                         composable(Routes.TEXT_FIXES) { TextFixesScreen(container, back, message) }
-                        composable(Routes.STATS) { StatsScreen(container, back, message) }
+                        composable(Routes.STATS) { StatsScreen(container, back) }
                         composable(Routes.HELP) { HelpScreen(back, openPage) }
                         composable(Routes.ABOUT) { AboutScreen(back, message) }
                         composable(

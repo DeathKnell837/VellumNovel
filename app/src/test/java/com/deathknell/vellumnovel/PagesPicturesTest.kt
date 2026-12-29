@@ -105,7 +105,7 @@ class PagesPicturesTest : PictureTestBase() {
         val ids = runBlocking { DemoLibrary.seed(db, 12).also { seedRules(it[1]) } }
         LibraryTextFixer.forgetEnd()
         page { TextFixesScreen(container, {}, {}) }
-        waitForText("Ye Feng")
+        waitForText("Repair broken letters")
         capture("pages_fixes")
         compose.onNodeWithText("Before").performClick()
         capture("pages_fixes_before")
@@ -143,19 +143,19 @@ class PagesPicturesTest : PictureTestBase() {
 
     @Test
     fun appearance() {
-        page { AppearanceScreen(container, {}, {}) }
+        page { AppearanceScreen(container, {}) }
         capture("pages_look")
         scroll(700)
         capture("pages_look_2")
         runBlocking { container.preferencesStore.updateFollowPhone(true) }
-        page(AppThemeMode.VELLUM_PAPER) { AppearanceScreen(container, {}, {}) }
+        page(AppThemeMode.VELLUM_PAPER) { AppearanceScreen(container, {}) }
         capture("pages_look_light")
         runBlocking { container.preferencesStore.updateFollowPhone(false) }
     }
 
     @Test
     fun stats() {
-        page { StatsScreen(container, {}, {}) }
+        page { StatsScreen(container, {}) }
         waitForText("Nothing to count yet")
         capture("pages_stats_empty")
         DemoCovers.loadAtOnce(app)
@@ -167,12 +167,12 @@ class PagesPicturesTest : PictureTestBase() {
             }
             db.novelDao().moveNovelsToCategory(ids.takeLast(4), Shelves.FINISHED)
         }
-        page { StatsScreen(container, {}, {}) }
+        page { StatsScreen(container, {}) }
         waitForText("Most read")
         capture("pages_stats")
         scroll(700)
         capture("pages_stats_2")
-        page(AppThemeMode.EINK_DAYLIGHT) { StatsScreen(container, {}, {}) }
+        page(AppThemeMode.EINK_DAYLIGHT) { StatsScreen(container, {}) }
         waitForText("In numbers")
         capture("pages_stats_light")
     }
