@@ -4,17 +4,94 @@ import com.deathknell.vellumnovel.data.engine.EpubExporter
 import com.deathknell.vellumnovel.data.engine.EpubParser
 import com.deathknell.vellumnovel.data.local.ChapterEntity
 import com.deathknell.vellumnovel.data.local.NovelEntity
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.xml.sax.InputSource
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.StringReader
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import javax.xml.parsers.DocumentBuilderFactory
 
 class EpubRoundTripTest {
+
+    private fun export(novel: NovelEntity, chapters: List<ChapterEntity?>, cover: ByteArray? = null): ByteArray =
+        ByteArrayOutputStream().also { out ->
+            runBlocking { EpubExporter.export(novel, chapters.size, out, cover) { chapters[it] } }
+        }.toByteArray()
+
+    private fun entries(epub: ByteArray): Map<String, String> = buildMap {
+        ZipInputStream(ByteArrayInputStream(epub)).use { zis ->
+            generateSequence { zis.nextEntry }.forEach { put(it.name, String(zis.readBytes(), Charsets.UTF_8)) }
+        }
+    }
+
+    private fun longText(n: Int) = "Chapter text number $n goes on for a good while, with enough words in it to count as a chapter.\n\n* * *\n\n\"Well,\" they said, \"that is new.\""
+
+    @Test
+    fun aLongBookKeepsOrderTitlesTagsAndDescription() {
+        val novel = NovelEntity(
+            id = "long", sourceId = "local", externalId = "long",
+            title = "Salt & <Iron>", author = "A \"Q\" Writer", synopsis = "First line.\nSecond & last.",
+            tagsCsv = "Local,EPUB,Dark fantasy,Time loop"
+        )
+        val asked = ArrayList<Int>()
+        val out = ByteArrayOutputStream()
+        val count = 600
+        val written = runBlocking {
+            EpubExporter.export(novel, count, out) { i ->
+                asked.add(i)
+                // Every hundredth chapter was never saved on the phone.
+                ChapterEntity(id = "c$i", novelId = "long", chapterIndex = i, title = "Chapter ${i + 1}: Q&A", cleanedContent = if (i % 100 == 50) "" else longText(i))
+            }
+        }
+        assertEquals(count - 6, written)
+        assertEquals((0 until count).toList(), asked)
+        val files = entries(out.toByteArray())
+        val xml = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+        for ((name, text) in files) {
+            if (!name.endsWith("ml") && !name.endsWith("opf") && !name.endsWith("ncx")) continue
+            xml.newDocumentBuilder().parse(InputSource(StringReader(text.replace("<!DOCTYPE html>", ""))))
+        }
+        val opf = files.getValue("OEBPS/content.opf")
+        assertTrue(opf.contains("<dc:subject>Dark fantasy</dc:subject>"))
+        assertFalse(opf.contains("<dc:subject>EPUB</dc:subject>"))
+
+        val parsed = EpubParser.parseBytes(out.toByteArray())
+        assertFalse(parsed.autoHealedStructure)
+        assertEquals("Salt & <Iron>", parsed.title)
+        assertEquals("A \"Q\" Writer", parsed.author)
+        assertEquals("First line. Second & last.", parsed.synopsis)
+        assertEquals(count - 6, parsed.chapters.size)
+        assertEquals("Chapter 1: Q&A", parsed.chapters[0].title)
+        assertEquals("Chapter 600: Q&A", parsed.chapters.last().title)
+        assertTrue(parsed.chapters[7].cleanedText.contains("number 7 goes on"))
+    }
+
+    @Test
+    fun oddCharactersDontBreakTheFile() {
+        val novel = NovelEntity(id = "odd", sourceId = "local", externalId = "odd", title = "Odd\u0000 title")
+        val epub = export(novel, listOf(ChapterEntity(id = "a", novelId = "odd", chapterIndex = 0, title = "", cleanedContent = "Bell\u0007 and \uFFFF and enough other words to make this a proper chapter for the reader.")))
+        val files = entries(epub)
+        val page = files.getValue("OEBPS/chapter_0001.xhtml")
+        DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(InputSource(StringReader(page.replace("<!DOCTYPE html>", ""))))
+        assertTrue(page.contains("<h1>Chapter 1</h1>"))
+        assertEquals("Odd title", EpubParser.parseBytes(epub).title)
+    }
+
+    @Test
+    fun theCoverIsNamedForWhatItIs() {
+        val novel = NovelEntity(id = "c", sourceId = "local", externalId = "c", title = "C")
+        val png = byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte(), 1, 2)
+        val files = entries(export(novel, listOf(ChapterEntity(id = "a", novelId = "c", chapterIndex = 0, title = "One", cleanedContent = longText(1))), png))
+        assertTrue("OEBPS/cover.png" in files)
+        assertTrue(files.getValue("OEBPS/content.opf").contains("media-type=\"image/png\" properties=\"cover-image\""))
+    }
 
     @Test
     fun exportAndReparseRoundTripMatchesSpec() {
@@ -38,7 +115,7 @@ class EpubRoundTripTest {
         )
         val fakeCover = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 1, 2, 3, 4)
 
-        val epubBytes = EpubExporter.exportToBytes(novel, chapters, fakeCover)
+        val epubBytes = export(novel, chapters, fakeCover)
 
         // Verify mimetype is entry #0 and STORED uncompressed per EPUB 3 spec
         ZipInputStream(ByteArrayInputStream(epubBytes)).use { zis ->

@@ -57,6 +57,9 @@ interface NovelDao {
     @Query("UPDATE novels SET userNotes = :notes, updatedAt = :updatedAt WHERE id = :novelId")
     suspend fun updateNotes(novelId: String, notes: String, updatedAt: Long = System.currentTimeMillis())
 
+    @Query("UPDATE novels SET title = :title, author = :author, synopsis = :synopsis, tagsCsv = :tagsCsv, localCoverPath = :localCoverPath WHERE id = :novelId")
+    suspend fun updateDetails(novelId: String, title: String, author: String, synopsis: String, tagsCsv: String, localCoverPath: String?)
+
     @Query("UPDATE novels SET downloadedChapters = (SELECT COUNT(*) FROM chapters WHERE novelId = :novelId AND isDownloaded = 1), totalChapters = (SELECT COUNT(*) FROM chapters WHERE novelId = :novelId) WHERE id = :novelId")
     suspend fun refreshChapterCounts(novelId: String)
 
@@ -159,6 +162,13 @@ interface ChapterDao {
     @Query("UPDATE chapters SET cleanedContent = '', rawContent = '', isDownloaded = 0, wordCount = 0 WHERE isDownloaded = 1 AND novelId NOT IN (SELECT id FROM novels WHERE inLibrary = 1)")
     suspend fun clearNonLibraryChapterCache()
 
+    /** Takes the text of these chapters off the phone. The chapters and their read marks stay. */
+    @Query("UPDATE chapters SET cleanedContent = '', rawContent = '', isDownloaded = 0 WHERE id IN (:chapterIds)")
+    suspend fun clearTextOf(chapterIds: List<String>)
+
+    @Query("UPDATE chapters SET cleanedContent = :text, wordCount = :wordCount, autoFixCount = :autoFixCount WHERE id = :chapterId")
+    suspend fun updateText(chapterId: String, text: String, wordCount: Int, autoFixCount: Int)
+
     @Query("DELETE FROM chapters WHERE novelId = :novelId")
     suspend fun deleteByNovelId(novelId: String)
 
@@ -210,6 +220,9 @@ interface BookmarkDao {
     @Query("UPDATE bookmarks SET novelId = :toId WHERE novelId = :fromId")
     suspend fun migrateNovelId(fromId: String, toId: String)
 
+    @Query("DELETE FROM bookmarks WHERE novelId = :novelId")
+    suspend fun deleteByNovelId(novelId: String)
+
     @Delete
     suspend fun delete(bookmark: BookmarkEntity)
 }
@@ -233,6 +246,9 @@ interface HighlightDao {
 
     @Update
     suspend fun update(highlight: HighlightNoteEntity)
+
+    @Query("DELETE FROM highlights WHERE novelId = :novelId")
+    suspend fun deleteByNovelId(novelId: String)
 
     @Delete
     suspend fun delete(highlight: HighlightNoteEntity)
@@ -260,6 +276,9 @@ interface ReplaceRuleDao {
 
     @Update
     suspend fun update(rule: ReplaceRuleEntity)
+
+    @Query("DELETE FROM replace_rules WHERE novelId = :novelId")
+    suspend fun deleteByNovelId(novelId: String)
 
     @Delete
     suspend fun delete(rule: ReplaceRuleEntity)
@@ -290,6 +309,9 @@ interface ReadingSessionDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(session: ReadingSessionEntity)
+
+    @Query("UPDATE reading_sessions SET novelId = :toId WHERE novelId = :fromId")
+    suspend fun migrateNovelId(fromId: String, toId: String)
 
     @Query("SELECT * FROM reading_sessions")
     suspend fun getAllOnce(): List<ReadingSessionEntity>
