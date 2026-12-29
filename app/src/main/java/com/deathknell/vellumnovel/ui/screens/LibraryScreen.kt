@@ -9,6 +9,8 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -867,6 +869,7 @@ private fun ContinueCard(book: NovelEntity, onRead: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BookRow(
     book: NovelEntity,
@@ -900,8 +903,13 @@ private fun BookRow(
                 overflow = TextOverflow.Ellipsis
             )
             if (showAuthor) QuietLine(authorOf(book) ?: "Author not known")
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                QuietLine(rowFactsLine(book), Modifier.weight(1f, fill = false))
+            // The tag stands beside the chapters when it fits and under them when it doesn't.
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+                itemVerticalAlignment = Alignment.CenterVertically
+            ) {
+                QuietLine(rowFactsLine(book))
                 if (showTag) NsfwTag(book.id)
             }
             if (showsProgress(book)) ProgressLine(book.progressFraction, Modifier.padding(top = 2.dp, end = 8.dp))

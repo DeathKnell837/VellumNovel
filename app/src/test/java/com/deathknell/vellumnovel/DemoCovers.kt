@@ -1,6 +1,8 @@
 package com.deathknell.vellumnovel
 
+import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -9,6 +11,13 @@ import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.graphics.drawable.BitmapDrawable
+import coil.Coil
+import coil.ImageLoader
+import coil.decode.DataSource
+import coil.intercept.Interceptor
+import coil.request.SuccessResult
+import kotlinx.coroutines.Dispatchers
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.random.Random
@@ -23,6 +32,22 @@ object DemoCovers {
         intArrayOf(0xFF17301C.toInt(), 0xFF6E9F4F.toInt(), 0xFFFBE8A6.toInt()),
         intArrayOf(0xFF241A38.toInt(), 0xFF8C5BB5.toInt(), 0xFFFFC2E2.toInt()),
         intArrayOf(0xFF26221E.toInt(), 0xFF9A7B56.toInt(), 0xFFFFE9C7.toInt())
+    )
+
+    /** The real loader works on its own threads and the test clock runs ahead of it, so pictures get their covers at once. */
+    fun loadAtOnce(context: Context) = Coil.setImageLoader(
+        ImageLoader.Builder(context)
+            .dispatcher(Dispatchers.Unconfined)
+            .interceptorDispatcher(Dispatchers.Unconfined)
+            .components {
+                add(Interceptor { chain ->
+                    val path = (chain.request.data as? File)?.path
+                    val bitmap = path?.let { BitmapFactory.decodeFile(it) }
+                    if (bitmap == null) chain.proceed(chain.request)
+                    else SuccessResult(BitmapDrawable(context.resources, bitmap), chain.request, DataSource.MEMORY_CACHE)
+                })
+            }
+            .build()
     )
 
     fun file(dir: File, index: Int, title: String): String {

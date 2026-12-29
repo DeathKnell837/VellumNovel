@@ -66,6 +66,7 @@ class LibraryPicturesTest : PictureTestBase() {
 
     /** 200 books as a real library holds them: most never opened, some read, a few long titles and online novels. */
     private fun fill(layout: LibraryLayoutMode, encoded: String = "") = runBlocking {
+        DemoCovers.loadAtOnce(app)
         val db = container.database
         val now = System.currentTimeMillis()
         db.novelDao().upsertAll((0 until 200).map { i ->
