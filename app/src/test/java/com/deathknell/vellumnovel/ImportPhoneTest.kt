@@ -1,7 +1,7 @@
 package com.deathknell.vellumnovel
 
 import androidx.test.core.app.ApplicationProvider
-import com.deathknell.vellumnovel.data.engine.AutoFixConfig
+import com.deathknell.vellumnovel.data.local.AutoFixConfig
 import com.deathknell.vellumnovel.data.engine.BookImportException
 import com.deathknell.vellumnovel.data.engine.LibraryTidy
 import com.deathknell.vellumnovel.data.engine.TitleChanges

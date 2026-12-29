@@ -49,7 +49,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.deathknell.vellumnovel.data.engine.AutoFixConfig
+import com.deathknell.vellumnovel.data.local.AutoFixConfig
 import com.deathknell.vellumnovel.data.migration.BulkImportCoordinator
 import com.deathknell.vellumnovel.data.migration.BulkImportState
 import com.deathknell.vellumnovel.data.migration.DirectStorageScanner
