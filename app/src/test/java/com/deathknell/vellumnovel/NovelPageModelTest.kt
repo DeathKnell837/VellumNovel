@@ -94,8 +94,8 @@ class NovelPageModelTest {
 
     @Test
     fun plainWords() {
-        assertEquals("1,457 chapters \u00B7 On this phone", factsLine(novel(), 1457, "On this phone"))
-        assertEquals("Completed \u00B7 1 chapter \u00B7 Royal Road", factsLine(novel("royalroad"), 1, "Royal Road"))
+        assertEquals("1,457 chapters\nOn this phone", factsLine(novel(), 1457, "On this phone"))
+        assertEquals("Completed \u00B7 1 chapter\nRoyal Road", factsLine(novel("royalroad"), 1, "Royal Road"))
         assertEquals("About 40 minutes", readingTimeText(9_200))
         assertEquals("About 109 hours", readingTimeText(1_500_000))
         assertEquals(listOf("LitRPG", "Horror"), ShownTags.of(listOf("Local", "EPUB", "LitRPG", "litrpg", "Provider:X", "Horror", "", "Series: The Tower 2")))

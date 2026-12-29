@@ -3,6 +3,7 @@ package com.deathknell.vellumnovel.ui.screens.novel
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -82,7 +83,7 @@ private fun ReviewCard(review: NovelReview, modifier: Modifier = Modifier) {
             }
             if (hidden) {
                 Text("This review gives away parts of the story.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton(onClick = { spoilersOpen = true }) { Text("Show it anyway") }
+                TextButton(onClick = { spoilersOpen = true }, contentPadding = PaddingValues(0.dp)) { Text("Show it anyway") }
             } else {
                 if (review.title.isNotBlank()) Text(review.title, style = MaterialTheme.typography.titleMedium)
                 Text(
@@ -99,7 +100,7 @@ private fun ReviewCard(review: NovelReview, modifier: Modifier = Modifier) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                if (longer) TextButton(onClick = { whole = !whole }) { Text(if (whole) "Show less" else "Show more") }
+                if (longer) TextButton(onClick = { whole = !whole }, contentPadding = PaddingValues(0.dp)) { Text(if (whole) "Show less" else "Show more") }
                 else Box(Modifier.padding(bottom = 4.dp))
             }
         }

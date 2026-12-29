@@ -141,9 +141,8 @@ private val knownStatuses = mapOf(
 
 fun factsLine(novel: NovelEntity, chapterCount: Int, siteName: String): String = listOfNotNull(
     knownStatuses[novel.status.trim().lowercase()].takeIf { novel.sourceId != "local" && novel.sourceId != "tracked" },
-    chapterCount.takeIf { it > 0 }?.let(::chaptersText),
-    siteName
-).joinToString(" \u00B7 ")
+    chapterCount.takeIf { it > 0 }?.let(::chaptersText)
+).joinToString(" \u00B7 ").let { if (it.isEmpty()) siteName else "$it\n$siteName" }
 
 fun authorText(author: String): String =
     author.trim().takeIf { it.isNotEmpty() && it !in setOf("Unknown Author", "Local Import", "Unknown") } ?: "Author not known"

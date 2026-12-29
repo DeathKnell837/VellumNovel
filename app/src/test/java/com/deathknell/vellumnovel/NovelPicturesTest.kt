@@ -12,7 +12,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
@@ -21,6 +20,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import com.deathknell.vellumnovel.data.local.AppThemeMode
+import com.deathknell.vellumnovel.data.local.ChapterEntity
 import com.deathknell.vellumnovel.data.local.ChapterRow
 import com.deathknell.vellumnovel.data.local.ContentRating
 import com.deathknell.vellumnovel.data.local.ContentRatingEntity
@@ -51,13 +51,13 @@ import com.deathknell.vellumnovel.ui.screens.novel.ReviewsUi
 import com.deathknell.vellumnovel.ui.screens.novel.SiteInfo
 import com.deathknell.vellumnovel.ui.screens.novel.SiteState
 import com.deathknell.vellumnovel.ui.screens.novel.linkTitle
+import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -88,7 +88,7 @@ class NovelPicturesTest : PictureTestBase() {
         runBlocking {
             container.database.novelDao().upsert(novel)
             container.database.chapterDao().upsertAll(rows(chapters).map {
-                com.deathknell.vellumnovel.data.local.ChapterEntity(
+                ChapterEntity(
                     id = "${novel.id}_${it.chapterIndex}", novelId = novel.id, chapterIndex = it.chapterIndex, title = it.title,
                     cleanedContent = if (it.chapterIndex < saved) "Text." else "", isDownloaded = it.chapterIndex < saved, isRead = it.chapterIndex < read, wordCount = 2_100
                 )
@@ -97,7 +97,8 @@ class NovelPicturesTest : PictureTestBase() {
         show(contentLook = look, themeMode = theme) {
             Scaled(fontScale) { NovelDetailScreen(container, novel.id, {}, {}, {}, {}, { _, _ -> }, {}, {}) }
         }
-        waitForText("Chapters")
+        waitForText(novel.title)
+        settle()
     }
 
     private fun page(ui: NovelPageUi, theme: AppThemeMode = AppThemeMode.OBSIDIAN_INK, tab: NovelTab = NovelTab.CHAPTERS, fontScale: Float = 1f, look: ContentLook = ContentLook()) =
@@ -133,12 +134,12 @@ class NovelPicturesTest : PictureTestBase() {
         capture("novel-imported")
         compose.onAllNodes(hasScrollToIndexAction())[0].performScrollToIndex(3)
         capture("novel-imported-chapters")
-        compose.onAllNodes(hasContentDescription("Menu for this book"))[0].performClick()
-        settle()
 
         val half = book(4).copy(id = "demo_page_half", lastReadChapterIndex = 187, lastReadAt = System.currentTimeMillis())
         open(half, chapters = 420, read = 187, look = ContentLook(nsfwIds = setOf(half.id)))
         capture("novel-half-read")
+        compose.onAllNodes(hasScrollToIndexAction())[0].performScrollToIndex(2)
+        settle()
         compose.onAllNodes(hasText("My place"))[0].performClick()
         capture("novel-my-place")
 

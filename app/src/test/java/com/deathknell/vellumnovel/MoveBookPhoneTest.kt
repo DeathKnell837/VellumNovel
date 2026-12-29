@@ -48,7 +48,7 @@ class MoveBookPhoneTest {
         )
         db.chapterDao().upsertAll((0 until chapters).map {
             ChapterEntity(
-                id = "${id}_ch_$it", novelId = id, chapterIndex = it, title = "Chapter ${it + 1}: Door $it", cleanedContent = "Old text $it.",
+                id = "${id}_ch_$it", novelId = id, chapterIndex = it, title = "Chapter ${it + 1}: Door $it", cleanedContent = "Old text $it. " + "Rain ticked against the tall windows. ".repeat(12),
                 isDownloaded = true, isRead = it < 12, wordCount = 3
             )
         })
@@ -101,7 +101,7 @@ class MoveBookPhoneTest {
         assertEquals(listOf(41, 30), listOf(book.totalChapters, book.downloadedChapters))
         val rows = db.chapterDao().getChapterRowsOnce("rr_a")
         assertEquals((1..12).toList(), rows.filter { it.isRead }.map { it.chapterIndex })
-        assertEquals("Old text 9.", db.chapterDao().getById(rows[10].id)!!.cleanedContent)
+        assertTrue(db.chapterDao().getById(rows[10].id)!!.cleanedContent.startsWith("Old text 9."))
         assertGone("move_a")
 
         edits.reset(db, "rr_a")
@@ -112,7 +112,7 @@ class MoveBookPhoneTest {
     fun aMoveThatFailsChangesNothing() = runBlocking {
         ownBook("move_b")
         val site = onSite("rr_b")
-        // Two chapters in one place can't be saved, which stops the work in the middle.
+        // The database refuses the last step, after everything else was written.
         db.openHelper.writableDatabase.execSQL("CREATE TRIGGER stop_here BEFORE DELETE ON novels WHEN OLD.id = 'move_b' BEGIN SELECT RAISE(ABORT, 'stop'); END")
         val result = runCatching { SourceMigrationEngine.moveTo(db, "move_b", site, edits = edits) }
         db.openHelper.writableDatabase.execSQL("DROP TRIGGER stop_here")
@@ -131,7 +131,7 @@ class MoveBookPhoneTest {
         ownBook("tracked_c", source = "tracked", chapters = 0)
         db.novelDao().upsert(NovelEntity(id = "local_c", sourceId = "local", externalId = "c", title = "The Lantern Keeper", author = "M. K. Halvorsen", inLibrary = true, totalChapters = 30, localCoverPath = "/x/c.webp"))
         db.chapterDao().upsertAll((0 until 30).map { ChapterEntity(id = "local_c_$it", novelId = "local_c", chapterIndex = it, title = "Part $it", cleanedContent = "File text $it.", isDownloaded = true) })
-        assertEquals(listOf("local_c"), SourceMigrationEngine.similarOnPhone(db, db.novelDao().getById("tracked_c")!!).map { it.id })
+        assertEquals(listOf("local_c"), SourceMigrationEngine.similarOnPhone(db, db.novelDao().getById("tracked_c")!!, "The Lantern Keeper").map { it.id })
 
         assertTrue(SourceMigrationEngine.joinWithBook(db, "tracked_c", "local_c", edits).isSuccess)
         assertAllCameAlong("local_c", shift = 0)

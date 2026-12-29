@@ -22,6 +22,8 @@ import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Downloading
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.OpenInBrowser
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Icon
@@ -99,7 +101,13 @@ internal fun NovelHeader(ui: NovelPageUi, button: ReadButton, on: NovelPageActio
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(Dimens.Gap)) {
-            MainButton(
+            val empty = (ui.chapters?.size ?: 0) == 0 && ui.site.online && !ui.site.gone
+            val check = ui.siteState as? SiteState.NeedsCheck
+            if (empty && check != null) {
+                MainButton("Open site check", { on.openCheck(check) }, Modifier.fillMaxWidth(), icon = Icons.Rounded.OpenInBrowser)
+            } else if (empty && ui.siteState == SiteState.NoAnswer) {
+                MainButton("Try again", on.refresh, Modifier.fillMaxWidth(), icon = Icons.Rounded.Refresh)
+            } else MainButton(
                 text = button.label,
                 icon = when (button.kind) {
                     ReadKind.CHOOSE_FILE -> Icons.Rounded.FolderOpen
@@ -125,7 +133,7 @@ internal fun NovelHeader(ui: NovelPageUi, button: ReadButton, on: NovelPageActio
                 )
                 if (novel.isTrackedOnly) {
                     SecondButton("Find it online", on.move, Modifier.weight(1f))
-                } else if (ui.canSaveOffline) {
+                } else if (ui.canSaveOffline && (ui.chapters?.size ?: 0) > 0) {
                     val list = ui.chapters
                     val all = list != null && list.size > 0 && list.savedCount == list.size
                     SecondButton(
@@ -202,12 +210,13 @@ private fun Notices(ui: NovelPageUi, on: NovelPageActions) {
         )
     }
     val check = ui.siteState as? SiteState.NeedsCheck
-    if (check != null) SiteCheckNotice(check, hasChapters = (ui.chapters?.size ?: 0) > 0, onOpen = on.openCheck)
+    val listed = (ui.chapters?.size ?: 0) > 0
+    if (check != null) SiteCheckNotice(check, hasChapters = listed, onOpen = on.openCheck.takeIf { listed })
     if (ui.siteState == SiteState.NoAnswer) {
         Notice(
-            text = if ((ui.chapters?.size ?: 0) > 0) "${ui.site.name} didn't answer. This is what was here last time. Saved chapters open without internet."
+            text = if (listed) "${ui.site.name} didn't answer. This is what was here last time. Saved chapters open without internet."
             else "${ui.site.name} didn't answer, so the chapters can't be shown yet. Check your internet and try again.",
-            actionLabel = "Try again",
+            actionLabel = if (listed) "Try again" else null,
             onAction = on.refresh
         )
     }
@@ -216,13 +225,13 @@ private fun Notices(ui: NovelPageUi, on: NovelPageActions) {
 }
 
 @Composable
-internal fun SiteCheckNotice(check: SiteState.NeedsCheck, hasChapters: Boolean, onOpen: (SiteState.NeedsCheck) -> Unit) {
+internal fun SiteCheckNotice(check: SiteState.NeedsCheck, hasChapters: Boolean, /** Null when the page's main button opens it. */ onOpen: ((SiteState.NeedsCheck) -> Unit)?) {
     Notice(
         title = "${check.siteName} wants a quick check",
         text = "The site wants to see that you are a person. Open it, pass the check, then tap Done." +
             if (hasChapters) " Saved chapters open without it." else " The chapters load by themselves after that.",
-        actionLabel = "Open site check",
-        onAction = { onOpen(check) }
+        actionLabel = if (onOpen != null) "Open site check" else null,
+        onAction = { onOpen?.invoke(check) }
     )
 }
 
@@ -282,7 +291,7 @@ private fun Synopsis(novelId: String, text: String) {
         Text(
             text = text.trim(),
             style = MaterialTheme.typography.bodyLarge,
-            maxLines = if (open) Int.MAX_VALUE else 4,
+            maxLines = if (open) Int.MAX_VALUE else 3,
             overflow = TextOverflow.Ellipsis,
             onTextLayout = { layout: TextLayoutResult -> if (!open) longer = layout.hasVisualOverflow }
         )
@@ -294,7 +303,7 @@ private fun Synopsis(novelId: String, text: String) {
     }
 }
 
-/** Two rows at most. What doesn't fit is behind "All tags". */
+/** One row. What doesn't fit is behind "All tags". */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TagRows(tags: List<String>, on: NovelPageActions) {
@@ -308,7 +317,7 @@ private fun TagRows(tags: List<String>, on: NovelPageActions) {
             with(density) {
                 val gap = 8.dp.roundToPx()
                 fun widthOf(label: String) = (measurer.measure(label, style, maxLines = 1, softWrap = false).size.width + 34.dp.roundToPx()).coerceAtMost(room)
-                fitInRows(tags.map(::widthOf), widthOf("All tags"), gap, room, rows = 2)
+                fitInRows(tags.map(::widthOf), widthOf("All tags"), gap, room, rows = 1)
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

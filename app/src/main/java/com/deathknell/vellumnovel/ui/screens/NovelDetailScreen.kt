@@ -348,7 +348,7 @@ fun NovelDetailScreen(
         },
         chooseFile = {
             scope.launch {
-                val books = SourceMigrationEngine.similarOnPhone(db, novel)
+                val books = SourceMigrationEngine.similarOnPhone(db, novel, edit?.original?.title)
                 if (books.isEmpty()) pickBookFile.launch(bookFiles) else link = LinkStep.Pick(books)
             }
         },

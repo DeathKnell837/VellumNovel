@@ -29,9 +29,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.deathknell.vellumnovel.AppContainer
 import com.deathknell.vellumnovel.data.local.NovelEntity
 import com.deathknell.vellumnovel.data.migration.MigrationEligibility
@@ -279,7 +281,7 @@ internal fun Compare(label: String, now: String, after: String, isHead: Boolean 
     val style = if (isHead) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyLarge
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(label, style = style, color = quiet, modifier = Modifier.width(78.dp))
+        Text(label, style = style, color = quiet, modifier = Modifier.width(with(LocalDensity.current) { 74.sp.toDp() }))
         Text(now, style = style, color = if (isHead) quiet else MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
         Text(after, style = style, color = if (isHead) quiet else MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
     }

@@ -201,11 +201,11 @@ object SourceMigrationEngine {
     }
 
     /** Local books that may be [novel], for a book that came from a list and still needs its file. */
-    suspend fun similarOnPhone(db: VellumDatabase, novel: NovelEntity): List<NovelEntity> = withContext(Dispatchers.Default) {
-        val wanted = MigrationReconciler.normalizeTitle(novel.title)
+    suspend fun similarOnPhone(db: VellumDatabase, novel: NovelEntity, otherTitle: String? = null): List<NovelEntity> = withContext(Dispatchers.Default) {
+        val wanted = setOfNotNull(novel.title, otherTitle).map(MigrationReconciler::normalizeTitle)
         db.novelDao().getLibraryOnce()
             .filter { it.sourceId == "local" && it.id != novel.id && it.totalChapters > 0 }
-            .map { it to tokenOverlap(wanted, MigrationReconciler.normalizeTitle(it.title)) }
+            .map { book -> book to wanted.maxOf { tokenOverlap(it, MigrationReconciler.normalizeTitle(book.title)) } }
             .filter { it.second >= 0.6f }
             .sortedByDescending { it.second }
             .take(4)

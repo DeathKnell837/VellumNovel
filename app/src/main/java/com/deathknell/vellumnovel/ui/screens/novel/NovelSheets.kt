@@ -129,7 +129,7 @@ private fun MenuRow(title: String, icon: ImageVector, subtitle: String?, danger:
         title = title,
         subtitle = subtitle,
         icon = icon,
-        iconTint = if (danger) red else MaterialTheme.colorScheme.onSurfaceVariant,
+        iconTint = if (danger) red else MaterialTheme.colorScheme.primary,
         titleColor = if (danger) red else MaterialTheme.colorScheme.onSurface,
         onClick = onClick,
         trailing = {}
