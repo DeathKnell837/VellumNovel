@@ -112,7 +112,7 @@ class DiscoverPicturesTest : PictureTestBase() {
 
     @Test fun homeEnd() {
         draw(home)
-        compose.onNode(hasScrollToIndexAction() and !hasText("For you")).performScrollToIndex(home.list.novels.size)
+        compose.onAllNodes(hasScrollToIndexAction())[1].performScrollToIndex(home.list.novels.size)
         capture("discover-home-end")
     }
 

@@ -155,7 +155,7 @@ class LibrarySyncPhoneTest {
         serve(listOf(1, 2, 3)) { if (it == 2) FakeSite.Answer(404) else FakeSite.Answer(body = FakeSite.chapterPage(it)) }
         library.startDownload(scope, "rr_7", config)
         val end = finished()
-        assertEquals(2, end.completed)
+        assertEquals(end.toString(), 2, end.completed)
         assertEquals(1, end.failed)
         assertTrue(end.error!!.startsWith("1 chapter didn't come in."))
         assertEquals(2, db.novelDao().getById("rr_7")!!.downloadedChapters)

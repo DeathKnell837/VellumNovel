@@ -59,6 +59,8 @@ internal class DownloadQueue(
         val ranges = ArrayDeque(listOf(first))
         var job: Job? = null
         var cancelled = false
+        /** It has told the reader how it ended and is only tidying up, so a new tap needs a new request. */
+        var ended = false
     }
 
     private val lock = Any()
@@ -70,7 +72,7 @@ internal class DownloadQueue(
 
     fun add(scope: CoroutineScope, novelId: String, config: AutoFixConfig, range: DownloadRange) {
         synchronized(lock) {
-            val known = waiting.firstOrNull { it.novelId == novelId && !it.cancelled }
+            val known = waiting.firstOrNull { it.novelId == novelId && !it.cancelled && !it.ended }
             if (known != null) {
                 if (range !in known.ranges) known.ranges.addLast(range)
                 return
@@ -127,7 +129,12 @@ internal class DownloadQueue(
     private suspend fun run(request: Request) {
         while (true) {
             val range = synchronized(lock) { request.ranges.firstOrNull() } ?: return
-            val end = save(request.novelId, request.config, range) { if (!request.cancelled) show(it) }
+            val end = save(request.novelId, request.config, range) {
+                synchronized(lock) {
+                    request.ended = !it.isActive
+                    if (!request.cancelled) show(it)
+                }
+            }
             synchronized(lock) { if (end.isFailure) request.ranges.clear() else request.ranges.removeFirst() }
         }
     }

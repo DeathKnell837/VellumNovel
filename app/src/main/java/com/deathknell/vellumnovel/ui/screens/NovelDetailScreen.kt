@@ -43,7 +43,7 @@ import com.deathknell.vellumnovel.data.network.BrowserCheckRequiredException
 import com.deathknell.vellumnovel.data.repository.BookActions
 import com.deathknell.vellumnovel.data.repository.DownloadRange
 import com.deathknell.vellumnovel.data.sources.SourceNames
-import com.deathknell.vellumnovel.data.taste.ReadTitleMatcher
+import com.deathknell.vellumnovel.data.taste.ListedTitle
 import com.deathknell.vellumnovel.ui.components.BackPage
 import com.deathknell.vellumnovel.ui.components.ConfirmDialog
 import com.deathknell.vellumnovel.ui.components.Dimens
@@ -119,7 +119,7 @@ fun NovelDetailScreen(
     val stats by container.libraryRepository.richStats.collectAsStateWithLifecycle()
     val jobs by BookActions.jobs.collectAsStateWithLifecycle()
     val ratings by container.contentRatings.ratings.collectAsStateWithLifecycle()
-    val readTitles by container.readTitles.keys.collectAsStateWithLifecycle()
+    val readTitles by container.readTitles.index.collectAsStateWithLifecycle()
     val sources by container.sourceRegistry.sourcesFlow.collectAsStateWithLifecycle()
     val edit by remember(novelId) { edits.observe(novelId) }.collectAsStateWithLifecycle(initialValue = null)
     val prefs by container.preferencesStore.preferencesFlow.collectAsStateWithLifecycle(initialValue = AppPreferences())
@@ -402,7 +402,7 @@ fun NovelDetailScreen(
         setRating = { choice -> scope.launch { container.contentRatings.setUserChoice(listOf(novelId), choice) } },
         setAlreadyRead = { yes ->
             scope.launch {
-                if (yes) container.readTitles.add(listOf(novel.title)) else container.readTitles.remove(ReadTitleMatcher.keyOf(novel.title))
+                if (yes) container.readTitles.add(listOf(ListedTitle(novel.title, novel.author))) else container.readTitles.removeTitle(novel.title)
             }
         },
         fixText = {
@@ -491,7 +491,7 @@ fun NovelDetailScreen(
 
     when (sheet) {
         Sheet.MENU -> VellumSheet(novel.title, onDismiss = { sheet = null }) {
-            NovelMenu(ui, alreadyRead = ReadTitleMatcher.keyOf(novel.title) in readTitles, ask = { sheet = null; asking = it }, on = on)
+            NovelMenu(ui, alreadyRead = novel.title in readTitles, ask = { sheet = null; asking = it }, on = on)
         }
         Sheet.SHELVES -> VellumSheet("Which shelf?", onDismiss = { sheet = null }) {
             ShelfPicker(
