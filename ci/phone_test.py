@@ -77,7 +77,7 @@ OWN_SHELF = "Rainy days"
 
 MARK = re.compile(r"At bell (\d+) step (\d+)")
 RETIRED = [("tapas", "tp_900001", "Tapas"), ("ao3", "ao3_900002", "AO3"), ("spacebattles", "sb_900003", "SpaceBattles"),
-           ("inkitt", "ink_900004", "Inkitt"), ("wattpad", "wp_900005", "Wattpad")]
+           ("inkitt", "ink_900004", "Inkitt"), ("wattpad", "wp_999999999999", "Wattpad")]
 RETIRED_TITLES = {"tapas": "Kite Season", "ao3": "Nine Paper Boats", "spacebattles": "Engine Room Hymns",
                   "inkitt": "Velvet Weather", "wattpad": "Postcards to Orion"}
 EXT_BOOK = "Underneath the Ferris Wheel"
@@ -232,7 +232,7 @@ class Run:
         end = time.time() + wait
         while True:
             s = self.p.look()
-            found = sorted((n.y1, tuple(map(int, m.groups()))) for n in s.nodes for m in [MARK.search(n.text)] if m)
+            found = sorted((n.y1, tuple(map(int, m.groups()))) for n in s.nodes for m in [MARK.search(n.text)] if m and n.y2 > n.y1)
             if found:
                 return [m for _, m in found]
             bad = s.find(FIND["text problem"])
