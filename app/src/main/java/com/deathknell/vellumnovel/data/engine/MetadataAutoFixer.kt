@@ -2,62 +2,56 @@ package com.deathknell.vellumnovel.data.engine
 
 import com.deathknell.vellumnovel.data.local.NovelEntity
 import com.deathknell.vellumnovel.data.network.ResilientHttpClient
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import java.net.URLEncoder
 
+/** Looks up a missing cover or author of an imported book at Open Library. Only a sure match is used. */
 class MetadataAutoFixer(
     private val httpClient: ResilientHttpClient
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
     suspend fun enrich(novel: NovelEntity): NovelEntity {
+        val needsAuthor = novel.author.lowercase() in NO_AUTHOR
+        if (novel.effectiveCover != null && !needsAuthor) return novel
         val query = URLEncoder.encode(novel.title.trim(), "UTF-8")
-        val url = "https://openlibrary.org/search.json?q=$query&limit=3&fields=title,author_name,cover_i,subject,first_publish_year"
-        val body = runCatching {
-            httpClient.getString(url, maxRetries = 1)
-        }.getOrNull() ?: return novel
+        val body = try {
+            httpClient.getString("https://openlibrary.org/search.json?title=$query&limit=5&fields=title,author_name,cover_i", maxRetries = 1)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return novel
+        }
+        return pick(novel, body)
+    }
 
-        return runCatching {
-            val root = json.parseToJsonElement(body).jsonObject
-            val docs = root["docs"]?.jsonArray ?: return novel
-            val best = docs.firstOrNull()?.jsonObject ?: return novel
+    fun pick(novel: NovelEntity, body: String): NovelEntity {
+        val needsAuthor = novel.author.lowercase() in NO_AUTHOR
+        val docs = runCatching { json.parseToJsonElement(body).jsonObject["docs"] as? JsonArray }.getOrNull() ?: return novel
+        val matches = docs.mapNotNull { it as? JsonObject }.filter { plain((it["title"] as? JsonPrimitive)?.contentOrNull) == plain(novel.title) }
+        fun authors(o: JsonObject) = (o["author_name"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+        // Many books share a title. Without a known author the title has to be a long one to count.
+        val best = matches.firstOrNull { o ->
+            if (needsAuthor) plain(novel.title).length >= 14 else authors(o).any { plain(it) == plain(novel.author) }
+        } ?: return novel
+        val cover = (best["cover_i"] as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 }
+        return novel.copy(
+            coverUrl = if (novel.effectiveCover == null && cover != null) "https://covers.openlibrary.org/b/id/$cover-L.jpg" else novel.coverUrl,
+            author = if (needsAuthor) authors(best).firstOrNull() ?: novel.author else novel.author
+        )
+    }
 
-            val coverId = best["cover_i"]?.jsonPrimitive?.intOrNull
-            val newCover = if (novel.effectiveCover == null && coverId != null) {
-                "https://covers.openlibrary.org/b/id/$coverId-L.jpg"
-            } else {
-                novel.coverUrl
-            }
-            val newAuthor = if (novel.author.isBlank() || novel.author == "Unknown Author" || novel.author == "Local Import") {
-                best["author_name"]?.jsonArray?.firstOrNull()?.jsonPrimitive?.content ?: novel.author
-            } else {
-                novel.author
-            }
-            val newTags = if (novel.tagsCsv.isBlank() || novel.tagsCsv.startsWith("Local")) {
-                best["subject"]?.jsonArray?.take(4)?.mapNotNull { it.jsonPrimitive.content }?.joinToString(",")
-                    ?.ifBlank { novel.tagsCsv } ?: novel.tagsCsv
-            } else {
-                novel.tagsCsv
-            }
-            val year = best["first_publish_year"]?.jsonPrimitive?.intOrNull
-            val newSynopsis = if (novel.synopsis.isBlank() && year != null) {
-                "First published in $year."
-            } else {
-                novel.synopsis
-            }
+    private fun JsonArray?.orEmpty() = this ?: JsonArray(emptyList())
+    private fun plain(s: String?) = s.orEmpty().lowercase().filter { it.isLetterOrDigit() }
 
-            novel.copy(
-                coverUrl = newCover,
-                author = newAuthor,
-                tagsCsv = newTags,
-                synopsis = newSynopsis,
-                autoFixApplied = true,
-                updatedAt = System.currentTimeMillis()
-            )
-        }.getOrDefault(novel)
+    private companion object {
+        val NO_AUTHOR = setOf("", "unknown author", "unknown", "local import")
     }
 }

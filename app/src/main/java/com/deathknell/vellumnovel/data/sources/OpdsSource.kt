@@ -3,6 +3,7 @@ package com.deathknell.vellumnovel.data.sources
 import com.deathknell.vellumnovel.data.local.ChapterEntity
 import com.deathknell.vellumnovel.data.local.CustomFeedEntity
 import com.deathknell.vellumnovel.data.local.NovelEntity
+import com.deathknell.vellumnovel.data.network.PlainException
 import com.deathknell.vellumnovel.data.network.ResilientHttpClient
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -25,33 +26,48 @@ class OpdsSource(
 
     override val meta = SourceMeta(
         id = "opds",
-        displayName = "OPDS Catalogs",
-        shortName = "OPDS",
-        badge = "OPDS",
-        description = "Connect any OPDS 1.2 or 2.0 catalog (Calibre, Kavita, Komga, or private servers) with Basic Auth.",
-        healthCheckUrl = "https://opds.io/",
+        displayName = "Book catalogs",
+        shortName = "Book catalog",
+        badge = "BC",
+        description = "Your own book collections on the web",
+        healthCheckUrl = "",
         accentColorHex = 0xFF0E7490L,
-        iconLabel = "OPDS",
-        webUrl = "https://opds.io/"
+        iconLabel = "BC"
     )
 
     override suspend fun browse(page: Int): List<NovelEntity> {
         val feeds = getFeeds().filter { it.enabled && it.feedType.equals("OPDS", ignoreCase = true) }
-        val results = mutableListOf<NovelEntity>()
-        for (feed in feeds) {
-            runCatching {
-                val raw = httpClient.getString(
-                    feed.url,
-                    meta.id,
-                    feed.name,
-                    basicAuthUser = feed.username.takeIf { it.isNotBlank() },
-                    basicAuthPass = feed.password
-                )
-                results.addAll(parseOpdsEntries(raw, feed.url, feed.name))
+        if (page > 1) return emptyList()
+        return everyFeed(feeds) { feed ->
+            val root = load(feed, feed.url)
+            parseOpdsEntries(root, feed.url, feed.name).ifEmpty {
+                // Many catalogs open with a list of sections, such as "New" and "By author".
+                sections(root, feed.url).take(MAX_SECTIONS).flatMap { parseOpdsEntries(load(feed, it), it, feed.name) }.distinctBy { it.id }
             }
         }
-        return results
     }
+
+    private suspend fun load(feed: CustomFeedEntity, url: String): String = httpClient.getString(
+        url, meta.id, feed.name,
+        basicAuthUser = feed.username.takeIf { it.isNotBlank() },
+        basicAuthPass = feed.password
+    )
+
+    /** Addresses of the lists inside a catalog page that has no books itself. */
+    fun sections(raw: String, feedUrl: String): List<String> {
+        if (raw.trimStart('\uFEFF', ' ', '\n').startsWith("{")) {
+            val root = runCatching { json.parseToJsonElement(raw.trimStart('\uFEFF')).jsonObject }.getOrNull() ?: return emptyList()
+            return (root["navigation"] as? JsonArray).orEmpty()
+                .mapNotNull { (it as? JsonObject)?.get("href")?.jsonPrimitive?.contentOrNull }
+                .map { resolveUrl(runCatching { URI(feedUrl) }.getOrNull(), it) }.distinct()
+        }
+        return Jsoup.parse(raw, feedUrl, Parser.xmlParser()).select("entry > link")
+            .filter { "atom+xml" in it.attr("type") || it.attr("rel") == "subsection" }
+            .map { resolveUrl(runCatching { URI(feedUrl) }.getOrNull(), it.attr("href")) }
+            .filter { it != feedUrl }.distinct()
+    }
+
+    private fun JsonArray?.orEmpty(): List<kotlinx.serialization.json.JsonElement> = this ?: emptyList()
 
     override suspend fun search(query: String, page: Int): List<NovelEntity> {
         val q = query.trim().lowercase()
@@ -69,7 +85,7 @@ class OpdsSource(
             chapters = listOf(
                 RemoteChapterRef(
                     index = 0,
-                    title = if (!epub.isNullOrBlank()) "Download OPDS EPUB" else "Open Entry",
+                    title = "Whole book",
                     sourceUrl = epub ?: novel.sourceUrl
                 )
             )
@@ -77,6 +93,7 @@ class OpdsSource(
     }
 
     override suspend fun fetchChapterRaw(novel: NovelEntity, chapter: ChapterEntity): String {
+        if (!novel.epubUrl.isNullOrBlank()) throw PlainException("This is a whole book. Save it on your phone first, then open it.")
         val url = chapter.sourceUrl.ifBlank { novel.sourceUrl }
         val auth = findAuthForUrl(url)
         return httpClient.getString(
@@ -92,17 +109,12 @@ class OpdsSource(
     override suspend fun downloadFullEpub(novel: NovelEntity): ByteArray? {
         val url = novel.epubUrl ?: return null
         val auth = findAuthForUrl(url)
-        val bytes = runCatching {
-            httpClient.getBytes(
-                url,
-                meta.id,
-                meta.displayName,
-                basicAuthUser = auth?.first,
-                basicAuthPass = auth?.second,
-                maxRetries = 1
-            ).first
-        }.getOrNull()
-        return if (bytes != null && bytes.size > 200 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()) bytes else null
+        val bytes = httpClient.getBytes(
+            url, meta.id, meta.displayName,
+            basicAuthUser = auth?.first, basicAuthPass = auth?.second, maxRetries = 1
+        ).first
+        // Every EPUB is a zip file, which starts with these two letters.
+        return bytes.takeIf { it.size > 200 && it[0] == 'P'.code.toByte() && it[1] == 'K'.code.toByte() }
     }
 
     private suspend fun findAuthForUrl(url: String): Pair<String, String>? {
@@ -158,20 +170,20 @@ class OpdsSource(
             }?.jsonObject?.get("href")?.jsonPrimitive?.contentOrNull
             val coverHref = (pub["images"] as? JsonArray)?.firstOrNull()?.let { (it as? JsonObject)?.get("href")?.jsonPrimitive?.contentOrNull }
 
-            val resolvedEpub = epubHref?.let { resolveUrl(baseUri, it) }
+            val resolvedEpub = resolveUrl(baseUri, epubHref ?: return@mapNotNull null)
             val resolvedCover = coverHref?.let { resolveUrl(baseUri, it) }
-            val key = sha1Short(resolvedEpub ?: "$feedUrl::$title")
+            val key = sha1Short(resolvedEpub)
             NovelEntity(
                 id = "${meta.id}_$key",
                 sourceId = meta.id,
                 externalId = key,
                 title = title,
                 author = author,
-                synopsis = synopsis.ifBlank { "From OPDS 2.0 catalog: $feedName" },
+                synopsis = synopsis,
                 coverUrl = resolvedCover,
-                tagsCsv = (listOf("OPDS") + tags).distinct().take(8).joinToString(","),
-                status = "Catalog",
-                sourceUrl = resolvedEpub ?: feedUrl,
+                tagsCsv = tags.distinct().take(8).joinToString(","),
+                status = "Completed",
+                sourceUrl = resolvedEpub,
                 epubUrl = resolvedEpub
             )
         }
@@ -193,20 +205,20 @@ class OpdsSource(
             }?.attr("href")
             val subHref = entry.selectFirst("link[rel=subsection], link[rel=alternate]")?.attr("href")
 
-            val resolvedEpub = epubHref?.let { resolveUrl(baseUri, it) }
+            val resolvedEpub = resolveUrl(baseUri, epubHref ?: return@mapNotNull null)
             val resolvedCover = coverHref?.let { resolveUrl(baseUri, it) }
             val resolvedSub = subHref?.let { resolveUrl(baseUri, it) } ?: feedUrl
-            val key = sha1Short(resolvedEpub ?: "$feedUrl::$title")
+            val key = sha1Short(resolvedEpub)
             NovelEntity(
                 id = "${meta.id}_$key",
                 sourceId = meta.id,
                 externalId = key,
                 title = title,
                 author = author,
-                synopsis = synopsis.ifBlank { "From OPDS catalog: $feedName" },
+                synopsis = synopsis,
                 coverUrl = resolvedCover,
-                tagsCsv = "OPDS,$feedName",
-                status = "Catalog",
+                tagsCsv = entry.select("category").map { it.attr("label").ifBlank { it.attr("term") }.trim() }.filter { it.isNotEmpty() && "://" !in it }.distinct().take(8).joinToString(","),
+                status = "Completed",
                 sourceUrl = resolvedSub,
                 epubUrl = resolvedEpub
             )
@@ -221,5 +233,9 @@ class OpdsSource(
     private fun sha1Short(input: String): String {
         val digest = MessageDigest.getInstance("SHA-1").digest(input.toByteArray())
         return digest.take(8).joinToString("") { "%02x".format(it) }
+    }
+
+    private companion object {
+        const val MAX_SECTIONS = 5
     }
 }

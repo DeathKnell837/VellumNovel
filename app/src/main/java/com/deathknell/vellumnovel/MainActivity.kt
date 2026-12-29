@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.DocumentsContract
 import android.provider.Settings
+import android.view.KeyEvent
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -36,12 +37,17 @@ import androidx.core.content.IntentCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.deathknell.vellumnovel.data.engine.BackupReader
 import com.deathknell.vellumnovel.data.local.AppPreferences
 import com.deathknell.vellumnovel.data.migration.DirectStorageScanner
+import com.deathknell.vellumnovel.data.network.PlainError
+import com.deathknell.vellumnovel.data.network.PlainException
 import com.deathknell.vellumnovel.data.work.BackupState
 import com.deathknell.vellumnovel.data.work.OpeningState
+import com.deathknell.vellumnovel.data.work.UriSource
 import com.deathknell.vellumnovel.ui.navigation.Routes
 import com.deathknell.vellumnovel.ui.navigation.VellumNavGraph
+import com.deathknell.vellumnovel.ui.screens.reader.VolumeKeys
 import com.deathknell.vellumnovel.ui.theme.VellumNovelTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -72,7 +78,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private val pickOtherAppBackup = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) container.bulkImportCoordinator.importBackupUri(uri)
+        if (uri != null) readOtherBackup(uri)
     }
 
     private val pickSourceFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -158,6 +164,10 @@ class MainActivity : ComponentActivity() {
         outState.putString(KEY_LINK_NOVEL, pendingLinkNovelId)
     }
 
+    /** The volume keys reach the reader here, before a button or a closed sheet can hold them back. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        VolumeKeys.handle(event) || super.dispatchKeyEvent(event)
+
     override fun onResume() {
         super.onResume()
         refreshFileAccess()
@@ -223,14 +233,27 @@ class MainActivity : ComponentActivity() {
                         val bytes = input.readNBytesCompat(MAX_SOURCE_FILE + 1)
                         if (bytes.size > MAX_SOURCE_FILE) null else String(bytes, Charsets.UTF_8)
                     }
-                } ?: error("too big or gone")
+                } ?: throw PlainException("That file is not a list of sources.")
                 val count = container.extensionManager.importFromTextOrUrl(raw).getOrThrow()
-                say(if (count == 1) "Added 1 source." else "Added $count sources.")
+                say(if (count == 1) "1 source added" else "$count sources added")
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
-                say("That file holds no source the app can use.")
+                say(PlainError.of(e))
             }
+        }
+    }
+
+    /** The library's own add sheet asks for a list from another app, but readers pick our own backup there too. */
+    private fun readOtherBackup(uri: Uri) {
+        lifecycleScope.launch {
+            val ours = withContext(Dispatchers.IO) {
+                runCatching { BackupReader.kindOf(UriSource(this@MainActivity, uri)) }.getOrNull()
+            }.let { it == BackupReader.FileKind.ZIP || it == BackupReader.FileKind.OLD_JSON }
+            if (ours) {
+                container.care.backups.check(uri)
+                go(Routes.BACKUP)
+            } else container.bulkImportCoordinator.importBackupUri(uri)
         }
     }
 

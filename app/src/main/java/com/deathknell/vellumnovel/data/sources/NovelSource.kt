@@ -25,8 +25,17 @@ data class NovelRichStats(
     val pageCount: Long = 0L,
     val contentWarnings: List<String> = emptyList(),
     val advancedScores: List<Pair<String, Float>> = emptyList(),
-    val similarNovels: List<NovelEntity> = emptyList()
-)
+    val similarNovels: List<NovelEntity> = emptyList(),
+    /** Chapters the site sells or keeps for later. The app never opens them. */
+    val lockedChapters: Int = 0
+) {
+    /** One plain line for the novel page, or null when nothing is locked. */
+    fun lockedNote(siteName: String): String? = when (lockedChapters) {
+        0 -> null
+        1 -> "1 more chapter is locked on $siteName."
+        else -> "${"%,d".format(java.util.Locale.ENGLISH, lockedChapters)} more chapters are locked on $siteName."
+    }
+}
 
 data class SourceMeta(
     val id: String,

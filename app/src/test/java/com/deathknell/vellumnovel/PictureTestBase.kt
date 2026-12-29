@@ -29,6 +29,7 @@ import org.junit.Rule
 import org.robolectric.Shadows.shadowOf
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.TimeUnit
 
 /**
  * Draws real screens at the size of the reader's phone, 720x1612 at 320 dpi, and saves PNGs in
@@ -87,7 +88,7 @@ abstract class PictureTestBase {
 
     protected fun settle(ms: Long = 600L) {
         repeat((ms / 80L).coerceAtLeast(1L).toInt()) {
-            shadowOf(Looper.getMainLooper()).idle()
+            shadowOf(Looper.getMainLooper()).idleFor(80L, TimeUnit.MILLISECONDS) // covers fade in by the phone's own clock
             compose.mainClock.advanceTimeBy(80L)
             Thread.sleep(12L) // lets Room and DataStore answer from their own threads
         }

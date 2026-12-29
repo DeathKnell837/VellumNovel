@@ -12,32 +12,20 @@ class SourceMigrationTest {
     @Test
     fun resolvesSupportedQuickNovelSourcesDirectly() {
         assertEquals(
-            "royalroad" to "21220",
-            MigrationReconciler.resolveDirectSource("RoyalRoad", "https://www.royalroad.com/fiction/21220/mother-of-learning")
+            "royalroad" to "990001",
+            MigrationReconciler.resolveDirectSource("https://www.royalroad.com/fiction/990001/the-clockmakers-loop")
         )
         assertEquals(
             "scribblehub" to "410221",
-            MigrationReconciler.resolveDirectSource("ScribbleHub", "https://www.scribblehub.com/series/410221/lantern-inn/")
+            MigrationReconciler.resolveDirectSource("https://www.scribblehub.com/series/410221/lantern-inn/")
         )
         assertEquals(
             "webnovel" to "123456789",
-            MigrationReconciler.resolveDirectSource("WebNovel", "https://www.webnovel.com/book/shadow-tale_123456789")
+            MigrationReconciler.resolveDirectSource("https://www.webnovel.com/book/shadow-tale_123456789")
         )
-        assertEquals(
-            "tapas" to "298265",
-            MigrationReconciler.resolveDirectSource("Tapas", "https://tapas.io/series/298265/info")
-        )
-        assertEquals(
-            "ao3" to "555123",
-            MigrationReconciler.resolveDirectSource("AO3", "https://archiveofourown.org/works/555123")
-        )
-        assertEquals(
-            "spacebattles" to "987654",
-            MigrationReconciler.resolveDirectSource("SpaceBattles", "https://forums.spacebattles.com/threads/some-serial.987654/")
-        )
-        assertNull(
-            MigrationReconciler.resolveDirectSource("LibRead", "https://libread.com/libread/some-novel")
-        )
+        // Sites the app no longer reads come in as novels that still need a file or another source.
+        assertNull(MigrationReconciler.resolveDirectSource("https://tapas.io/series/298265/info"))
+        assertNull(MigrationReconciler.resolveDirectSource("https://some-novel-site.example/novel/1"))
     }
 
     @Test
