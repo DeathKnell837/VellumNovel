@@ -41,7 +41,8 @@ FIND = {
     "open search": ["desc~^search", "text~^search"],
     "leave search": ["desc~^(clear|close|clear search|close search|back)$"],
     "add books": ["desc~^(import|add book)", "text~^(auto-scan|add books|import)", "desc~add"],
-    "import all": ["text~^(import|add) all\\b.*\\d", "text~^(import|add) .*\\d+ (books|files)", "text~^(import|add) all"],
+    "look on the phone": ["text=Find books on this phone"],
+    "import all": ["text~^add [\\d,]+ books","text~^(import|add) all\\b.*\\d", "text~^(import|add) .*\\d+ (books|files)", "text~^(import|add) all"],
     "import running": ["text~\\(\\d+/\\d+\\)", "text~\\d+ of \\d+"],
     "close notice": ["desc~^(dismiss|close)$"],
     "read": ["text~^(start reading|resume|continue|read)\\b"],
@@ -58,9 +59,10 @@ FIND = {
     "move to shelf": ["desc~^move", "text~^move"],
     "light theme": ["text=Vellum Paper"],
     "text problem": ["text~could not|couldn.t|failed|no chapters|is empty|went wrong|not found"],
-    "backup save": ["text~^(save|make|create|back up).*(backup|file|now|library)", "text~^back up", "text~^export"],
-    "backup restore": ["text~^(bring|restore|open|load)"],
-    "yes": ["text~^(restore|bring|yes|continue|ok|add|replace|merge)"],
+    "backup save": ["text=Save a backup", "text~^(save|make|create|back up).*(backup|file|now|library)", "text~^back up", "text~^export"],
+    "backup restore": ["text=Choose a backup file", "text~^(bring|restore|open|load)"],
+    "yes": ["text=Add to my library", "text~^(restore|bring|yes|continue|ok|add|replace|merge)"],
+    "first help": ["text=Got it"],
     "picker save": ["text~^save$"],
     "not built": ["text~^not built yet"],
 }
@@ -216,7 +218,14 @@ class Run:
     def read(self, title, wait=30):
         self.open_book(title)
         self.p.tap(FIND["read"])
-        return self.marks(wait)
+        at = self.marks(wait)
+        help_ = self.p.last.find(FIND["first help"])
+        if help_:
+            self.p.picture("reader-first-help", dump=False)
+            self.p.tap_at(help_.cx, help_.cy)
+            self.p.pause(0.8)
+            at = self.marks(wait)
+        return at
 
     def marks(self, wait=20):
         """Chapter and paragraph of the first few paragraphs on the screen."""
@@ -283,9 +292,14 @@ class Run:
         self.p.wait(TAB["library"], 40, BAR)
         self.p.picture(f"{label}-empty-library")
         self.p.tap(FIND["add books"])
+        self.p.wait(FIND["look on the phone"] + FIND["import all"], 40)
+        look = self.p.look().find(FIND["look on the phone"])
+        if look:
+            self.p.picture(f"{label}-add-ways")
+            self.p.tap_at(look.cx, look.cy)
         n = self.p.scroll_to(FIND["import all"], 4, (0, 1612)) if self.p.wait(FIND["import all"], 40) else None
         self.p.picture(f"{label}-add-books")
-        want = int((re.findall(r"\d+", n.label) or [0])[0])
+        want = int((re.findall(r"\d+", n.label.replace(",", "")) or [0])[0])
         began = device_ms()
         self.p.tap_at(n.cx, n.cy)
         last, still, end = -1, 0, time.time() + 1100
@@ -300,6 +314,9 @@ class Run:
         seconds = max(0.001, (ended - began) / 1000)
         self.p.pause(2)
         self.p.picture(f"{label}-after-import")
+        done = self.p.look().find(["text=Done"])
+        if done:
+            self.p.tap_at(done.cx, done.cy)
         books = int(app.ask("select count(*) from novels where inLibrary=1") or 0)
         chapters = int(app.ask("select count(*) from chapters") or 0)
         failed = int(app.ask("select count(*) from import_ledger where status='FAILED'") or 0)
@@ -652,7 +669,7 @@ class Run:
             self.p.picture(f"new-reader-{name}")
             self.p.back()
             self.p.pause(0.5)
-            if not self.p.has(["text~^At bell"]):
+            if not self.p.has(["text~At bell"]):
                 self.home()
                 self.read(self.info["mega"], 60)
         self.home()

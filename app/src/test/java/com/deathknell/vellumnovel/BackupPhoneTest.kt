@@ -137,10 +137,17 @@ class BackupPhoneTest {
         File(files, "covers").deleteRecursively()
     }
 
-    private val pathOnly = mapOf("novels" to setOf("localCoverPath"), "custom_feeds" to setOf("password"))
+    private val pathOnly = mapOf("novels" to setOf("localCoverPath", "categoryId"), "categories" to setOf("id"), "custom_feeds" to setOf("password"))
+
+    /** A shelf may get another number, the book must stand on the shelf with the same name. */
+    private suspend fun shelfOfEachBook(): Map<String, String?> {
+        val names = db.categoryDao().getAllOnce().associate { it.id to it.name }
+        return db.novelDao().getAllOnce().associate { it.id to names[it.categoryId] }
+    }
 
     @Test fun aBigLibraryComesBackWhole() = runBlocking {
         val ids = bigLibrary()
+        val shelvesBefore = shelfOfEachBook()
         val before = everything(pathOnly)
         assertTrue(before.values.none { it.isEmpty() })
         val cover = File(db.novelDao().getById(ids[1])!!.localCoverPath!!).readBytes()
@@ -158,6 +165,7 @@ class BackupPhoneTest {
             assertTrue("$table: ${gone.take(2)} became ${other.take(2)}", gone.isEmpty() && other.isEmpty())
             assertEquals(table, before[table], after[table])
         }
+        assertEquals(shelvesBefore, shelfOfEachBook())
         assertArrayEquals(cover, File(db.novelDao().getById(ids[1])!!.localCoverPath!!).readBytes())
         assertEquals("", db.customFeedDao().getAllOnce().single().password)
 
