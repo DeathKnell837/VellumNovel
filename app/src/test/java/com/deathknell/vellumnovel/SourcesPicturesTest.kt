@@ -1,10 +1,9 @@
 package com.deathknell.vellumnovel
 
-import androidx.compose.ui.test.hasScrollToNodeAction
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import com.deathknell.vellumnovel.data.extensions.ExtensionPresets
 import com.deathknell.vellumnovel.data.extensions.ExtensionRepoParser
 import com.deathknell.vellumnovel.data.local.AppThemeMode
@@ -72,7 +71,8 @@ class SourcesPicturesTest : PictureTestBase() {
         page()
         waitForText("Scribble Hub wants")
         capture("sources_check")
-        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Add a feed"))
+        compose.onNodeWithText("Check now").performTouchInput { swipe(center, center.copy(y = center.y - 1_400f), 300L) }
+        settle(1_500L)
         capture("sources_check_end")
     }
 
