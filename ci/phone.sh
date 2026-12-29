@@ -51,7 +51,7 @@ python3 ci/phone_books.py "$WORK/books" 220 >"$WORK/books.json" || stop "making 
 
 # --- Phone
 CLI="$SDK/cmdline-tools/latest/bin"; [ -d "$CLI" ] || CLI="$(ls -d "$SDK"/cmdline-tools/*/bin | tail -1)"
-(yes | "$CLI/sdkmanager" --install platform-tools emulator "$IMAGE") >"$OUT/sdk.log" 2>&1 || stop "installing the Android 13 image, see sdk.log"
+(set +o pipefail; yes 2>/dev/null | "$CLI/sdkmanager" --install platform-tools emulator "$IMAGE") >"$OUT/sdk.log" 2>&1 || stop "installing the Android 13 image, see sdk.log"
 export PATH="$SDK/platform-tools:$SDK/emulator:$PATH"
 echo no | "$CLI/avdmanager" create avd -f -n phone -k "$IMAGE" >>"$OUT/sdk.log" 2>&1 || stop "making the phone, see sdk.log"
 CONFIG="$ANDROID_AVD_HOME/phone.avd/config.ini"
