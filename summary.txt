@@ -1,0 +1,72 @@
+== compile: ./gradlew compileDebugKotlin compileDebugUnitTestKotlin --continue --stacktrace
+OK   compile
+== tests: ./gradlew testDebugUnitTest -Dvellum.captureScreenshots=true --continue
+FAIL tests
+DiscoverPicturesTest > homeEnd FAILED
+    java.lang.AssertionError at DiscoverPicturesTest.kt:115
+> Task :app:testDebugUnitTest FAILED
+* What went wrong:
+BUILD FAILED in 1m 43s
+== preview: ./gradlew assemblePreview
+OK   preview
+AutoFixEngineTest 5 fail 0 skip 0 0.122s
+BookTagsTest 4 fail 0 skip 0 0.011s
+ChapterAutoSplitterTest 2 fail 0 skip 0 0.038s
+ChapterMergeTest 8 fail 0 skip 0 0.024s
+ContentClassifierTest 17 fail 0 skip 0 0.202s
+ContentPicturesTest 4 fail 0 skip 0 16.479s
+ContentRatingPhoneTest 8 fail 0 skip 0 18.436s
+DirectStorageScannerTest 1 fail 0 skip 0 0.009s
+DiscoverPicturesTest 22 fail 1 skip 0 10.807s
+  FAILED homeEnd java.lang.AssertionError: Failed: performScrollToIndex(9)
+Reason: Expected exactly '1' node but found '2' nodes that satisfy: ((ScrollToIndex is defined) && (NOT (Text + EditableText contains 'For you' (ignoreCase: false))))
+Nodes found:
+1) Node #3039 at (l=0.0, t=148.0, r=720.0, b=228.0)px
+IsTraversalGroup = 'true'
+HorizontalScrollAxisRange = 'ScrollAxisRange(value=0.0, maxValue=100.0, reverseScrolling=false)'
+CollectionInfo = 'androidx.compose.ui.semantics.CollectionInfo@50aa1439'
+Actions = [ScrollBy, ScrollByOffset, IndexForKey, ScrollToIndex, GetScrollViewportLength]
+Has 4 children, 4 siblings
+2) Node #3041 at (l=0.0, t=228.0, r=720.0, b=1452.0)px
+IsTraversalGroup = 'true'
+VerticalScrollAxisRange = 'ScrollAxisRange(value=0.0, maxValue=100.0, reverseScrolling=false)'
+CollectionInfo = 'androidx.compose.ui.semantics.CollectionInfo@4655762a'
+Actions = [ScrollBy, ScrollByOffset, IndexForKey, ScrollToIndex, GetScrollViewportLength]
+Has 5 children, 4 siblings
+
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow(SemanticsNodeInteraction.kt:178)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow$default(SemanticsNodeInteraction.kt:150)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchSemanticsNode(SemanticsNodeInteraction.kt:84)
+	at androidx.compose.ui.test.ActionsKt.performScrollToIndex(Actions.kt:156)
+	at com.deathknell.vellumnovel.DiscoverPicturesTest.homeEnd(DiscoverPicturesTest.kt:115)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Metho
+DiscoverRepositoryTest 11 fail 0 skip 0 0.636s
+EpubReadingTest 6 fail 0 skip 0 10.617s
+EpubRoundTripTest 2 fail 0 skip 0 0.049s
+ExtensionEngineTest 9 fail 0 skip 0 0.96s
+ImportLogicTest 6 fail 0 skip 0 0.013s
+ImportPhoneTest 2 fail 0 skip 0 0.381s
+LibraryBackupManagerTest 1 fail 0 skip 0 0.002s
+LibraryCleanupEngineTest 2 fail 0 skip 0 0.007s
+LibraryModelTest 5 fail 0 skip 0 0.008s
+LibraryPicturesTest 12 fail 0 skip 0 17.245s
+LibrarySyncPhoneTest 8 fail 0 skip 0 7.284s
+QuickNovelMigrationTest 5 fail 0 skip 0 0.007s
+ReadTitleMatcherTest 8 fail 0 skip 0 0.014s
+RecentModelTest 3 fail 0 skip 0 0.003s
+ShellPicturesTest 2 fail 0 skip 0 0.763s
+SourceDiscoverTest 5 fail 0 skip 0 0.042s
+SourceMigrationTest 2 fail 0 skip 0 0.002s
+SourceParsersTest 6 fail 0 skip 0 0.022s
+SourceStatusTest 2 fail 0 skip 0 0.002s
+SourcesPicturesTest 6 fail 0 skip 0 3.026s
+TasteEngineTest 11 fail 0 skip 0 0.003s
+TitleCleanerTest 3 fail 0 skip 0 0.003s
+ReadAloudPlayerTest 5 fail 0 skip 0 0.005s
+ReaderPicturesTest 12 fail 0 skip 0 11.721s
+ReaderTextTest 18 fail 0 skip 0 0.008s
+ReaderWordsTest 5 fail 0 skip 0 0.015s
+TOTAL 228 failed 1 skipped 0
