@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Merge
 import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -76,6 +77,8 @@ import com.deathknell.vellumnovel.data.engine.FullCleanupReport
 import com.deathknell.vellumnovel.data.engine.LibraryCleanupEngine
 import com.deathknell.vellumnovel.data.local.AppPreferences
 import com.deathknell.vellumnovel.data.local.ReplaceRuleEntity
+import com.deathknell.vellumnovel.data.migration.BatchMigrationReport
+import com.deathknell.vellumnovel.data.migration.SourceMigrationEngine
 import com.deathknell.vellumnovel.ui.components.HealthDot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -117,6 +120,13 @@ fun AutoFixLabScreen(
     var showConfirmDeleteRead by remember { mutableStateOf(false) }
     var showConfirmDeleteDupFiles by remember { mutableStateOf(false) }
     var cleaningBusy by remember { mutableStateOf(false) }
+
+    // Smart Source Migration (>= chapter count only) state
+    val libraryNovels by container.database.novelDao().observeLibrary().collectAsStateWithLifecycle(initialValue = emptyList())
+    val trackedCount = remember(libraryNovels) { libraryNovels.count { it.isTrackedOnly } }
+    var migratingSources by remember { mutableStateOf(false) }
+    var migrationProgressText by remember { mutableStateOf("") }
+    var migrationReport by remember { mutableStateOf<BatchMigrationReport?>(null) }
 
     fun runCleanupScan() {
         if (scanningCleanup) return
@@ -358,6 +368,86 @@ fun AutoFixLabScreen(
                                 "Everything looks clean! No duplicates or finished EPUBs found in Downloads.",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // SMART SOURCE MIGRATION CARD (>= Chapter Count Rule)
+        item {
+            Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.34f),
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Rounded.SwapHoriz, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                        Text("Smart Source Migration", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    }
+                    Text(
+                        if (trackedCount > 0) {
+                            "$trackedCount migrated QuickNovel entries are waiting for a live web-novel source. Only sources with equal or MORE chapters will ever be auto-linked."
+                        } else {
+                            "Auto-match QuickNovel entries to Scribble Hub, Royal Road, WebNovel Free, Tapas Free, AO3 or SpaceBattles — strictly keeping equal or higher chapter counts."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Button(
+                        onClick = {
+                            if (!migratingSources) {
+                                migratingSources = true
+                                migrationProgressText = "Searching web-novel sources…"
+                                scope.launch {
+                                    val report = SourceMigrationEngine.batchAutoMigrateTracked(
+                                        db = container.database,
+                                        sources = container.sourceRegistry
+                                    ) { done, total, title ->
+                                        migrationProgressText = "Checking $done/$total: $title"
+                                    }
+                                    migrationReport = report
+                                    migratingSources = false
+                                    onMessage("Migrated ${report.autoMigrated} · Skipped ${report.skippedLowerChapters} with fewer chapters")
+                                }
+                            }
+                        },
+                        enabled = !migratingSources && trackedCount > 0,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (migratingSources) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(
+                            when {
+                                migratingSources -> migrationProgressText.ifBlank { "Migrating…" }
+                                trackedCount > 0 -> "Auto-Migrate $trackedCount Sources (≥ Chapters)"
+                                else -> "All Library Sources Linked"
+                            },
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    migrationReport?.let { rep ->
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            StatTile("Checked", "${rep.totalChecked}")
+                            StatTile("Migrated", "${rep.autoMigrated}")
+                            StatTile("Skipped <Ch", "${rep.skippedLowerChapters}")
+                            StatTile("Unmatched", "${rep.noMatchFound}")
+                        }
+                        rep.details.take(4).forEach { line ->
+                            Text(
+                                line,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }

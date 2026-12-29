@@ -196,6 +196,10 @@ fun SourceBadge(sourceId: String, modifier: Modifier = Modifier) {
     val (label, darkTint, lightTint) = when (sourceId) {
         "scribblehub" -> Triple("Scribble Hub", Color(0xFF63B3ED), Color(0xFF1A4B8C))
         "royalroad" -> Triple("Royal Road", Color(0xFF81A1F8), Color(0xFF1E3A8A))
+        "webnovel" -> Triple("WebNovel", Color(0xFF7FA6FF), Color(0xFF1D40AF))
+        "tapas" -> Triple("Tapas", Color(0xFFFFD54F), Color(0xFF8A5A00))
+        "ao3" -> Triple("AO3", Color(0xFFF28B82), Color(0xFF8E1B1B))
+        "spacebattles" -> Triple("SpaceBattles", Color(0xFF90CAF9), Color(0xFF1B4F8A))
         "inkitt" -> Triple("Inkitt", Color(0xFF68D391), Color(0xFF1B5E3A))
         "wattpad" -> Triple("Wattpad", Color(0xFFFF9E64), Color(0xFF9C3D00))
         "opds" -> Triple("OPDS", Color(0xFF72C6D9), Color(0xFF155E70))

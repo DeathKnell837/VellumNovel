@@ -213,7 +213,7 @@ fun VellumNavGraph(
                             }
                         },
                         onSearchTag = { sourceId, tag ->
-                            val isWeb = sourceId in setOf("scribblehub", "royalroad", "inkitt", "wattpad")
+                            val isWeb = sourceId in setOf("scribblehub", "royalroad", "webnovel", "tapas", "ao3", "spacebattles", "inkitt", "wattpad")
                             container.sessionState.discoverSourceId = if (isWeb) sourceId else ""
                             container.sessionState.discoverFederated = true
                             container.sessionState.discoverQuery = tag

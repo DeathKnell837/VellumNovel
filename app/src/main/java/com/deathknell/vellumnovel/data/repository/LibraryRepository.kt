@@ -464,7 +464,7 @@ class LibraryRepository(
     }
 
     companion object {
-        private val WEB_SERIAL_SOURCE_IDS = setOf("scribblehub", "royalroad", "inkitt", "wattpad", "rss_serial")
-        private val ALL_ONLINE_SOURCE_IDS = setOf("scribblehub", "royalroad", "inkitt", "wattpad", "rss_serial", "opds")
+        private val WEB_SERIAL_SOURCE_IDS = setOf("scribblehub", "royalroad", "webnovel", "tapas", "ao3", "spacebattles", "inkitt", "wattpad", "rss_serial")
+        private val ALL_ONLINE_SOURCE_IDS = setOf("scribblehub", "royalroad", "webnovel", "tapas", "ao3", "spacebattles", "inkitt", "wattpad", "rss_serial", "opds")
     }
 }

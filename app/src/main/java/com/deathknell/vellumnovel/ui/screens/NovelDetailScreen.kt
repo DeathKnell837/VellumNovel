@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.Warning
@@ -93,6 +94,7 @@ import com.deathknell.vellumnovel.data.local.AppPreferences
 import com.deathknell.vellumnovel.data.local.ChapterEntity
 import com.deathknell.vellumnovel.data.network.BrowserCheckRequiredException
 import com.deathknell.vellumnovel.data.sources.NovelReview
+import com.deathknell.vellumnovel.ui.components.MigrateSourceSheet
 import com.deathknell.vellumnovel.ui.components.NovelCover
 import com.deathknell.vellumnovel.ui.components.SourceBadge
 import com.deathknell.vellumnovel.ui.components.SourceBrowserDialog
@@ -133,6 +135,7 @@ fun NovelDetailScreen(
     var showJumpDialog by remember { mutableStateOf(false) }
     var showNotesDialog by remember { mutableStateOf(false) }
     var showCategoryDialog by remember { mutableStateOf(false) }
+    var showMigrateSheet by remember { mutableStateOf(false) }
     var autoFixing by remember { mutableStateOf(false) }
 
     // Reviews state
@@ -503,15 +506,15 @@ fun NovelDetailScreen(
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Migrated QuickNovel Entry", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Text(
-                            "Reading progress saved. Link your local EPUB or search sources to read offline.",
+                            "Reading progress saved. Migrate to a source with ≥ chapters, or link your local EPUB.",
                             style = MaterialTheme.typography.bodySmall
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = onLinkLocalEpub, modifier = Modifier.weight(1f)) {
-                                Text("Link EPUB", maxLines = 1, softWrap = false)
+                            Button(onClick = { showMigrateSheet = true }, modifier = Modifier.weight(1f)) {
+                                Text("Migrate Source", maxLines = 1, softWrap = false)
                             }
-                            OutlinedButton(onClick = { onSearchOpenSources(currentNovel.title) }, modifier = Modifier.weight(1f)) {
-                                Text("Find Online", maxLines = 1, softWrap = false)
+                            OutlinedButton(onClick = onLinkLocalEpub, modifier = Modifier.weight(1f)) {
+                                Text("Link EPUB", maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -540,6 +543,7 @@ fun NovelDetailScreen(
                         }
                     )
                 }
+                UtilityTile(Icons.Rounded.SwapHoriz, "Migrate") { showMigrateSheet = true }
                 UtilityTile(Icons.Rounded.FileDownload, "EPUB 3") {
                     scope.launch {
                         val res = container.libraryRepository.exportNovelToEpubFile(novelId)
@@ -565,7 +569,7 @@ fun NovelDetailScreen(
                     }
                 }
                 UtilityTile(Icons.Rounded.EditNote, "Notes") { showNotesDialog = true }
-                if (currentNovel.sourceUrl.startsWith("http")) {
+                if (currentNovel.sourceUrl.startsWith("http") && currentNovel.sourceId in setOf("local", "tracked")) {
                     UtilityTile(Icons.Rounded.OpenInBrowser, "Web") {
                         browserTarget = currentNovel.sourceUrl to (sourceObj?.meta?.displayName ?: "Web")
                         showBrowserDialog = true
@@ -847,6 +851,21 @@ fun NovelDetailScreen(
                 if (activeTab == 1) loadMoreReviews(reset = true)
             },
             onDismiss = { showBrowserDialog = false }
+        )
+    }
+
+    if (showMigrateSheet) {
+        MigrateSourceSheet(
+            container = container,
+            currentNovel = currentNovel,
+            onMigrated = { migrated ->
+                showMigrateSheet = false
+                if (migrated.id != currentNovel.id) {
+                    onOpenSimilarNovel(migrated.id)
+                }
+            },
+            onDismiss = { showMigrateSheet = false },
+            onMessage = onMessage
         )
     }
 

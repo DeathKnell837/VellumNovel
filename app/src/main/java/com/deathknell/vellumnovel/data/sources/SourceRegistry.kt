@@ -20,6 +20,10 @@ class SourceRegistry(
 ) {
     val scribbleHub = ScribbleHubSource(httpClient)
     val royalRoad = RoyalRoadSource(httpClient)
+    val webNovel = WebNovelSource(httpClient)
+    val tapas = TapasFreeSource(httpClient)
+    val ao3 = Ao3Source(httpClient)
+    val spaceBattles = SpaceBattlesSource(httpClient)
     val inkitt = InkittSource(httpClient)
     val wattpad = WattpadSource(httpClient)
     val rssSerial = RssSerialSource(httpClient) { customFeedDao.getEnabledOnce() }
@@ -28,6 +32,10 @@ class SourceRegistry(
     val allSources: List<NovelSource> = listOf(
         scribbleHub,
         royalRoad,
+        webNovel,
+        tapas,
+        ao3,
+        spaceBattles,
         inkitt,
         wattpad,
         rssSerial,

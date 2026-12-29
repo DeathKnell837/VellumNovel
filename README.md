@@ -24,7 +24,7 @@ Captured directly from real Jetpack Compose screens at `360×806dp` (`720×1612`
 | Library & Shelves | 3-Column Source Hub | Scribble Hub Catalog & Tags | Novel Detail & 4-Axis Scores |
 | :---: | :---: | :---: | :---: |
 | <img src="docs/screenshots/01_library.png" width="195" alt="Library & Shelves" /> | <img src="docs/screenshots/02_discover_hub.png" width="195" alt="3-Column Source Hub" /> | <img src="docs/screenshots/03_discover_scribblehub.png" width="195" alt="Scribble Hub Catalog & Tags" /> | <img src="docs/screenshots/04_novel_detail.png" width="195" alt="Novel Detail & 4-Axis Scores" /> |
-| Continue Reading hero, progress bars, unread badges & custom shelves | Scribble Hub, Royal Road, Inkitt, Wattpad Free, RSS & OPDS with live health dots | Ratings, status pills, chapter counts, synopses & single-line budget tags (`+N`) | Stats strip, 2×2 4-axis scores, content warnings, clickable tags & `Chapters \| Reviews \| Similar` tabs |
+| Continue Reading hero, progress bars, unread badges & custom shelves | Scribble Hub, Royal Road, WebNovel Free, Tapas Free, AO3, SpaceBattles & more with live health dots | Ratings, status pills, chapter counts, synopses & single-line budget tags (`+N`) | Stats strip, 2×2 4-axis scores, content warnings, clickable tags & `Chapters \| Reviews \| Similar` tabs |
 
 ### Reader & Power Features
 
@@ -32,6 +32,23 @@ Captured directly from real Jetpack Compose screens at `360×806dp` (`720×1612`
 | :---: | :---: | :---: | :---: |
 | <img src="docs/screenshots/05_reader_live_preview.png" width="195" alt="Live Preview Reader" /> | <img src="docs/screenshots/06_autofix_hub.png" width="195" alt="Auto-Fix Everything Hub" /> | <img src="docs/screenshots/07_bulk_import.png" width="195" alt="250+ EPUB Bulk Import" /> | <img src="docs/screenshots/08_updates_history.png" width="195" alt="Updates, History & Stats" /> |
 | QuickNovel-matched `14sp` Sans Scroll Mode with non-scrimmed real-time appearance panel | Duplicate library merger, duplicate file remover & already-read `Download/` cleaner | One-tap Auto-Scan `Download/Epub` + QuickNovel/NeoQN backup migration & SAF picker | Streak, reading time & words strip, dual `Updates \| History` tabs & 1-tap resume |
+
+---
+
+## What's New in v1.2.0
+
+### 1. Expanded True Light-Novel & Web-Novel Sources (10 Total!)
+- Added **4 major free web-novel & serial platforms** ranked at the top of the 3-column Source Hub:
+  - **WebNovel (Free)** — System, Cultivation, Isekai, Xianxia, Xuanhuan & Martial Arts rankings/genres; **strictly skips locked/paid chapters** (`<svg>` lock icons filtered out)
+  - **Tapas (Free)** — Official `COMMUNITY_NOVEL` JSON API (no Cloudflare) for free Action Fantasy, Romance Fantasy & light novels; **strictly filters out paid/WUF episodes**
+  - **AO3 Originals** — Original Works & long-form web fiction with rich tags, content warnings, stats (*Hits / Kudos / Bookmarks / Words*) & reader comments
+  - **SpaceBattles** — Progression Fantasy, LitRPG, sci-fi & original serials via XenForo 2 Threadmarks (also supports pasted **Sufficient Velocity** thread links)
+- **QuickNovel-Style Multi-Source Search Filter**: Toggle which sources appear directly inside federated search results with 1-tap `FilterChip` pills.
+
+### 2. Smart Source Migration (Strict `≥` Chapter-Count Guarantee)
+- **Automatic Direct Source Linking on Backup Import**: QuickNovel/NeoQN backup entries from Royal Road, Scribble Hub, WebNovel, Tapas, AO3, Wattpad, or SpaceBattles now link **directly to the live source** instead of staying as `"tracked"` placeholders.
+- **One-Tap Migrate Source Sheet** ([`MigrateSourceSheet`](app/src/main/java/com/deathknell/vellumnovel/ui/components/MigrateSourceSheet.kt)) on every Novel Detail screen — searches all web-novel sources, verifies exact chapter counts, shows chapter deltas (`+24 ch` / `Same ch` / `-40 ch`), and **strictly recommends only sources with `≥` current chapters**. Lower-count candidates are flagged with warnings and require explicit confirmation.
+- **Batch Auto-Migrate Sources (`≥ Chapters`)** card inside **Auto-Fix Hub** — automatically migrates QuickNovel-tracked entries to verified higher-or-equal-chapter sources while preserving reading progress, shelves, bookmarks, highlights, notes, and replace rules.
 
 ---
 

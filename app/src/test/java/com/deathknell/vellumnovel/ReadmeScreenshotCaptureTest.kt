@@ -329,6 +329,10 @@ class ReadmeScreenshotCaptureTest {
         val healthRows = listOf(
             SourceHealthEntity("scribblehub", "Scribble Hub", "HEALTHY", 184L, 12, 0, null, now),
             SourceHealthEntity("royalroad", "Royal Road", "HEALTHY", 142L, 18, 0, null, now),
+            SourceHealthEntity("webnovel", "WebNovel (Free)", "HEALTHY", 215L, 10, 0, null, now),
+            SourceHealthEntity("tapas", "Tapas (Free)", "HEALTHY", 164L, 14, 0, null, now),
+            SourceHealthEntity("ao3", "AO3 Originals", "HEALTHY", 288L, 6, 0, null, now),
+            SourceHealthEntity("spacebattles", "SpaceBattles", "HEALTHY", 240L, 8, 0, null, now),
             SourceHealthEntity("inkitt", "Inkitt", "HEALTHY", 229L, 7, 0, null, now),
             SourceHealthEntity("wattpad", "Wattpad (Free)", "HEALTHY", 268L, 9, 0, null, now),
             SourceHealthEntity("rss_serial", "Web Serial RSS", "HEALTHY", 118L, 15, 0, null, now),

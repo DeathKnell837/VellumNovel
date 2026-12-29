@@ -187,7 +187,7 @@ fun DiscoverScreen(
                     results = merged
                     federatedResults = emptyList()
                     page = targetPage
-                    canLoadMore = items.size >= 8 && targetSourceId in setOf("scribblehub", "royalroad", "inkitt", "wattpad")
+                    canLoadMore = items.size >= 8 && targetSourceId in setOf("scribblehub", "royalroad", "webnovel", "tapas", "ao3", "spacebattles", "inkitt", "wattpad")
                     container.sessionState.discoverResults = merged
                     container.sessionState.discoverPage = targetPage
                     if (merged.isEmpty() && !append) {
@@ -687,18 +687,48 @@ fun DiscoverScreen(
                     )
                 }
                 federatedMode -> {
-                    LazyColumn(
-                        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 112.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.fillMaxSize().navigationBarsPadding()
-                    ) {
-                        federatedResults.forEach { group ->
-                            item(key = "hdr_${group.sourceId}") {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
+                    var hiddenFedSources by remember(query) { mutableStateOf(setOf<String>()) }
+                    val visibleGroups = federatedResults.filter { it.sourceId !in hiddenFedSources }
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        if (federatedResults.size > 1) {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                items(federatedResults, key = { "flt_${it.sourceId}" }) { group ->
+                                    val selected = group.sourceId !in hiddenFedSources
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = {
+                                            hiddenFedSources = if (selected) hiddenFedSources + group.sourceId
+                                            else hiddenFedSources - group.sourceId
+                                        },
+                                        label = {
+                                            Text(
+                                                "${container.sourceRegistry.byId(group.sourceId)?.meta?.shortName ?: group.sourceId} (${group.novels.size})",
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                style = MaterialTheme.typography.labelSmall
+                                            )
+                                        },
+                                        shape = CircleShape,
+                                        modifier = Modifier.height(30.dp)
+                                    )
+                                }
+                            }
+                        }
+                        LazyColumn(
+                            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 112.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f).fillMaxWidth().navigationBarsPadding()
+                        ) {
+                            visibleGroups.forEach { group ->
+                                item(key = "hdr_${group.sourceId}") {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         SourceBadge(group.sourceId)
                                         Text("${group.novels.size} results", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -717,6 +747,7 @@ fun DiscoverScreen(
                                 DiscoverListCard(item, onClick = { openNovelAndCache(item) })
                             }
                         }
+                    }
                     }
                 }
                 listView -> {
@@ -1024,6 +1055,10 @@ private fun routeUrlToSource(input: String): String? {
     return when {
         lower.contains("scribblehub.com/series/") -> "scribblehub"
         lower.contains("royalroad.com/fiction/") -> "royalroad"
+        lower.contains("webnovel.com/book/") -> "webnovel"
+        lower.contains("tapas.io/series/") -> "tapas"
+        lower.contains("archiveofourown.org/works/") -> "ao3"
+        lower.contains("forums.spacebattles.com/threads/") || lower.contains("forums.sufficientvelocity.com/threads/") -> "spacebattles"
         lower.contains("inkitt.com/stories/") -> "inkitt"
         lower.contains("wattpad.com/story/") -> "wattpad"
         lower.startsWith("http") && (lower.contains(".xml") || lower.contains("/feed") || lower.contains("/rss")) -> "rss_serial"
