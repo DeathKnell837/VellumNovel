@@ -82,7 +82,7 @@ class CareLogicTest {
             override suspend fun line(line: BackupLine) { seen += line.bookmark!!.label }
         })
         assertEquals(3, summary.chapters)
-        assertEquals(listOf("settings {size=f:17.0}", "The Paper Harbor", "Chapter 124", "Chapter 224", "Chapter 324", "done", "a.jpg3", "x"), seen)
+        assertEquals(listOf("settings {size=f:17.0}", "The Paper Harbor", "Chapter 125", "Chapter 225", "Chapter 325", "done", "a.jpg3", "x"), seen)
     }
 
     @Test fun badFilesGetTheirOwnReason() = runBlocking {

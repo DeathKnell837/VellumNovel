@@ -27,7 +27,7 @@ done
 run compile ./gradlew compileDebugKotlin compileDebugUnitTestKotlin --continue --stacktrace
 if [ $fail = 0 ]; then
   # Tests that hang would otherwise hide which one it was.
-  ( sleep 480; pid=$(jps -l | grep GradleWorkerMain | cut -d' ' -f1 | head -1)
+  ( sleep 420; pid=$(jps -l | grep GradleWorkerMain | cut -d' ' -f1 | head -1)
     [ -n "$pid" ] && { jstack "$pid" >out/stuck.txt 2>&1; kill -9 "$pid"; echo "The tests hung, see stuck.txt" | tee -a out/summary.txt; } ) &
   watch=$!
   run tests ./gradlew testDebugUnitTest -Dvellum.captureScreenshots=true --continue

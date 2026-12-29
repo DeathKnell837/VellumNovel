@@ -52,7 +52,7 @@ class BackupPhoneTest {
 
     @Before fun open() {
         files = File(app.filesDir, "backup_test").apply { mkdirs() }
-        db = Room.databaseBuilder(app, VellumDatabase::class.java, "backup_test.db").build()
+        db = Room.databaseBuilder(app, VellumDatabase::class.java, "backup_test.db").allowMainThreadQueries().build()
     }
 
     @After fun close() {

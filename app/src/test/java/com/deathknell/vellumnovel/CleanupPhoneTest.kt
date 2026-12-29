@@ -35,7 +35,7 @@ class CleanupPhoneTest {
     private lateinit var db: VellumDatabase
 
     @Before fun open() {
-        db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), VellumDatabase::class.java).build()
+        db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), VellumDatabase::class.java).allowMainThreadQueries().build()
     }
 
     @After fun close() = db.close()

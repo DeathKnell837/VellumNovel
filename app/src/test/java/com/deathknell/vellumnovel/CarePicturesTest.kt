@@ -3,10 +3,10 @@ package com.deathknell.vellumnovel
 import android.net.Uri
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.Density
 import com.deathknell.vellumnovel.data.engine.BackupProblemKind
 import com.deathknell.vellumnovel.data.engine.BackupSummary
@@ -207,7 +207,12 @@ class CarePicturesTest : PictureTestBase() {
     }
 
     private fun scrollTo(text: String) {
-        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text, substring = true))
+        // performScrollToNode waits for a clock that these tests hold still.
+        for (i in 0..60) {
+            if (runCatching { compose.onAllNodes(hasScrollToIndexAction())[0].performScrollToIndex(i) }.isFailure) break
+            settle(160L)
+            if (compose.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()) break
+        }
         settle()
     }
 }
