@@ -1,6 +1,8 @@
 package com.deathknell.vellumnovel.data.network
 
+import android.content.Context
 import android.webkit.CookieManager
+import android.webkit.WebSettings
 import com.deathknell.vellumnovel.data.local.SourceHealthDao
 import com.deathknell.vellumnovel.data.local.SourceHealthEntity
 import kotlinx.coroutines.Dispatchers
@@ -69,8 +71,9 @@ class ResilientHttpClient(
         buildRequest = {
             Request.Builder()
                 .url(url)
-                .header("User-Agent", USER_AGENT)
-                .header("Accept", "*/*")
+                .header("User-Agent", effectiveUserAgent())
+                .header("Accept", DEFAULT_ACCEPT)
+                .header("Accept-Language", DEFAULT_ACCEPT_LANGUAGE)
                 .apply {
                     if (!basicAuthUser.isNullOrBlank()) {
                         header("Authorization", Credentials.basic(basicAuthUser, basicAuthPass.orEmpty()))
@@ -125,8 +128,9 @@ class ResilientHttpClient(
             Request.Builder()
                 .url(url)
                 .post(body)
-                .header("User-Agent", USER_AGENT)
-                .header("Accept", "*/*")
+                .header("User-Agent", effectiveUserAgent())
+                .header("Accept", DEFAULT_ACCEPT)
+                .header("Accept-Language", DEFAULT_ACCEPT_LANGUAGE)
                 .apply { headers.forEach { (k, v) -> header(k, v) } }
                 .build()
         }
@@ -162,13 +166,9 @@ class ResilientHttpClient(
                             val raw = response.body?.bytes() ?: ByteArray(0)
                             String(raw, 0, minOf(raw.size, 4096), StandardCharsets.UTF_8)
                         }.getOrDefault("")
-                        if (cfMitigated ||
-                            bodyHead.contains("Just a moment", ignoreCase = true) ||
-                            bodyHead.contains("challenges.cloudflare.com", ignoreCase = true) ||
-                            bodyHead.contains("cf-browser-verification", ignoreCase = true)
-                        ) {
+                        if (isCloudflareChallenge(cfMitigated, bodyHead)) {
                             val latency = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
-                            recordHealth(sourceId, sourceDisplayName, success = false, latencyMs = latency, error = "Verification required")
+                            recordHealth(sourceId, sourceDisplayName, success = false, latencyMs = latency, error = "Browser check")
                             throw BrowserCheckRequiredException(url, sourceDisplayName ?: sourceId ?: "Source")
                         }
                     }
@@ -203,23 +203,67 @@ class ResilientHttpClient(
         withContext(Dispatchers.IO) {
             val start = System.currentTimeMillis()
             try {
-                val request = Request.Builder()
+                val headReq = Request.Builder()
                     .url(url)
                     .head()
-                    .header("User-Agent", USER_AGENT)
+                    .header("User-Agent", effectiveUserAgent())
+                    .header("Accept", DEFAULT_ACCEPT)
+                    .header("Accept-Language", DEFAULT_ACCEPT_LANGUAGE)
                     .build()
-                okHttpClient.newCall(request).execute().use { response ->
-                    val latency = (System.currentTimeMillis() - start).coerceAtLeast(1L)
-                    val ok = response.isSuccessful || response.code in 300..399
-                    recordHealth(sourceId, sourceDisplayName, ok, latency, if (ok) null else "HTTP ${response.code}")
-                    ok to latency
+                var code: Int
+                var ok: Boolean
+                var cfChallenge = false
+                okHttpClient.newCall(headReq).execute().use { response ->
+                    code = response.code
+                    ok = response.isSuccessful || code in 300..399
+                    if (code == 403 || code == 503) {
+                        cfChallenge = response.header("cf-mitigated") != null
+                    }
                 }
+                // Many Cloudflare / XenForo hosts reject HEAD (403/405) while allowing GET
+                if (code == 403 || code == 405) {
+                    val getReq = Request.Builder()
+                        .url(url)
+                        .get()
+                        .header("User-Agent", effectiveUserAgent())
+                        .header("Accept", DEFAULT_ACCEPT)
+                        .header("Accept-Language", DEFAULT_ACCEPT_LANGUAGE)
+                        .build()
+                    okHttpClient.newCall(getReq).execute().use { response ->
+                        code = response.code
+                        ok = response.isSuccessful || code in 300..399
+                        if (code == 403 || code == 503) {
+                            val cfHeader = response.header("cf-mitigated") != null
+                            val headText = runCatching {
+                                val buf = ByteArray(4096)
+                                val stream = response.body?.byteStream()
+                                val read = stream?.read(buf) ?: 0
+                                if (read > 0) String(buf, 0, read, StandardCharsets.UTF_8) else ""
+                            }.getOrDefault("")
+                            cfChallenge = isCloudflareChallenge(cfHeader, headText)
+                        }
+                    }
+                }
+                val latency = (System.currentTimeMillis() - start).coerceAtLeast(1L)
+                val errorLabel = when {
+                    ok -> null
+                    cfChallenge -> "Browser check"
+                    else -> "HTTP $code"
+                }
+                recordHealth(sourceId, sourceDisplayName, ok, latency, errorLabel)
+                ok to latency
             } catch (e: Exception) {
                 val latency = (System.currentTimeMillis() - start).coerceAtLeast(1L)
                 recordHealth(sourceId, sourceDisplayName, false, latency, e.message ?: "Unreachable")
                 false to latency
             }
         }
+
+    private fun isCloudflareChallenge(cfMitigated: Boolean, bodyHead: String): Boolean =
+        cfMitigated ||
+            bodyHead.contains("Just a moment", ignoreCase = true) ||
+            bodyHead.contains("challenges.cloudflare.com", ignoreCase = true) ||
+            bodyHead.contains("cf-browser-verification", ignoreCase = true)
 
     private suspend fun recordHealth(
         sourceId: String?,
@@ -257,6 +301,23 @@ class ResilientHttpClient(
     companion object {
         const val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+        private const val DEFAULT_ACCEPT =
+            "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+        private const val DEFAULT_ACCEPT_LANGUAGE = "en-US,en;q=0.9"
+
+        @Volatile
+        var runtimeUserAgent: String = USER_AGENT
+
+        fun effectiveUserAgent(): String = runtimeUserAgent.ifBlank { USER_AGENT }
+
+        fun initFromContext(context: Context) {
+            runCatching {
+                val ua = WebSettings.getDefaultUserAgent(context)
+                if (!ua.isNullOrBlank()) {
+                    runtimeUserAgent = ua
+                }
+            }
+        }
 
         private val webViewBackedCookieJar: CookieJar = object : CookieJar {
             private val fallbackMemory = ConcurrentHashMap<String, MutableList<Cookie>>()

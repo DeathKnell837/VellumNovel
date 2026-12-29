@@ -138,10 +138,13 @@ class SourceRegistry(
         }.awaitAll()
     }
 
+    suspend fun checkSourceHealth(source: NovelSource): Pair<Boolean, Long> =
+        httpClient.headOk(source.meta.healthCheckUrl, source.meta.id, source.meta.displayName)
+
     suspend fun runHealthDiagnostics(): Map<String, Pair<Boolean, Long>> = coroutineScope {
         allSources.map { source ->
             async {
-                val res = httpClient.headOk(source.meta.healthCheckUrl, source.meta.id, source.meta.displayName)
+                val res = checkSourceHealth(source)
                 source.meta.id to res
             }
         }.awaitAll().toMap()

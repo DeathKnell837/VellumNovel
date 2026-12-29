@@ -154,7 +154,10 @@ fun SourceBrowserDialog(
                             settings.loadWithOverviewMode = true
                             settings.builtInZoomControls = true
                             settings.displayZoomControls = false
-                            settings.userAgentString = ResilientHttpClient.USER_AGENT
+                            val nativeUa = settings.userAgentString
+                            if (!nativeUa.isNullOrBlank()) {
+                                ResilientHttpClient.runtimeUserAgent = nativeUa
+                            }
                             val cm = CookieManager.getInstance()
                             cm.setAcceptCookie(true)
                             cm.setAcceptThirdPartyCookies(this, true)

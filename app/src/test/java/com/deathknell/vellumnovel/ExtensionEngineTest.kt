@@ -223,4 +223,37 @@ class ExtensionEngineTest {
         assertEquals("ext_demo", decoded.installedExtensions.first().id)
         assertEquals(2, decoded.installedExtensions.first().version)
     }
+
+    @Test
+    fun headOk_fallsBackToGetOn403AndClassifiesCloudflareChallenge() = runTest {
+        val server = MockWebServer()
+        server.start()
+        try {
+            val client = ResilientHttpClient()
+            val url = server.url("/check").toString()
+
+            // Case 1: HEAD returns 405, fallback GET returns 200 -> online
+            server.enqueue(MockResponse().setResponseCode(405))
+            server.enqueue(MockResponse().setResponseCode(200).setBody("<html>ok</html>"))
+            val (ok1, _) = client.headOk(url)
+            assertTrue(ok1)
+            assertEquals("HEAD", server.takeRequest().method)
+            assertEquals("GET", server.takeRequest().method)
+
+            // Case 2: HEAD returns 403, fallback GET returns 403 with cf-mitigated -> offline
+            server.enqueue(MockResponse().setResponseCode(403))
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(403)
+                    .addHeader("cf-mitigated", "challenge")
+                    .setBody("<html>Just a moment...</html>")
+            )
+            val (ok2, _) = client.headOk(url)
+            assertFalse(ok2)
+            assertEquals("HEAD", server.takeRequest().method)
+            assertEquals("GET", server.takeRequest().method)
+        } finally {
+            server.shutdown()
+        }
+    }
 }

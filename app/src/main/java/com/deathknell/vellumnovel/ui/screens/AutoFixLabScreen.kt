@@ -39,6 +39,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -79,7 +80,9 @@ import com.deathknell.vellumnovel.data.local.AppPreferences
 import com.deathknell.vellumnovel.data.local.ReplaceRuleEntity
 import com.deathknell.vellumnovel.data.migration.BatchMigrationReport
 import com.deathknell.vellumnovel.data.migration.SourceMigrationEngine
+import com.deathknell.vellumnovel.data.sources.NovelSource
 import com.deathknell.vellumnovel.ui.components.HealthDot
+import com.deathknell.vellumnovel.ui.components.SourceBrowserDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -99,6 +102,7 @@ fun AutoFixLabScreen(
     val prefs by container.preferencesStore.preferencesFlow.collectAsStateWithLifecycle(initialValue = AppPreferences())
     val rules by container.database.replaceRuleDao().observeAll().collectAsStateWithLifecycle(initialValue = emptyList())
     val healthList by container.database.sourceHealthDao().observeAll().collectAsStateWithLifecycle(initialValue = emptyList())
+    val allSources by container.sourceRegistry.sourcesFlow.collectAsStateWithLifecycle()
     val dailyTotals by container.database.readingSessionDao().observeDailyTotals().collectAsStateWithLifecycle(initialValue = emptyList())
     val allActiveDates by container.database.readingSessionDao().observeAllActiveDates().collectAsStateWithLifecycle(initialValue = emptyList())
     val totalSec by container.database.readingSessionDao().observeTotalSeconds().collectAsStateWithLifecycle(initialValue = 0L)
@@ -110,6 +114,7 @@ fun AutoFixLabScreen(
     var previewResult by remember { mutableStateOf(AutoFixResult("", AutoFixReport(), 0)) }
     var runningBatchFix by remember { mutableStateOf(false) }
     var checkingHealth by remember { mutableStateOf(false) }
+    var verifyTarget by remember { mutableStateOf<NovelSource?>(null) }
     var showAddRuleDialog by remember { mutableStateOf(false) }
 
     // Auto-Fix Everything Cleanup state
@@ -628,7 +633,7 @@ fun AutoFixLabScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(rule.label.ifBlank { rule.pattern }, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
-                            "${if (rule.isRegex) "REGEX" else "TEXT"} · \"${rule.pattern}\" → \"${rule.replacement}\"",
+                            "${if (rule.isRegex) "REGEX" else "TEXT"} · \"${rule.pattern}\" -> \"${rule.replacement}\"",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -667,31 +672,72 @@ fun AutoFixLabScreen(
                             enabled = !checkingHealth
                         ) { Text(if (checkingHealth) "Testing…" else "Test All") }
                     }
-                    container.sourceRegistry.allSources.forEach { src ->
+                    allSources.forEach { src ->
                         val h = healthMap[src.meta.id]
+                        val needsVerify = h?.status == "DEGRADED" && h.lastError?.let { err ->
+                            err.contains("Browser check", ignoreCase = true) ||
+                                err.contains("Verification", ignoreCase = true) ||
+                                err.contains("403")
+                        } == true
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
                                 HealthDot(h?.status ?: "UNKNOWN")
                                 Text(src.meta.displayName, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            Text(
-                                text = when {
-                                    h == null -> "Untested"
-                                    h.lastError != null && h.status == "DEGRADED" -> h.lastError.take(20)
-                                    else -> "${h.lastLatencyMs} ms"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            if (needsVerify) {
+                                Text(
+                                    text = h?.lastError?.take(14) ?: "403",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                                FilledTonalButton(
+                                    onClick = { verifyTarget = src },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.height(28.dp)
+                                ) {
+                                    Text("Verify", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
+                                }
+                            } else {
+                                Text(
+                                    text = when {
+                                        h == null -> "Untested"
+                                        h.lastError != null && h.status == "DEGRADED" -> h.lastError.take(20)
+                                        else -> "${h.lastLatencyMs} ms"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
                     }
                 }
             }
         }
+    }
+
+    verifyTarget?.let { target ->
+        SourceBrowserDialog(
+            url = target.meta.healthCheckUrl,
+            sourceName = target.meta.displayName,
+            onRetry = {
+                verifyTarget = null
+                scope.launch {
+                    val (ok, latency) = container.sourceRegistry.checkSourceHealth(target)
+                    if (ok) onMessage("${target.meta.displayName} is online ($latency ms)!")
+                    else onMessage("${target.meta.displayName} still needs verification")
+                }
+            },
+            onDismiss = { verifyTarget = null }
+        )
     }
 
     if (showConfirmDeleteDupFiles && cleanupReport != null) {

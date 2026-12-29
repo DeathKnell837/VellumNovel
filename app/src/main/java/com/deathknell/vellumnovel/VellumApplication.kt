@@ -79,6 +79,7 @@ class VellumApplication : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        ResilientHttpClient.initFromContext(this)
         container = AppContainer(this)
         container.appScope.launch {
             SampleLibrarySeeder.seedIfNeeded(container.database)
@@ -91,7 +92,7 @@ class VellumApplication : Application(), ImageLoaderFactory {
             .readTimeout(15, TimeUnit.SECONDS)
             .addInterceptor { chain ->
                 val req = chain.request().newBuilder()
-                    .header("User-Agent", ResilientHttpClient.USER_AGENT)
+                    .header("User-Agent", ResilientHttpClient.effectiveUserAgent())
                     .build()
                 chain.proceed(req)
             }
