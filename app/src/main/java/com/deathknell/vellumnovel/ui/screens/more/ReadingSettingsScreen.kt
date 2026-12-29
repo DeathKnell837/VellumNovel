@@ -1,24 +1,26 @@
 package com.deathknell.vellumnovel.ui.screens.more
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,6 +32,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,20 +44,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -64,6 +64,7 @@ import com.deathknell.vellumnovel.data.local.AppThemeMode
 import com.deathknell.vellumnovel.data.local.PreferencesStore
 import com.deathknell.vellumnovel.data.local.ReaderFontOption
 import com.deathknell.vellumnovel.data.local.ReaderTextAlign
+import com.deathknell.vellumnovel.data.reader.ReaderMemory
 import com.deathknell.vellumnovel.ui.components.BackHeader
 import com.deathknell.vellumnovel.ui.components.ConfirmDialog
 import com.deathknell.vellumnovel.ui.components.Dimens
@@ -75,9 +76,10 @@ import com.deathknell.vellumnovel.ui.components.SecondButton
 import com.deathknell.vellumnovel.ui.components.SectionTitle
 import com.deathknell.vellumnovel.ui.components.Segments
 import com.deathknell.vellumnovel.ui.components.SwitchRow
+import com.deathknell.vellumnovel.ui.screens.reader.TextLook
 import com.deathknell.vellumnovel.ui.theme.colorSchemeFor
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 private const val SAME_AS_APP = "FOLLOW_APP"
 
@@ -107,7 +109,7 @@ fun ReadingSettingsScreen(
     var askReset by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
-        BackHeader("Reading", onBack)
+        BackHeader("Reading settings", onBack)
         SampleText(prefs, Modifier.padding(start = Dimens.Page, end = Dimens.Page, top = 4.dp, bottom = 8.dp))
         LazyColumn(
             modifier = Modifier.weight(1f),
@@ -117,6 +119,12 @@ fun ReadingSettingsScreen(
             item(key = "text") { TextGroup(prefs, store) }
             item(key = "colors") { PageColors(prefs) { scope.launch { store.updateReaderThemeOverride(it) } } }
             item(key = "moving") { MovingGroup(prefs, store) }
+            item(key = "taps") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionTitle("Where to tap")
+                    TapMap(prefs.pagedMode)
+                }
+            }
             item(key = "help") { ComfortGroup(prefs, store) }
             item(key = "reset") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -182,12 +190,12 @@ private fun SampleText(prefs: AppPreferences, modifier: Modifier = Modifier) {
         color = ink,
         textAlign = if (justify) TextAlign.Justify else TextAlign.Start,
         hyphens = if (justify) Hyphens.Auto else Hyphens.None,
-        lineBreak = LineBreak.Paragraph
+        lineBreak = if (justify) LineBreak.Paragraph else LineBreak.Simple
     )
     Surface(
         color = colors?.background ?: MaterialTheme.colorScheme.surfaceContainerLowest,
         shape = RoundedCornerShape(Dimens.CardRadius),
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier.fillMaxWidth().height(188.dp).semantics { contentDescription = "Sample text with your settings" }
     ) {
         Column(
@@ -195,36 +203,19 @@ private fun SampleText(prefs: AppPreferences, modifier: Modifier = Modifier) {
             modifier = Modifier.clipToBounds().padding(horizontal = prefs.horizontalMarginDp.dp, vertical = 14.dp)
         ) {
             SAMPLE.forEach { line ->
-                Text(if (prefs.bionicReading) remember(line) { boldStarts(line) } else AnnotatedString(line), style = style)
+                Text(if (prefs.bionicReading) remember(line) { TextLook.boldStarts(line) } else AnnotatedString(line), style = style)
             }
         }
     }
 }
 
-/** The first letters of each word in bold, like the reader does. */
-private fun boldStarts(text: String): AnnotatedString = buildAnnotatedString {
-    text.split(' ').forEachIndexed { i, word ->
-        if (i > 0) append(' ')
-        val bold = when {
-            word.length <= 2 -> 1
-            word.length <= 5 -> 2
-            word.length <= 8 -> 3
-            else -> (word.length * 0.42f).toInt()
-        }.coerceAtMost(word.length)
-        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(word.substring(0, bold)) }
-        append(word.substring(bold))
-    }
-}
-
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TextGroup(prefs: AppPreferences, store: PreferencesStore) {
     val scope = rememberCoroutineScope()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle("Text")
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-        ) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(
                 ReaderFontOption.SANS, ReaderFontOption.SERIF, ReaderFontOption.OPEN_SPACED, ReaderFontOption.CURSIVE, ReaderFontOption.MONO
             ).forEach { font ->
@@ -292,39 +283,89 @@ private fun StepRow(
     }
 }
 
+private val PAPERS = listOf(
+    AppThemeMode.VELLUM_PAPER, AppThemeMode.EINK_DAYLIGHT, AppThemeMode.SEPIA_TEA,
+    AppThemeMode.OBSIDIAN_INK, AppThemeMode.NORDIC_SLATE, AppThemeMode.AMOLED_MIDNIGHT
+)
+
 @Composable
 private fun PageColors(prefs: AppPreferences, onPick: (String) -> Unit) {
-    val chosen = AppThemeMode.entries.firstOrNull { it.name == prefs.readerThemeOverride }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val chosen = PAPERS.firstOrNull { it.name == prefs.readerThemeOverride }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         SectionTitle("Page color")
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-        ) {
-            Pill("Same as the app", chosen == null, { onPick(SAME_AS_APP) })
-            AppThemeMode.entries.forEach { mode ->
-                val c = colorSchemeFor(mode)
-                Dot(mode.plainName(), c.background, c.onBackground, mode == chosen) { onPick(mode.name) }
+        Row(Modifier.fillMaxWidth()) {
+            PAPERS.forEach { mode ->
+                val colors = colorSchemeFor(mode)
+                val selected = mode == chosen
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .selectable(selected = selected, role = Role.RadioButton) { onPick(mode.name) }
+                        .padding(vertical = 4.dp)
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .background(colors.background)
+                            .border(
+                                if (selected) 3.dp else 1.dp,
+                                if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                CircleShape
+                            )
+                    ) { Text("Aa", style = MaterialTheme.typography.titleSmall, color = colors.onBackground) }
+                    Text(
+                        mode.plainName(),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
             }
         }
+        Pill("Same as the app", chosen == null, { onPick(SAME_AS_APP) }, Modifier.padding(top = 4.dp))
+    }
+}
+
+/** A small picture of the page that shows what a tap does where. */
+@Composable
+private fun TapMap(paged: Boolean) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(Dimens.CardRadius),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth().height(112.dp).semantics(mergeDescendants = true) {}
+        ) {
+            Row {
+                if (paged) {
+                    TapZone("Left side", "Back", Modifier.weight(28f))
+                    VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
+                TapZone(if (paged) "Middle" else "Anywhere", "Menu", Modifier.weight(if (paged) 44f else 100f))
+                if (paged) {
+                    VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    TapZone("Right side", "Next", Modifier.weight(28f))
+                }
+            }
+        }
+        HelpText("Tap twice on a paragraph to highlight it, write a note or look up a word.")
     }
 }
 
 @Composable
-private fun Dot(name: String, paper: Color, ink: Color, selected: Boolean, onClick: () -> Unit) {
-    val ring = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(Dimens.Touch)
-            .clip(CircleShape)
-            .background(paper)
-            .border(if (selected) 3.dp else 1.dp, ring, CircleShape)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .semantics { contentDescription = "$name page" }
+private fun TapZone(where: String, does: String, modifier: Modifier) {
+    Column(
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier.fillMaxHeight().padding(horizontal = 6.dp)
     ) {
-        Text("Aa", style = MaterialTheme.typography.titleSmall, color = ink)
+        Text(does, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
+        Text(where, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
     }
 }
 
@@ -334,7 +375,7 @@ private fun MovingGroup(prefs: AppPreferences, store: PreferencesStore) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle("Moving through a chapter")
         Segments(
-            options = listOf("Scroll down", "Turn pages"),
+            options = listOf("Scroll", "Turn pages"),
             selectedIndex = if (prefs.pagedMode) 1 else 0,
             onSelect = { i -> scope.launch { store.updatePagedMode(i == 1) } }
         )
@@ -354,8 +395,8 @@ private fun MovingGroup(prefs: AppPreferences, store: PreferencesStore) {
             }
             RowDivider()
             SwitchRow(
-                title = "Volume buttons turn pages",
-                subtitle = "Volume down goes on, volume up goes back",
+                title = "Volume buttons move the page",
+                subtitle = "Down goes one screen on, up goes one back",
                 checked = prefs.volumeKeyPaging,
                 onCheckedChange = { on -> scope.launch { store.updateVolumeKeyPaging(on) } }
             )
@@ -366,6 +407,9 @@ private fun MovingGroup(prefs: AppPreferences, store: PreferencesStore) {
 @Composable
 private fun ComfortGroup(prefs: AppPreferences, store: PreferencesStore) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val memory = remember { ReaderMemory(context) }
+    var statusLine by remember { mutableStateOf(memory.statusLine) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle("While you read")
         GroupCard {
@@ -377,6 +421,16 @@ private fun ComfortGroup(prefs: AppPreferences, store: PreferencesStore) {
             )
             RowDivider()
             SwitchRow(
+                title = "Time and battery",
+                subtitle = "A small line under the text",
+                checked = statusLine,
+                onCheckedChange = { on ->
+                    statusLine = on
+                    memory.statusLine = on
+                }
+            )
+            RowDivider()
+            SwitchRow(
                 title = "Bold word starts",
                 subtitle = "The first letters of each word are bold. Some people read faster this way",
                 checked = prefs.bionicReading,
@@ -385,7 +439,7 @@ private fun ComfortGroup(prefs: AppPreferences, store: PreferencesStore) {
             RowDivider()
             SwitchRow(
                 title = "Move books between shelves",
-                subtitle = "To Reading when you open one, to Completed after its last chapter",
+                subtitle = "To Reading when you open one, to Finished after its last chapter",
                 checked = prefs.autoShelves,
                 onCheckedChange = { on -> scope.launch { store.updateAutoShelves(on) } }
             )

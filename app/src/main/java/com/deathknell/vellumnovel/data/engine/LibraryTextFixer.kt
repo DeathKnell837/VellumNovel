@@ -22,6 +22,8 @@ data class TextFixProgress(
     val booksTotal: Int = 0,
     val currentTitle: String = "",
     val chaptersChanged: Int = 0,
+    /** The fixes are off, so this run puts the original text back. */
+    val restoring: Boolean = false,
     val end: End? = null
 ) {
     enum class End { DONE, STOPPED, FAILED }
@@ -29,7 +31,8 @@ data class TextFixProgress(
 
 /**
  * Runs the text fixes over every saved chapter, one chapter in memory at a time. It goes on when the
- * page is closed and can be stopped at any point: each chapter is saved whole or not at all.
+ * page is closed and can be stopped at any point: each chapter is saved whole or not at all. Only the
+ * cleaned copy is written, never the original, so a run with the fixes off puts everything back.
  */
 object LibraryTextFixer {
     private const val SAVE_EVERY = 20
@@ -44,7 +47,7 @@ object LibraryTextFixer {
     @Synchronized
     fun start(db: VellumDatabase, scope: CoroutineScope, config: AutoFixConfig) {
         if (job?.isActive == true) return
-        _progress.value = TextFixProgress(running = true)
+        _progress.value = TextFixProgress(running = true, restoring = !config.autoFixEnabled)
         job = scope.launch(Dispatchers.IO) {
             val end = try {
                 run(db, config)
@@ -64,6 +67,9 @@ object LibraryTextFixer {
         job?.cancel()
     }
 
+    /** Clears how the last run ended, once the reader has seen it. */
+    fun forgetEnd() = _progress.update { if (it.running) it else TextFixProgress() }
+
     internal suspend fun run(db: VellumDatabase, config: AutoFixConfig) {
         val books = db.novelDao().getLibraryOnce().filter { it.downloadedChapters > 0 }.map { it.id to it.title }
         _progress.update { it.copy(booksTotal = books.size) }
@@ -77,9 +83,6 @@ object LibraryTextFixer {
     private suspend fun fixBook(db: VellumDatabase, novelId: String, config: AutoFixConfig) {
         val dao = db.chapterDao()
         val rules = db.replaceRuleDao().getActiveForNovel(novelId)
-        // Very long books keep only the cleaned text. Swapping words in it for good could not be undone,
-        // and the reader swaps them anyway while a chapter is open.
-        val withoutSwaps = config.copy(applyReplaceRules = false)
         val waiting = ArrayList<Fixed>(SAVE_EVERY)
         suspend fun save() {
             if (waiting.isEmpty()) return
@@ -91,9 +94,10 @@ object LibraryTextFixer {
             coroutineContext.ensureActive()
             if (!row.isDownloaded) continue
             val chapter = dao.getById(row.id) ?: continue
-            val hasOriginal = chapter.rawContent.isNotBlank()
-            val source = if (hasOriginal) chapter.rawContent else chapter.cleanedContent
-            val result = AutoFixEngine.cleanChapter(source, chapter.title, if (hasOriginal) config else withoutSwaps, rules)
+            // An old backup can bring a chapter without its original. Writing over it could not be undone,
+            // and the reader fixes it anyway each time it opens.
+            if (chapter.rawContent.isBlank()) continue
+            val result = AutoFixEngine.cleanChapter(chapter.rawContent, chapter.title, config, rules)
             if (result.cleanedText.isNotBlank() && result.cleanedText != chapter.cleanedContent) {
                 waiting += Fixed(chapter.id, result.cleanedText, result.wordCount, result.report.totalFixes)
                 if (waiting.size >= SAVE_EVERY) save()

@@ -52,7 +52,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private const val CHART_DAYS = 14
+private const val CHART_DAYS = 7
 private const val TOP_BOOKS = 5
 
 @Composable
@@ -70,6 +70,7 @@ fun StatsScreen(
     val words by remember { dao.observeTotalWords() }.collectAsStateWithLifecycle(initialValue = 0L)
     val chapters by remember { dao.observeTotalChapters() }.collectAsStateWithLifecycle(initialValue = 0L)
     val books by remember { dao.observeMostRead(TOP_BOOKS * 4) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val finished by remember { container.database.novelDao().observeFinishedCount() }.collectAsStateWithLifecycle(initialValue = 0)
     val prefs by container.preferencesStore.preferencesFlow.collectAsStateWithLifecycle(initialValue = AppPreferences())
 
     val nsfwIds = LocalContentLook.current.nsfwIds
@@ -86,20 +87,24 @@ fun StatsScreen(
             return@BackPage
         }
         item(key = "streak") { Streak(streak, days.last().seconds > 0) }
+        item(key = "chart") {
+            Column(Modifier.padding(top = 8.dp)) {
+                SectionTitle("This week")
+                DayChart(days, today)
+            }
+        }
         item(key = "totals") {
-            val week = days.takeLast(7)
+            Column(Modifier.padding(top = 8.dp)) {
+            SectionTitle("In numbers")
             GroupCard {
                 TotalRow("Today", days.last().seconds, days.last().words, days.last().chapters)
                 RowDivider()
-                TotalRow("Last 7 days", week.sumOf { it.seconds }, week.sumOf { it.words }, week.sumOf { it.chapters })
+                TotalRow("Last 7 days", days.sumOf { it.seconds }, days.sumOf { it.words }, days.sumOf { it.chapters })
                 RowDivider()
                 TotalRow("All time", seconds, words, chapters)
+                RowDivider()
+                PlainRow("Finished books", "%,d".format(finished), "On your Finished shelf")
             }
-        }
-        item(key = "chart") {
-            Column(Modifier.padding(top = 12.dp)) {
-                SectionTitle("Last $CHART_DAYS days")
-                DayChart(days, today)
             }
         }
         if (shownBooks.isNotEmpty()) {
@@ -182,6 +187,21 @@ private fun TotalRow(label: String, seconds: Long, words: Long, chapters: Long) 
     }
 }
 
+@Composable
+private fun PlainRow(label: String, value: String, note: String) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp).semantics(mergeDescendants = true) {}
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label, style = MaterialTheme.typography.titleMedium)
+            Text(note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(value, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
 private fun count(n: Long, one: String): String = "%,d %s".format(n, if (n == 1L) one else one + "s")
 
 private fun words(n: Long): String = when {
@@ -226,7 +246,7 @@ private fun DayChart(days: List<DayReading>, today: LocalDate) {
                             val share = d.seconds.toFloat() / most
                             Box(
                                 Modifier
-                                    .width(14.dp)
+                                    .width(26.dp)
                                     .height(if (d.seconds <= 0L) 3.dp else (112 * share).coerceAtLeast(6f).dp)
                                     .background(
                                         when {
@@ -240,8 +260,8 @@ private fun DayChart(days: List<DayReading>, today: LocalDate) {
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            date.dayOfWeek.name.take(1),
-                            style = MaterialTheme.typography.labelSmall,
+                            date.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH),
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                             color = if (isSelected) strong else MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,

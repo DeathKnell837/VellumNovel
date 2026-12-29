@@ -28,27 +28,30 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.deathknell.vellumnovel.AppContainer
 import com.deathknell.vellumnovel.data.local.AppPreferences
 import com.deathknell.vellumnovel.data.local.AppThemeMode
+import com.deathknell.vellumnovel.data.local.LibraryLayoutMode
 import com.deathknell.vellumnovel.ui.components.BackPage
 import com.deathknell.vellumnovel.ui.components.GroupCard
 import com.deathknell.vellumnovel.ui.components.HelpText
 import com.deathknell.vellumnovel.ui.components.RowDivider
 import com.deathknell.vellumnovel.ui.components.SectionTitle
+import com.deathknell.vellumnovel.ui.components.Segments
 import com.deathknell.vellumnovel.ui.components.SwitchRow
 import com.deathknell.vellumnovel.ui.theme.colorSchemeFor
 import kotlinx.coroutines.launch
 
-/** What the theme looks like, in one word. */
+/** What the theme looks like, in one word. The reader's page colors go by the same names. */
 fun AppThemeMode.plainName(): String = when (this) {
-    AppThemeMode.OBSIDIAN_INK -> "Night"
+    AppThemeMode.OBSIDIAN_INK -> "Dark"
     AppThemeMode.AMOLED_MIDNIGHT -> "Black"
     AppThemeMode.NORDIC_SLATE -> "Slate"
-    AppThemeMode.VELLUM_PAPER -> "Paper"
+    AppThemeMode.VELLUM_PAPER -> "Light"
     AppThemeMode.SEPIA_TEA -> "Sepia"
     AppThemeMode.EINK_DAYLIGHT -> "White"
 }
@@ -62,45 +65,76 @@ fun AppearanceScreen(
     val scope = rememberCoroutineScope()
     val store = container.preferencesStore
     val prefs by store.preferencesFlow.collectAsStateWithLifecycle(initialValue = AppPreferences())
-    val (dark, light) = AppThemeMode.entries.partition { it.isDark }
     val pick: (AppThemeMode) -> Unit = { scope.launch { store.updateThemeMode(it) } }
+    val chosen = if (prefs.followPhone) setOf(prefs.darkTheme, prefs.lightTheme) else setOf(prefs.themeMode)
     val hasWallpaperColors = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val dark = listOf(AppThemeMode.OBSIDIAN_INK, AppThemeMode.AMOLED_MIDNIGHT, AppThemeMode.NORDIC_SLATE)
+    val light = listOf(AppThemeMode.VELLUM_PAPER, AppThemeMode.SEPIA_TEA, AppThemeMode.EINK_DAYLIGHT)
 
     BackPage(title = "Appearance", onBack = onBack) {
-        item(key = "dark") { ThemeRow("Dark", dark, prefs.themeMode, pick) }
-        item(key = "light") { ThemeRow("Light", light, prefs.themeMode, pick) }
-        item(key = "extras") {
-            Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionTitle("Color")
-                GroupCard {
-                    if (hasWallpaperColors) {
-                        SwitchRow(
-                            title = "Colors from your wallpaper",
-                            subtitle = "Dark or light still follows the theme you picked",
-                            checked = prefs.dynamicColor,
-                            onCheckedChange = { on -> scope.launch { store.updateDynamicColor(on) } }
-                        )
-                        RowDivider()
+        item(key = "follow") {
+            GroupCard {
+                SwitchRow(
+                    title = "Dark when the phone is dark",
+                    subtitle = if (prefs.followPhone) "Pick one dark and one light theme below" else "Off: the app keeps the theme you pick",
+                    checked = prefs.followPhone,
+                    onCheckedChange = { on -> scope.launch { store.updateFollowPhone(on) } }
+                )
+            }
+        }
+        item(key = "dark") { ThemeRow(if (prefs.followPhone) "When the phone is dark" else "Dark themes", dark, chosen, pick) }
+        item(key = "light") { ThemeRow(if (prefs.followPhone) "When the phone is light" else "Light themes", light, chosen, pick) }
+        item(key = "library") {
+            Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionTitle("Library")
+                Segments(
+                    options = listOf("List", "2 covers", "3 covers"),
+                    selectedIndex = LAYOUTS.indexOf(prefs.libraryLayout).let { if (it < 0) 2 else it },
+                    onSelect = { i -> scope.launch { store.updateLibraryLayout(LAYOUTS[i]) } }
+                )
+                HelpText(
+                    when (prefs.libraryLayout) {
+                        LibraryLayoutMode.LIST -> "One book on each line, with its title and where you are in it."
+                        LibraryLayoutMode.BENTO -> "Two big covers next to each other."
+                        else -> "Three small covers next to each other."
                     }
+                )
+            }
+        }
+        item(key = "covers") {
+            Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionTitle("Covers and color")
+                GroupCard {
                     SwitchRow(
-                        title = "Color glow behind covers",
+                        title = "Glow behind the cover",
                         subtitle = "A soft light in the cover's own color on a book's page",
                         checked = prefs.coverAuraEnabled,
                         onCheckedChange = { on -> scope.launch { store.updateCoverAura(on) } }
                     )
+                    if (hasWallpaperColors) {
+                        RowDivider()
+                        SwitchRow(
+                            title = "Colors from your wallpaper",
+                            subtitle = "Uses your phone's colors in place of the theme's own",
+                            checked = prefs.dynamicColor,
+                            onCheckedChange = { on -> scope.launch { store.updateDynamicColor(on) } }
+                        )
+                    }
                 }
-                HelpText("The size and look of the text in books is in More, Reading.", Modifier.padding(top = 4.dp))
+                HelpText("To blur or hide NSFW covers, go to More, NSFW sorting. The look of the text in books is in More, Reading settings.")
             }
         }
     }
 }
 
+private val LAYOUTS = listOf(LibraryLayoutMode.LIST, LibraryLayoutMode.BENTO, LibraryLayoutMode.GRID)
+
 @Composable
-private fun ThemeRow(title: String, modes: List<AppThemeMode>, selected: AppThemeMode, onPick: (AppThemeMode) -> Unit) {
+private fun ThemeRow(title: String, modes: List<AppThemeMode>, chosen: Set<AppThemeMode>, onPick: (AppThemeMode) -> Unit) {
     Column {
         SectionTitle(title)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 4.dp)) {
-            modes.forEach { mode -> ThemeCard(mode, mode == selected, { onPick(mode) }, Modifier.weight(1f)) }
+            modes.forEach { mode -> ThemeCard(mode, mode in chosen, { onPick(mode) }, Modifier.weight(1f)) }
         }
     }
 }
@@ -150,6 +184,6 @@ private fun ThemeCard(mode: AppThemeMode, selected: Boolean, onClick: () -> Unit
 }
 
 @Composable
-private fun Line(share: Float, color: androidx.compose.ui.graphics.Color) {
+private fun Line(share: Float, color: Color) {
     Box(Modifier.fillMaxWidth(share).height(5.dp).background(color, CircleShape))
 }

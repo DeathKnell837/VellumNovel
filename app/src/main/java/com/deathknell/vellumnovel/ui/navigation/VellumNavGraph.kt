@@ -50,7 +50,6 @@ import com.deathknell.vellumnovel.data.sources.SourceNames
 import com.deathknell.vellumnovel.ui.components.BulkImportSheet
 import com.deathknell.vellumnovel.ui.components.ContentLook
 import com.deathknell.vellumnovel.ui.components.LocalContentLook
-import com.deathknell.vellumnovel.ui.screens.AutoFixLabScreen
 import com.deathknell.vellumnovel.ui.screens.DiscoverScreen
 import com.deathknell.vellumnovel.ui.screens.LibraryScreen
 import com.deathknell.vellumnovel.ui.screens.NovelDetailScreen
@@ -70,6 +69,7 @@ import com.deathknell.vellumnovel.ui.screens.more.SourcesScreen
 import com.deathknell.vellumnovel.ui.screens.more.StatsScreen
 import com.deathknell.vellumnovel.ui.screens.more.StorageScreen
 import com.deathknell.vellumnovel.ui.screens.more.TasteScreen
+import com.deathknell.vellumnovel.ui.screens.more.TextFixesScreen
 import com.deathknell.vellumnovel.ui.screens.more.UpdateChecksScreen
 import kotlinx.coroutines.launch
 
@@ -124,6 +124,15 @@ fun VellumNavGraph(
     }
     val back: () -> Unit = { nav.popBackStack() }
     val openNovel: (String) -> Unit = { id -> nav.navigate(Routes.detail(id)) }
+
+    // What a row on the More page or an answer on the Help page opens.
+    val openPage: (String) -> Unit = { target ->
+        when {
+            target == MORE_IMPORT -> showImport = true
+            tabs.any { it.route == target } -> nav.openTab(target)
+            else -> nav.navigate(target) { launchSingleTop = true }
+        }
+    }
 
     // A shared link or a vellumnovel:// link opens the page that deals with it.
     LaunchedEffect(pendingSharedUrlTick) {
@@ -188,9 +197,7 @@ fun VellumNavGraph(
                             )
                         }
                         composable(Routes.MORE) {
-                            MoreScreen(onOpen = { target ->
-                                if (target == MORE_IMPORT) showImport = true else nav.navigate(target)
-                            })
+                            MoreScreen(container, onOpen = openPage)
                         }
                         composable(Routes.APPEARANCE) { AppearanceScreen(container, back, message) }
                         composable(Routes.READING) { ReadingSettingsScreen(container, back, message) }
@@ -232,14 +239,12 @@ fun VellumNavGraph(
                             StorageScreen(container, back, message, onOpenCleanup = { nav.navigate(Routes.CLEANUP) })
                         }
                         composable(Routes.CLEANUP) {
-                            AutoFixLabScreen(container, hasAllFilesAccess, onRequestAllFilesAccess, message, initialTab = 0)
+                            StorageScreen(container, back, message, onOpenCleanup = {})
                         }
-                        composable(Routes.TEXT_FIXES) {
-                            AutoFixLabScreen(container, hasAllFilesAccess, onRequestAllFilesAccess, message, initialTab = 1)
-                        }
+                        composable(Routes.TEXT_FIXES) { TextFixesScreen(container, back, message) }
                         composable(Routes.STATS) { StatsScreen(container, back, message) }
-                        composable(Routes.HELP) { HelpScreen(container, back, message) }
-                        composable(Routes.ABOUT) { AboutScreen(container, back, message) }
+                        composable(Routes.HELP) { HelpScreen(back, openPage) }
+                        composable(Routes.ABOUT) { AboutScreen(back, message) }
                         composable(
                             route = Routes.DETAIL,
                             arguments = listOf(navArgument("novelId") { type = NavType.StringType })

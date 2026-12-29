@@ -16,6 +16,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -144,8 +145,9 @@ class MainActivity : ComponentActivity() {
             val importState by container.bulkImportCoordinator.state.collectAsStateWithLifecycle()
             if (prefs.isLoaded) prefsReady = true
 
-            LaunchedEffect(prefs.themeMode.isDark) {
-                val style = if (prefs.themeMode.isDark) {
+            val theme = prefs.themeFor(phoneIsDark = isSystemInDarkTheme())
+            LaunchedEffect(theme.isDark) {
+                val style = if (theme.isDark) {
                     SystemBarStyle.dark(Color.TRANSPARENT)
                 } else {
                     SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
@@ -159,7 +161,7 @@ class MainActivity : ComponentActivity() {
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
 
-            VellumNovelTheme(themeMode = prefs.themeMode, dynamicColor = prefs.dynamicColor) {
+            VellumNovelTheme(themeMode = theme, dynamicColor = prefs.dynamicColor) {
                 VellumNavGraph(
                     container = container,
                     hasAllFilesAccess = hasAllFilesAccessState.value,

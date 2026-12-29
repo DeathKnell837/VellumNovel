@@ -144,12 +144,25 @@ data class AppPreferences(
     val libraryChoices: String = "",
     /** Built-in sources the reader switched off, by id. */
     val sourcesOff: Set<String> = emptySet(),
+    /** Light by day and dark by night, as the phone does. Then [darkTheme] and [lightTheme] take turns. */
+    val followPhone: Boolean = false,
+    val darkTheme: AppThemeMode = AppThemeMode.OBSIDIAN_INK,
+    val lightTheme: AppThemeMode = AppThemeMode.VELLUM_PAPER,
     val isLoaded: Boolean = false
-)
+) {
+    fun themeFor(phoneIsDark: Boolean): AppThemeMode = when {
+        !followPhone -> themeMode
+        phoneIsDark -> darkTheme
+        else -> lightTheme
+    }
+}
 
 class PreferencesStore(private val context: Context) {
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val FOLLOW_PHONE = booleanPreferencesKey("follow_phone")
+        val DARK_THEME = stringPreferencesKey("dark_theme")
+        val LIGHT_THEME = stringPreferencesKey("light_theme")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val COVER_AURA = booleanPreferencesKey("cover_aura")
         val LIBRARY_LAYOUT = stringPreferencesKey("library_layout")
@@ -247,9 +260,16 @@ class PreferencesStore(private val context: Context) {
             autoShelves = p[Keys.AUTO_SHELVES] ?: true,
             libraryChoices = p[Keys.LIBRARY_CHOICES] ?: "",
             sourcesOff = p[Keys.SOURCES_OFF].orEmpty().split(',').filter { it.isNotEmpty() }.toSet(),
+            followPhone = p[Keys.FOLLOW_PHONE] ?: false,
+            darkTheme = lastTheme(p, Keys.DARK_THEME, dark = true, fallback = AppThemeMode.OBSIDIAN_INK),
+            lightTheme = lastTheme(p, Keys.LIGHT_THEME, dark = false, fallback = AppThemeMode.VELLUM_PAPER),
             isLoaded = true
         )
     }
+
+    private fun lastTheme(p: Preferences, key: Preferences.Key<String>, dark: Boolean, fallback: AppThemeMode): AppThemeMode =
+        listOfNotNull(p[key], p[Keys.THEME_MODE])
+            .firstNotNullOfOrNull { name -> AppThemeMode.entries.firstOrNull { it.name == name && it.isDark == dark } } ?: fallback
 
     private fun readContent(p: Preferences) = ContentPrefs(
         libraryView = enumOr(p[Keys.CONTENT_VIEW], LibraryContentView.ALL),
@@ -355,7 +375,12 @@ class PreferencesStore(private val context: Context) {
         }
     }
 
-    suspend fun updateThemeMode(mode: AppThemeMode) = context.vellumDataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    suspend fun updateThemeMode(mode: AppThemeMode) = context.vellumDataStore.edit {
+        it[Keys.THEME_MODE] = mode.name
+        it[if (mode.isDark) Keys.DARK_THEME else Keys.LIGHT_THEME] = mode.name
+    }
+
+    suspend fun updateFollowPhone(enabled: Boolean) = context.vellumDataStore.edit { it[Keys.FOLLOW_PHONE] = enabled }
     suspend fun updateDynamicColor(enabled: Boolean) = context.vellumDataStore.edit { it[Keys.DYNAMIC_COLOR] = enabled }
     suspend fun updateCoverAura(enabled: Boolean) = context.vellumDataStore.edit { it[Keys.COVER_AURA] = enabled }
     suspend fun updateLibraryLayout(layout: LibraryLayoutMode) = context.vellumDataStore.edit { it[Keys.LIBRARY_LAYOUT] = layout.name }

@@ -90,6 +90,9 @@ interface NovelDao {
     @Query("UPDATE novels SET tagsCsv = :tagsCsv WHERE id = :novelId")
     suspend fun updateTags(novelId: String, tagsCsv: String)
 
+    @Query("SELECT COUNT(*) FROM novels WHERE inLibrary = 1 AND categoryId = 3")
+    fun observeFinishedCount(): Flow<Int>
+
     @Query("SELECT COUNT(*) FROM novels")
     suspend fun countAll(): Int
 
