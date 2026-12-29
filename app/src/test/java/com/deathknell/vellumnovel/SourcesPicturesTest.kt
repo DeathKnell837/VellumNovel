@@ -2,14 +2,23 @@ package com.deathknell.vellumnovel
 
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.deathknell.vellumnovel.data.extensions.ExtensionPresets
 import com.deathknell.vellumnovel.data.extensions.ExtensionRepoParser
 import com.deathknell.vellumnovel.data.local.AppThemeMode
 import com.deathknell.vellumnovel.data.local.CustomFeedEntity
+import com.deathknell.vellumnovel.data.local.ExtensionRepoEntity
 import com.deathknell.vellumnovel.data.local.InstalledExtensionEntity
 import com.deathknell.vellumnovel.data.local.SourceHealthEntity
+import com.deathknell.vellumnovel.data.network.PlainException
 import com.deathknell.vellumnovel.data.network.ResilientHttpClient
+import com.deathknell.vellumnovel.ui.components.SheetBody
 import com.deathknell.vellumnovel.ui.components.SourceBrowserPage
+import com.deathknell.vellumnovel.ui.screens.more.AddFeedBody
+import com.deathknell.vellumnovel.ui.screens.more.AddSourceBody
+import com.deathknell.vellumnovel.ui.screens.more.SourceBody
+import com.deathknell.vellumnovel.ui.screens.more.SourceListBody
+import com.deathknell.vellumnovel.ui.screens.more.SourceStatus
 import com.deathknell.vellumnovel.ui.screens.more.SourcesScreen
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
@@ -45,7 +54,7 @@ class SourcesPicturesTest : PictureTestBase() {
 
     private fun page(online: Boolean = true, theme: AppThemeMode = AppThemeMode.OBSIDIAN_INK) {
         show(themeMode = theme) { SourcesScreen(container, {}, {}, {}, {}, online = { online }, now = now) }
-        waitForText("Works, checked just now")
+        waitForText("Checked just now")
     }
 
     @Test
@@ -53,17 +62,16 @@ class SourcesPicturesTest : PictureTestBase() {
         seed()
         page()
         capture("sources_fine")
-        compose.onNodeWithText("Royal Road").performClick()
-        waitForText("Open site")
-        capture("sources_one")
     }
 
     @Test
     fun wantsCheckWithAddedOnes() {
         seed(scribble = ResilientHttpClient.HEALTH_SITE_CHECK, mine = true)
         page()
-        waitForText("Letters from")
+        waitForText("Scribble Hub wants")
         capture("sources_check")
+        compose.onNodeWithText("Add a feed", useUnmergedTree = true).performScrollTo()
+        capture("sources_check_end")
     }
 
     @Test
@@ -81,24 +89,26 @@ class SourcesPicturesTest : PictureTestBase() {
         capture("sources_light")
     }
 
+    /** Sheets live in a window of their own, so their insides are drawn on the page here. */
     @Test
-    fun addSource() {
-        seed()
-        page()
-        compose.onNodeWithText("Add a source").performClick()
-        waitForText("Pick a file")
+    fun sheets() {
+        val good = SourceStatus(SourceStatus.Mood.GOOD, "Works", "Checked 5 minutes ago")
+        show { SheetBody("Royal Road") { SourceBody(container.sourceRegistry.royalRoad, good, false, true, {}, {}, {}, {}, { "" }) } }
+        capture("sources_one")
+        show { SheetBody("Add a source") { AddSourceBody("lantern.example", { Result.failure(PlainException("That doesn't look like a web address. It should start with https://")) }, {}, {}, {}) } }
+        compose.onNodeWithText("Add").performClick()
+        waitForText("look like a web address")
         capture("sources_add")
-    }
-
-    @Test
-    fun addCatalog() {
-        seed()
-        page()
-        compose.onNodeWithText("Add a feed").performClick()
-        waitForText("Story feed")
+        show { SheetBody("Add a feed") { AddFeedBody({ Result.success("") }, {}) } }
         compose.onNodeWithText("Book catalog").performClick()
         waitForText("Password, if it needs one")
         capture("sources_add_feed")
+        val offers = listOf("Lantern Library", "The Quiet Archive of Very Long Serial Names", "Ninth Floor").map {
+            ExtensionPresets.blogSerialPreset(it, "https://${it.filter(Char::isLetter).lowercase()}.example").copy(description = "Stories by their own writers")
+        }
+        val list = ExtensionRepoEntity(id = 1, name = "A friend's list", url = "https://x.example", description = "Small sites with free stories.")
+        show { SheetBody("A friend's list") { SourceListBody(list, offers, mapOf(offers[0].normalizedId() to 1), { Result.success("") }, { null }, {}) } }
+        capture("sources_list")
     }
 
     @Test

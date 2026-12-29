@@ -398,21 +398,25 @@ internal fun SourceIcon(source: NovelSource) {
 @Composable
 internal fun StatusLine(status: SourceStatus, busy: Boolean) {
     val colors = MaterialTheme.colorScheme
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        when {
-            busy -> CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-            status.mood == SourceStatus.Mood.GOOD ->
-                Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = colors.primary, modifier = Modifier.size(18.dp))
-            status.mood == SourceStatus.Mood.WANTS_CHECK ->
-                Icon(Icons.Rounded.VerifiedUser, contentDescription = null, tint = colors.tertiary, modifier = Modifier.size(18.dp))
-            status.mood == SourceStatus.Mood.BAD ->
-                Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = colors.error, modifier = Modifier.size(18.dp))
+    val icon = when (status.mood) {
+        SourceStatus.Mood.GOOD -> Icons.Rounded.CheckCircle to colors.primary
+        SourceStatus.Mood.WANTS_CHECK -> Icons.Rounded.VerifiedUser to colors.tertiary
+        SourceStatus.Mood.BAD -> Icons.Rounded.ErrorOutline to colors.error
+        SourceStatus.Mood.UNKNOWN -> null
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (busy) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
+            } else if (icon != null) {
+                Icon(icon.first, contentDescription = null, tint = icon.second, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(if (busy) "Checking" else status.text, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
         }
-        if (busy || status.mood != SourceStatus.Mood.UNKNOWN) Spacer(Modifier.width(8.dp))
-        Text(
-            if (busy) "Checking" else status.text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.onSurfaceVariant
-        )
+        if (!busy && status.checked.isNotEmpty()) {
+            Text(status.checked, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+        }
     }
 }

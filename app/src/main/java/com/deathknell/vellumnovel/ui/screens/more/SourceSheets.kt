@@ -85,59 +85,73 @@ internal fun SourceSheet(
     onRemove: (() -> Unit)?,
     onDismiss: () -> Unit,
     sourceFile: (() -> String)? = null
+) = VellumSheet(title = source.meta.displayName, onDismiss = onDismiss) {
+    SourceBody(source, status, busy, on, onCheck, onOpenSite, onBrowse, onRemove, sourceFile)
+}
+
+@Composable
+internal fun SourceBody(
+    source: NovelSource,
+    status: SourceStatus,
+    busy: Boolean,
+    on: Boolean,
+    onCheck: () -> Unit,
+    onOpenSite: () -> Unit,
+    onBrowse: () -> Unit,
+    onRemove: (() -> Unit)?,
+    sourceFile: (() -> String)? = null
 ) {
     val clipboard = LocalClipboardManager.current
     var askRemove by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf(false) }
-    VellumSheet(title = source.meta.displayName, onDismiss = onDismiss) {
-        SheetColumn {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (source.meta.description.isNotBlank()) HelpText(source.meta.description)
-                StatusLine(status, busy)
+    SheetColumn {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (source.meta.description.isNotBlank()) HelpText(source.meta.description)
+            StatusLine(status, busy)
+        }
+        GroupCard {
+            if (on) {
+                ListRow(title = "Look through its novels", icon = Icons.Rounded.Explore, onClick = onBrowse)
+                RowDivider()
             }
-            GroupCard {
-                if (on) {
-                    ListRow(title = "Look through its novels", icon = Icons.Rounded.Explore, onClick = onBrowse)
-                    RowDivider()
-                }
-                ListRow(
-                    title = "Check now",
-                    subtitle = "See if the app can still read this site",
-                    icon = Icons.Rounded.Refresh,
-                    onClick = { if (!busy) onCheck() }
-                )
+            ListRow(
+                title = "Check now",
+                subtitle = "See if the app can still read this site",
+                icon = Icons.Rounded.Refresh,
+                onClick = { if (!busy) onCheck() }
+            )
+            RowDivider()
+            ListRow(
+                title = "Open site",
+                subtitle = "Also when it wants to check you're human",
+                icon = Icons.Rounded.Public,
+                onClick = onOpenSite
+            )
+            if (sourceFile != null) {
                 RowDivider()
                 ListRow(
-                    title = "Open site",
-                    subtitle = "Also when it wants to check you're human",
-                    icon = Icons.Rounded.Public,
-                    onClick = onOpenSite
+                    title = if (copied) "Copied" else "Copy for a friend",
+                    subtitle = "They can save it as a file and add it",
+                    icon = Icons.Rounded.ContentCopy,
+                    onClick = {
+                        clipboard.setText(AnnotatedString(sourceFile()))
+                        copied = true
+                    }
                 )
-                if (sourceFile != null) {
-                    RowDivider()
-                    ListRow(
-                        title = if (copied) "Copied" else "Copy for a friend",
-                        subtitle = "They can save it as a file and add it",
-                        icon = Icons.Rounded.ContentCopy,
-                        onClick = {
-                            clipboard.setText(AnnotatedString(sourceFile()))
-                            copied = true
-                        }
-                    )
-                }
-                if (onRemove != null) {
-                    RowDivider()
-                    ListRow(
-                        title = "Remove",
-                        icon = Icons.Rounded.DeleteOutline,
-                        iconTint = MaterialTheme.colorScheme.error,
-                        titleColor = MaterialTheme.colorScheme.error,
-                        onClick = { askRemove = true }
-                    )
-                }
+            }
+            if (onRemove != null) {
+                RowDivider()
+                ListRow(
+                    title = "Remove",
+                    icon = Icons.Rounded.DeleteOutline,
+                    iconTint = MaterialTheme.colorScheme.error,
+                    titleColor = MaterialTheme.colorScheme.error,
+                    onClick = { askRemove = true }
+                )
             }
         }
     }
+
     if (askRemove && onRemove != null) {
         ConfirmDialog(
             title = "Remove ${source.meta.displayName}?",
@@ -160,6 +174,18 @@ internal fun SourceListSheet(
     onRefresh: suspend () -> String?,
     onRemove: () -> Unit,
     onDismiss: () -> Unit
+) = VellumSheet(title = list.name, onDismiss = onDismiss) {
+    SourceListBody(list, offered, added, onAdd, onRefresh, onRemove)
+}
+
+@Composable
+internal fun SourceListBody(
+    list: ExtensionRepoEntity,
+    offered: List<VellumExtensionSpec>,
+    added: Map<String, Int>,
+    onAdd: suspend (VellumExtensionSpec) -> Result<String>,
+    onRefresh: suspend () -> String?,
+    onRemove: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
     var busyId by remember { mutableStateOf<String?>(null) }
@@ -167,63 +193,62 @@ internal fun SourceListSheet(
     var problem by remember { mutableStateOf<String?>(null) }
     var askRemove by remember { mutableStateOf(false) }
 
-    VellumSheet(title = list.name, onDismiss = onDismiss) {
-        Column(
-            modifier = Modifier.padding(horizontal = Dimens.Page).padding(bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            if (list.description.isNotBlank()) HelpText(list.description)
-            problem?.let { Notice(text = it, isError = true) }
-            if (offered.isEmpty()) {
-                HelpText("Nothing to pick from yet. Look again to load the list.")
-            } else {
-                GroupCard(modifier = Modifier.weight(1f, fill = false)) {
-                    LazyColumn {
-                        items(offered, key = { it.id }, contentType = { "source" }) { spec ->
-                            val have = added[spec.normalizedId()]
-                            ListRow(
-                                title = spec.name,
-                                subtitle = spec.description.ifBlank { null },
-                                trailing = {
-                                    when {
-                                        busyId == spec.id -> Text("Adding", style = MaterialTheme.typography.labelLarge)
-                                        have != null && have >= spec.version ->
-                                            Text("Added", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        else -> TextButton(
-                                            enabled = busyId == null,
-                                            onClick = {
-                                                busyId = spec.id
-                                                problem = null
-                                                scope.launch {
-                                                    onAdd(spec).onFailure { problem = PlainError.of(it) }
-                                                    busyId = null
-                                                }
+    Column(
+        modifier = Modifier.padding(horizontal = Dimens.Page).padding(bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        if (list.description.isNotBlank()) HelpText(list.description)
+        problem?.let { Notice(text = it, isError = true) }
+        if (offered.isEmpty()) {
+            HelpText("Nothing to pick from yet. Look again to load the list.")
+        } else {
+            GroupCard(modifier = Modifier.weight(1f, fill = false)) {
+                LazyColumn {
+                    items(offered, key = { it.id }, contentType = { "source" }) { spec ->
+                        val have = added[spec.normalizedId()]
+                        ListRow(
+                            title = spec.name,
+                            subtitle = spec.description.ifBlank { null },
+                            trailing = {
+                                when {
+                                    busyId == spec.id -> Text("Adding", style = MaterialTheme.typography.labelLarge)
+                                    have != null && have >= spec.version ->
+                                        Text("Added", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    else -> TextButton(
+                                        enabled = busyId == null,
+                                        onClick = {
+                                            busyId = spec.id
+                                            problem = null
+                                            scope.launch {
+                                                onAdd(spec).onFailure { problem = PlainError.of(it) }
+                                                busyId = null
                                             }
-                                        ) { Text(if (have != null) "Update" else "Add") }
-                                    }
+                                        }
+                                    ) { Text(if (have != null) "Update" else "Add") }
                                 }
-                            )
-                        }
+                            }
+                        )
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SecondButton(
-                    text = if (refreshing) "Looking" else "Look again",
-                    enabled = !refreshing,
-                    onClick = {
-                        refreshing = true
-                        scope.launch {
-                            problem = onRefresh()
-                            refreshing = false
-                        }
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-                SecondButton(text = "Remove list", danger = true, onClick = { askRemove = true }, modifier = Modifier.weight(1f))
-            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            SecondButton(
+                text = if (refreshing) "Looking" else "Look again",
+                enabled = !refreshing,
+                onClick = {
+                    refreshing = true
+                    scope.launch {
+                        problem = onRefresh()
+                        refreshing = false
+                    }
+                },
+                modifier = Modifier.weight(1f)
+            )
+            SecondButton(text = "Remove list", danger = true, onClick = { askRemove = true }, modifier = Modifier.weight(1f))
         }
     }
+
     if (askRemove) {
         ConfirmDialog(
             title = "Remove this list?",
@@ -244,51 +269,73 @@ internal fun AddSourceSheet(
     onOneAdded: (String) -> Unit,
     onListAdded: (Long) -> Unit,
     onDismiss: () -> Unit
+) = VellumSheet(title = "Add a source", onDismiss = onDismiss) {
+    AddSourceBody(startAddress, onAdd, onPickFile, onOneAdded, onListAdded)
+}
+
+@Composable
+internal fun AddSourceBody(
+    startAddress: String,
+    onAdd: suspend (String) -> Result<AddedSource>,
+    onPickFile: () -> Unit,
+    onOneAdded: (String) -> Unit,
+    onListAdded: (Long) -> Unit
 ) {
     val scope = rememberCoroutineScope()
     var address by rememberSaveable { mutableStateOf(startAddress) }
     var busy by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
-    VellumSheet(title = "Add a source", onDismiss = onDismiss) {
-        SheetColumn {
-            HelpText("Paste the address of a source file. The address of a free novel site often works too.")
-            Field("Web address", address, { address = it; problem = null }, KeyboardType.Uri, placeholder = "https://")
-            problem?.let { Notice(text = it, isError = true) }
-            MainButton(
-                text = if (busy) "Looking at it" else "Add",
-                enabled = !busy && address.isNotBlank(),
-                onClick = {
-                    busy = true
-                    problem = null
-                    scope.launch {
-                        onAdd(address).onSuccess {
-                            when (it) {
-                                is AddedSource.One -> onOneAdded(it.name)
-                                is AddedSource.Several -> onListAdded(it.listId)
-                            }
-                        }.onFailure { problem = PlainError.of(it) }
-                        busy = false
-                    }
-                },
-                modifier = Modifier.fillMaxWidth()
+    SheetColumn {
+        HelpText("Paste the address of a source file. The address of a free novel site often works too.")
+        Field("Web address", address, { address = it; problem = null }, KeyboardType.Uri, placeholder = "https://")
+        problem?.let { Notice(text = it, isError = true) }
+        MainButton(
+            text = if (busy) "Looking at it" else "Add",
+            enabled = !busy && address.isNotBlank(),
+            onClick = {
+                busy = true
+                problem = null
+                scope.launch {
+                    onAdd(address).onSuccess {
+                        when (it) {
+                            is AddedSource.One -> onOneAdded(it.name)
+                            is AddedSource.Several -> onListAdded(it.listId)
+                        }
+                    }.onFailure { problem = PlainError.of(it) }
+                    busy = false
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        )
+        GroupCard {
+            ListRow(
+                title = "Pick a file on this phone",
+                subtitle = "A source file someone sent you",
+                icon = Icons.Rounded.FolderOpen,
+                onClick = onPickFile
             )
-            GroupCard {
-                ListRow(
-                    title = "Pick a file on this phone",
-                    subtitle = "A source file someone sent you",
-                    icon = Icons.Rounded.FolderOpen,
-                    onClick = onPickFile
-                )
-            }
-            HelpText("Only add sites that share novels with their writers' okay.")
         }
+        HelpText("Only add sites that share novels with their writers' okay.")
     }
+
 }
 
 internal data class FeedDraft(val catalog: Boolean, val address: String, val name: String, val user: String, val password: String)
 
 @Composable
-internal fun AddFeedSheet(onAdd: suspend (FeedDraft) -> Result<String>, onAdded: (String) -> Unit, onDismiss: () -> Unit) {
+internal fun AddFeedSheet(
+    onAdd: suspend (FeedDraft) -> Result<String>,
+    onAdded: (String) -> Unit,
+    onDismiss: () -> Unit
+) = VellumSheet(title = "Add a feed", onDismiss = onDismiss) {
+    AddFeedBody(onAdd, onAdded)
+}
+
+@Composable
+internal fun AddFeedBody(
+    onAdd: suspend (FeedDraft) -> Result<String>,
+    onAdded: (String) -> Unit
+) {
     val scope = rememberCoroutineScope()
     var kind by rememberSaveable { mutableStateOf(0) }
     var address by rememberSaveable { mutableStateOf("") }
@@ -298,56 +345,68 @@ internal fun AddFeedSheet(onAdd: suspend (FeedDraft) -> Result<String>, onAdded:
     var busy by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
     val catalog = kind == 1
-    VellumSheet(title = "Add a feed", onDismiss = onDismiss) {
-        SheetColumn {
-            Segments(options = listOf("Story feed", "Book catalog"), selectedIndex = kind, onSelect = { kind = it; problem = null })
-            HelpText(
-                if (catalog) "Your own book collection on the web, such as Calibre or Kavita. It shows whole books you can save."
-                else "Many writers have a feed on their own site. It shows new chapters as they come out."
-            )
-            Field("Web address", address, { address = it; problem = null }, KeyboardType.Uri, placeholder = "https://")
-            Field("Name (you can leave this empty)", name, { name = it })
-            if (catalog) {
-                Field("User name, if it needs one", user, { user = it })
-                Field("Password, if it needs one", password, { password = it }, KeyboardType.Password, hidden = true)
-            }
-            problem?.let { Notice(text = it, isError = true) }
-            MainButton(
-                text = if (busy) "Looking at it" else "Add",
-                enabled = !busy && address.isNotBlank(),
-                onClick = {
-                    busy = true
-                    problem = null
-                    scope.launch {
-                        onAdd(FeedDraft(catalog, address, name, user, password)).onSuccess(onAdded).onFailure { problem = PlainError.of(it) }
-                        busy = false
-                    }
-                },
-                modifier = Modifier.fillMaxWidth()
-            )
+    SheetColumn {
+        Segments(options = listOf("Story feed", "Book catalog"), selectedIndex = kind, onSelect = { kind = it; problem = null })
+        HelpText(
+            if (catalog) "Your own book collection on the web, such as Calibre or Kavita. It shows whole books you can save."
+            else "Many writers have a feed on their own site. It shows new chapters as they come out."
+        )
+        Field("Web address", address, { address = it; problem = null }, KeyboardType.Uri, placeholder = "https://")
+        Field("Name (you can leave this empty)", name, { name = it })
+        if (catalog) {
+            Field("User name, if it needs one", user, { user = it })
+            Field("Password, if it needs one", password, { password = it }, KeyboardType.Password, hidden = true)
         }
+        problem?.let { Notice(text = it, isError = true) }
+        MainButton(
+            text = if (busy) "Looking at it" else "Add",
+            enabled = !busy && address.isNotBlank(),
+            onClick = {
+                busy = true
+                problem = null
+                scope.launch {
+                    onAdd(FeedDraft(catalog, address, name, user, password)).onSuccess(onAdded).onFailure { problem = PlainError.of(it) }
+                    busy = false
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        )
     }
+
 }
 
 @Composable
-internal fun FeedSheet(feed: CustomFeedEntity, onBrowse: () -> Unit, onRemove: () -> Unit, onDismiss: () -> Unit) {
+internal fun FeedSheet(
+    feed: CustomFeedEntity,
+    onBrowse: () -> Unit,
+    onRemove: () -> Unit,
+    onDismiss: () -> Unit
+) = VellumSheet(title = feed.name, onDismiss = onDismiss) {
+    FeedBody(feed, onBrowse, onRemove)
+}
+
+@Composable
+internal fun FeedBody(
+    feed: CustomFeedEntity,
+    onBrowse: () -> Unit,
+    onRemove: () -> Unit
+) {
     var askRemove by remember { mutableStateOf(false) }
-    VellumSheet(title = feed.name, onDismiss = onDismiss) {
-        SheetColumn {
-            HelpText(if (feed.isCatalog) "Book catalog" else "Story feed")
-            GroupCard {
-                ListRow(title = "Open in Discover", icon = Icons.Rounded.Explore, onClick = onBrowse)
-                RowDivider()
-                ListRow(
-                    title = "Remove",
-                    icon = Icons.Rounded.DeleteOutline,
-                    iconTint = MaterialTheme.colorScheme.error,
-                    titleColor = MaterialTheme.colorScheme.error,
-                    onClick = { askRemove = true }
-                )
-            }
+    SheetColumn {
+        HelpText(if (feed.isCatalog) "Book catalog" else "Story feed")
+        GroupCard {
+            ListRow(title = "Open in Discover", icon = Icons.Rounded.Explore, onClick = onBrowse)
+            RowDivider()
+            ListRow(
+                title = "Remove",
+                icon = Icons.Rounded.DeleteOutline,
+                iconTint = MaterialTheme.colorScheme.error,
+                titleColor = MaterialTheme.colorScheme.error,
+                onClick = { askRemove = true }
+            )
         }
     }
+
     if (askRemove) {
         ConfirmDialog(
             title = "Remove ${feed.name}?",

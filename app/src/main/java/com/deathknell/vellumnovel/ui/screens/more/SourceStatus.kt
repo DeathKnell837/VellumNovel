@@ -5,28 +5,28 @@ import com.deathknell.vellumnovel.data.network.PlainError
 import com.deathknell.vellumnovel.data.network.ResilientHttpClient
 
 /** How a source did the last time the app asked it for something, in the reader's words. */
-data class SourceStatus(val mood: Mood, val text: String) {
+data class SourceStatus(val mood: Mood, val text: String, val checked: String = "") {
     enum class Mood { GOOD, WANTS_CHECK, BAD, UNKNOWN }
 
     companion object {
         fun of(health: SourceHealthEntity?, on: Boolean, now: Long): SourceStatus {
             if (!on) return SourceStatus(Mood.UNKNOWN, "Off")
             if (health == null || health.lastCheckedAt <= 0L) return SourceStatus(Mood.UNKNOWN, "Not checked yet")
-            val at = ago(health.lastCheckedAt, now)
-            if (health.status == "HEALTHY") return SourceStatus(Mood.GOOD, "Works, checked $at")
-            if (health.status == "SLOW") return SourceStatus(Mood.GOOD, "Works, but slow. Checked $at")
+            val at = "Checked " + ago(health.lastCheckedAt, now)
+            if (health.status == "HEALTHY") return SourceStatus(Mood.GOOD, "Works", at)
+            if (health.status == "SLOW") return SourceStatus(Mood.GOOD, "Works, but slow", at)
             if (health.lastError == ResilientHttpClient.HEALTH_SITE_CHECK) {
-                return SourceStatus(Mood.WANTS_CHECK, "Wants to check you're human")
+                return SourceStatus(Mood.WANTS_CHECK, "Needs you to open it once", at)
             }
             val what = when (PlainError.Kind.entries.firstOrNull { it.name == health.lastError }) {
-                PlainError.Kind.SLOW -> "Took too long to answer"
-                PlainError.Kind.BUSY -> "Asked to slow down for a while"
+                PlainError.Kind.SLOW -> "Took too long"
+                PlainError.Kind.BUSY -> "Asks for a break"
                 PlainError.Kind.REFUSED -> "Didn't let the app in"
-                PlainError.Kind.SITE_CHANGED, PlainError.Kind.NOT_FOUND -> "Sent a page the app can't read"
+                PlainError.Kind.SITE_CHANGED, PlainError.Kind.NOT_FOUND -> "The app can't read it"
                 PlainError.Kind.SITE_DOWN -> "Couldn't be reached"
                 else -> "Didn't work"
             }
-            return SourceStatus(Mood.BAD, "$what, checked $at")
+            return SourceStatus(Mood.BAD, what, at)
         }
 
         fun ago(at: Long, now: Long): String {

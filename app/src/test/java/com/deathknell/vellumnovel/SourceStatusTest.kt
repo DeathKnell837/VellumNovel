@@ -22,11 +22,12 @@ class SourceStatusTest {
     fun saysHowASourceDidInPlainWords() {
         assertEquals("Not checked yet", SourceStatus.of(null, true, now).text)
         assertEquals("Off", SourceStatus.of(health("HEALTHY"), false, now).text)
-        assertEquals("Works, checked 5 minutes ago", SourceStatus.of(health("HEALTHY"), true, now).text)
+        assertEquals(SourceStatus(SourceStatus.Mood.GOOD, "Works", "Checked 5 minutes ago"), SourceStatus.of(health("HEALTHY"), true, now))
         assertEquals(SourceStatus.Mood.WANTS_CHECK, SourceStatus.of(health("DEGRADED", ResilientHttpClient.HEALTH_SITE_CHECK), true, now).mood)
-        assertEquals("Couldn't be reached, checked 3 hours ago", SourceStatus.of(health("DEGRADED", "SITE_DOWN", 185), true, now).text)
+        assertEquals("Couldn't be reached", SourceStatus.of(health("DEGRADED", "SITE_DOWN"), true, now).text)
+        assertEquals("Checked 3 hours ago", SourceStatus.of(health("HEALTHY", null, 185), true, now).checked)
         // Older versions saved raw messages. They are never shown.
-        assertEquals("Didn't work, checked yesterday", SourceStatus.of(health("DEGRADED", "HTTP 418 teapot", 1500), true, now).text)
+        assertEquals(SourceStatus(SourceStatus.Mood.BAD, "Didn't work", "Checked yesterday"), SourceStatus.of(health("DEGRADED", "HTTP 418 teapot", 1500), true, now))
     }
 
     @Test
