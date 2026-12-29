@@ -1,0 +1,61 @@
+== compile: ./gradlew compileDebugKotlin compileDebugUnitTestKotlin --continue --stacktrace
+OK   compile
+== tests: ./gradlew testDebugUnitTest -Dvellum.captureScreenshots=true --continue
+FAIL tests
+LibrarySyncPhoneTest > aSiteCheckStopsAndCanGoOnLater FAILED
+    kotlinx.coroutines.TimeoutCancellationException at CoroutineDebugging.kt:42
+        Caused by: kotlinx.coroutines.TimeoutCancellationException at Timeout.kt:188
+> Task :app:testDebugUnitTest FAILED
+* What went wrong:
+BUILD FAILED in 2m 25s
+== preview: ./gradlew assemblePreview
+OK   preview
+AutoFixEngineTest 25 fail 0 skip 0 1.574s
+BookTagsTest 4 fail 0 skip 0 0.007s
+ChapterAutoSplitterTest 2 fail 0 skip 0 0.026s
+ChapterMergeTest 8 fail 0 skip 0 0.018s
+ContentClassifierTest 17 fail 0 skip 0 0.171s
+ContentPicturesTest 4 fail 0 skip 0 14.823s
+ContentRatingPhoneTest 8 fail 0 skip 0 17.147s
+DirectStorageScannerTest 1 fail 0 skip 0 0.011s
+EpubReadingTest 6 fail 0 skip 0 3.96s
+EpubRoundTripTest 2 fail 0 skip 0 0.023s
+ExtensionEngineTest 9 fail 0 skip 0 1.001s
+ImportLogicTest 6 fail 0 skip 0 0.014s
+ImportPhoneTest 2 fail 0 skip 0 0.36s
+LibraryBackupManagerTest 1 fail 0 skip 0 0.002s
+LibraryCleanupEngineTest 2 fail 0 skip 0 0.006s
+LibraryModelTest 5 fail 0 skip 0 0.006s
+LibraryPicturesTest 12 fail 0 skip 0 15.319s
+LibrarySyncPhoneTest 8 fail 1 skip 0 65.822s
+  FAILED aSiteCheckStopsAndCanGoOnLater kotlinx.coroutines.TimeoutCancellationException: Timed out waiting for 60000 ms
+	at _COROUTINE._BOUNDARY._(CoroutineDebugging.kt:42)
+	at kotlinx.coroutines.flow.StateFlowImpl.collect(StateFlow.kt:406)
+	at kotlinx.coroutines.flow.FlowKt__ReduceKt.first(Reduce.kt:179)
+	at com.deathknell.vellumnovel.LibrarySyncPhoneTest$finished$2.invokeSuspend(LibrarySyncPhoneTest.kt:85)
+	at com.deathknell.vellumnovel.LibrarySyncPhoneTest$aSiteCheckStopsAndCanGoOnLater$1.invokeSuspend(LibrarySyncPhoneTest.kt:178)
+Caused by: kotlinx.coroutines.TimeoutCancellationException: Timed out waiting for 60000 ms
+	at kotlinx.coroutines.TimeoutKt.TimeoutCancellationException(Timeout.kt:188)
+	at kotlinx.coroutines.TimeoutCoroutine.run(Timeout.kt:156)
+	at kotlinx.coroutines.EventLoopImplBase$DelayedRunnableTask.run(EventLoop.common.kt:505)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.DefaultExecutor.run(DefaultExecutor.kt:105)
+	at java.base@17.0.21.1/java.lang.Thread.run(Thread.java:840)
+
+PagesPhoneTest 3 fail 0 skip 0 0.145s
+PagesPicturesTest 6 fail 0 skip 0 7.035s
+PagesTest 9 fail 0 skip 0 0.012s
+QuickNovelMigrationTest 5 fail 0 skip 0 0.009s
+RecentModelTest 3 fail 0 skip 0 0.004s
+ShellPicturesTest 2 fail 0 skip 0 0.672s
+SourceDiscoverTest 5 fail 0 skip 0 0.04s
+SourceMigrationTest 2 fail 0 skip 0 0.001s
+SourceParsersTest 6 fail 0 skip 0 0.019s
+SourceStatusTest 2 fail 0 skip 0 0.001s
+SourcesPicturesTest 6 fail 0 skip 0 2.748s
+TitleCleanerTest 3 fail 0 skip 0 0.004s
+ReadAloudPlayerTest 5 fail 0 skip 0 0.027s
+ReaderPicturesTest 12 fail 0 skip 0 11.068s
+ReaderTextTest 18 fail 0 skip 0 0.014s
+ReaderWordsTest 5 fail 0 skip 0 0.017s
+TOTAL 214 failed 1 skipped 0
