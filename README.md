@@ -42,6 +42,19 @@ Captured directly from real Jetpack Compose screens at `360×806dp` (`720×1612`
 
 ---
 
+## What's New in v1.4.0
+
+### Better UX, Proper Extension Icons & Smarter Custom Sources
+- **Proper Extension Icons & Dark-Mode Polish**: New `ExtensionIconAvatar` with gradient backdrops, hairline borders, auto-fetched site favicons layered over monogram fallbacks, and an **Icon Style** picker (`Favicon`, `Book`, `Sparkles`, `Flame`, `Bolt`, `Globe`, `Castle`). Brightened dark-mode colors for AO3, Royal Road, Scribble Hub, Inkitt, SpaceBattles & WebNovel.
+- **Hotlink-Safe Cover Loading & Smarter Auto-Detect**: Coil now sends `Referer` and `Accept: image/*` headers so hotlink-protected covers load cleanly. `DynamicJsonSource` skips placeholder images, supports CSS `background-image`, and adds OpenGraph/Schema.org + automatic chapter-link fallbacks.
+- **Guided 3-Step `+ Custom` Source Builder**: Live tile preview, **Step 1** site homepage `Detect` (live selector scoring + `<form>` search URL + favicon), **Step 2** optional sample novel URL `Detect Chapters` (cover, author, synopsis, tags & chapter list), and **Step 3** icon/color picker + rich `Test Live` report (novels + covers + chapters).
+- **Organized Tabs & Built-In Instructions**:
+  - **Discover → Sources** organized into *Your Custom Sources*, *Web-Novel Platforms*, and *Feeds & Catalogs* with a **`?` Quick Guide** button and inline `Edit` button inside custom sources.
+  - **Auto-Fix Hub** reorganized into **`Cleanup | Text Fix | Sources`** segmented tabs (with inline `Verify` buttons for `403` / browser checks).
+  - **Quick Start & Help Guide** sheet accessible from Discover, Extensions, and Settings.
+
+---
+
 ## What's New in v1.3.0
 
 ### Tachiyomi-Style Extension Repos & Custom Source Builder

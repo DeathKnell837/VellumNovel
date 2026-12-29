@@ -202,6 +202,20 @@ class ExtensionManager(
             }
         }
 
+    suspend fun autoDetectNovelPage(
+        novelUrl: String,
+        currentSpec: VellumExtensionSpec
+    ): Result<Pair<VellumExtensionSpec, String>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val url = novelUrl.trim().let {
+                if (it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true)) it
+                else "https://$it"
+            }
+            val html = httpClient.getString(url, maxRetries = 1, headers = currentSpec.headers)
+            ExtensionPresets.autoDetectFromNovelPage(url, html, currentSpec)
+        }
+    }
+
     suspend fun testSpec(spec: VellumExtensionSpec): ExtensionTestReport = withContext(Dispatchers.IO) {
         val start = System.currentTimeMillis()
         try {
@@ -217,21 +231,25 @@ class ExtensionManager(
                     success = false,
                     browseCount = 0,
                     sampleTitles = emptyList(),
+                    coversFound = 0,
                     latencyMs = latency,
                     message = "Connected in ${latency}ms, but 0 items matched the list selector. Try another preset or adjust CSS selectors."
                 )
             }
+            val coversFound = items.count { !it.coverUrl.isNullOrBlank() }
             val chCount = runCatching {
                 source.loadDetails(items.first()).chapters.size
             }.getOrDefault(0)
+            val chapterNote = if (chCount > 0) " · $chCount chapters"
+            else " · Tip: paste 1 novel URL in Step 2 to detect chapters"
             ExtensionTestReport(
                 success = true,
                 browseCount = items.size,
                 sampleTitles = items.take(3).map { it.title },
+                coversFound = coversFound,
                 sampleChapterCount = chCount,
                 latencyMs = latency,
-                message = "Found ${items.size} novels in ${latency}ms" +
-                    if (chCount > 0) " (${chCount} chapters on first item)." else "."
+                message = "Found ${items.size} novels ($coversFound covers) in ${latency}ms$chapterNote"
             )
         } catch (e: Exception) {
             val latency = (System.currentTimeMillis() - start).coerceAtLeast(1L)
@@ -239,6 +257,7 @@ class ExtensionManager(
                 success = false,
                 browseCount = 0,
                 sampleTitles = emptyList(),
+                coversFound = 0,
                 latencyMs = latency,
                 message = e.message ?: "Unable to reach source."
             )

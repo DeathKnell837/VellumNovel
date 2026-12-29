@@ -42,7 +42,10 @@ data class SourceMeta(
     val orderBys: List<SourceFilterOption> = emptyList(),
     val genreTags: List<SourceFilterOption> = emptyList(),
     val supportsReviews: Boolean = false,
-    val webUrl: String = ""
+    val webUrl: String = "",
+    val iconUrl: String = "",
+    val iconGlyph: String = "",
+    val subtitleTag: String = ""
 )
 
 data class RemoteChapterRef(

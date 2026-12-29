@@ -27,7 +27,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Castle
 import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -233,6 +238,84 @@ fun SourceBadge(sourceId: String, modifier: Modifier = Modifier, customLabel: St
             softWrap = false,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
         )
+    }
+}
+
+/**
+ * Rich, consistent icon tile for custom extensions and sources:
+ * gradient backdrop + hairline border + either a selected Material glyph or auto-fetched favicon
+ * layered smoothly over a crisp monogram fallback (zero broken images offline).
+ */
+@Composable
+fun ExtensionIconAvatar(
+    label: String,
+    accentColor: Color,
+    iconUrl: String = "",
+    iconGlyph: String = "auto",
+    size: Dp = 42.dp,
+    cornerRadius: Dp = 12.dp,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val normalizedGlyph = iconGlyph.trim().lowercase()
+    val vectorIcon: ImageVector? = when (normalizedGlyph) {
+        "book" -> Icons.Rounded.AutoStories
+        "sparkles" -> Icons.Rounded.AutoAwesome
+        "flame" -> Icons.Rounded.LocalFireDepartment
+        "bolt" -> Icons.Rounded.Bolt
+        "globe" -> Icons.Rounded.Language
+        "castle" -> Icons.Rounded.Castle
+        else -> null
+    }
+    val shape = RoundedCornerShape(cornerRadius)
+    val bgBrush = Brush.linearGradient(
+        listOf(accentColor.copy(alpha = 0.34f), accentColor.copy(alpha = 0.14f))
+    )
+
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(shape)
+            .background(bgBrush)
+            .border(0.8.dp, accentColor.copy(alpha = 0.45f), shape),
+        contentAlignment = Alignment.Center
+    ) {
+        if (vectorIcon != null) {
+            Icon(
+                imageVector = vectorIcon,
+                contentDescription = null,
+                tint = accentColor,
+                modifier = Modifier.size(size * 0.54f)
+            )
+        } else {
+            Text(
+                text = label.take(3).uppercase(),
+                style = MaterialTheme.typography.labelLarge,
+                fontSize = if (label.length >= 3) 11.sp else 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = accentColor,
+                maxLines = 1,
+                softWrap = false
+            )
+            if (iconUrl.isNotBlank()) {
+                val req = remember(iconUrl) {
+                    ImageRequest.Builder(context)
+                        .data(iconUrl)
+                        .size(96, 96)
+                        .precision(Precision.INEXACT)
+                        .crossfade(120)
+                        .build()
+                }
+                AsyncImage(
+                    model = req,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(size * 0.62f)
+                        .clip(RoundedCornerShape(cornerRadius * 0.6f))
+                )
+            }
+        }
     }
 }
 

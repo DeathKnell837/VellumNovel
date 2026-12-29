@@ -25,7 +25,7 @@ class Ao3Source(
         supportsAudio = false,
         supportsSearch = true,
         healthCheckUrl = "$MAIN_URL/works/search?work_search[fandom_names]=Original+Work",
-        accentColorHex = 0xFF990000L,
+        accentColorHex = 0xFFE05252L,
         iconLabel = "AO3",
         orderBys = listOf(
             SourceFilterOption("Most Kudos", "kudos_count"),

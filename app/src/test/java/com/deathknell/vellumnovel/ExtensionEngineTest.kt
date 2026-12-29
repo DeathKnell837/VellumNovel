@@ -256,4 +256,91 @@ class ExtensionEngineTest {
             server.shutdown()
         }
     }
+
+    @Test
+    fun autoDetect_extractsFaviconSearchFormAndNovelPageSelectors() {
+        val homeHtml = """
+            <html>
+              <head>
+                <title>Starlight Fiction | Free Web Novels</title>
+                <link rel="apple-touch-icon" href="/icons/apple-180.png" />
+              </head>
+              <body>
+                <form action="/find"><input name="keyword" type="text" /></form>
+                <div class="novel-item"><a href="/b/1">One</a></div>
+                <div class="novel-item"><a href="/b/2">Two</a></div>
+                <div class="novel-item"><a href="/b/3">Three</a></div>
+              </body>
+            </html>
+        """.trimIndent()
+        val (spec, label) = ExtensionPresets.autoDetectSpec("https://starlight.example.org", homeHtml)
+        assertEquals("https://starlight.example.org/icons/apple-180.png", spec.iconUrl)
+        assertEquals("https://starlight.example.org/find?keyword={query}", spec.searchUrl)
+        assertEquals(".novel-item", spec.listItemSelector)
+        assertTrue(label.contains("3 items"))
+
+        val novelHtml = """
+            <html><body>
+              <div class="book-cover"><img data-src="/img/cover1.jpg" /></div>
+              <a href="/author/lin">S. Lin</a>
+              <div class="synopsis">A sweeping fantasy tale of sky ships and forgotten runes across seven storms.</div>
+              <a href="/genre/fantasy">Fantasy</a>
+              <ul class="chapters">
+                <li><a href="/chapter/1">Chapter 1</a></li>
+                <li><a href="/chapter/2">Chapter 2</a></li>
+              </ul>
+            </body></html>
+        """.trimIndent()
+        val (refined, summary) = ExtensionPresets.autoDetectFromNovelPage("https://starlight.example.org/b/1", novelHtml, spec)
+        assertEquals(".book-cover img", refined.detailCoverSelector)
+        assertEquals("a[href*='/author/']", refined.detailAuthorSelector)
+        assertTrue(summary.contains("2 chapters"))
+    }
+
+    @Test
+    fun dynamicJsonSource_usesOpenGraphAndChapterFallbackWhenSelectorsEmpty() = runTest {
+        val server = MockWebServer()
+        server.start()
+        try {
+            val base = server.url("").toString().trimEnd('/')
+            val detailHtml = """
+                <html>
+                  <head>
+                    <meta property="og:image" content="/covers/og-hero.jpg" />
+                    <meta property="og:description" content="Fallback OG synopsis." />
+                  </head>
+                  <body>
+                    <h1>Cloud Citadel</h1>
+                    <a href="/author/maya">Maya</a>
+                    <a href="/ch-1">Chapter 1: Dawn</a>
+                    <a href="/ch-2">Chapter 2: Gate</a>
+                    <a href="/ch-3">Next</a>
+                  </body>
+                </html>
+            """.trimIndent()
+            server.enqueue(MockResponse().setBody(detailHtml))
+
+            val spec = VellumExtensionSpec(
+                id = "og_demo",
+                name = "OG Demo",
+                baseUrl = base
+            )
+            val source = DynamicJsonSource(spec, ResilientHttpClient())
+            val stub = com.deathknell.vellumnovel.data.local.NovelEntity(
+                id = "ext_og_demo_1",
+                sourceId = "ext_og_demo",
+                externalId = "1",
+                title = "Cloud Citadel",
+                sourceUrl = "$base/novel/cloud-citadel"
+            )
+            val details = source.loadDetails(stub)
+            assertEquals("$base/covers/og-hero.jpg", details.novel.coverUrl)
+            assertEquals("Fallback OG synopsis.", details.novel.synopsis)
+            assertEquals("Maya", details.novel.author)
+            assertEquals(2, details.chapters.size) // filtered out "Next" nav link
+            assertEquals("Chapter 1: Dawn", details.chapters[0].title)
+        } finally {
+            server.shutdown()
+        }
+    }
 }

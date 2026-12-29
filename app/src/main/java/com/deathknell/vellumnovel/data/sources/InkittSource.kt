@@ -31,7 +31,7 @@ class InkittSource(
         supportsAudio = false,
         supportsSearch = true,
         healthCheckUrl = "https://www.inkitt.com/genres/fantasy",
-        accentColorHex = 0xFF0E7C66L,
+        accentColorHex = 0xFF34D399L,
         iconLabel = "In",
         supportsReviews = true,
         webUrl = "https://www.inkitt.com",

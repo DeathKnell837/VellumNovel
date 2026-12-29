@@ -34,8 +34,9 @@ class WebNovelSource(
         supportsAudio = false,
         supportsSearch = true,
         healthCheckUrl = "$MAIN_URL/stories/novel",
-        accentColorHex = 0xFF3B66F5L,
+        accentColorHex = 0xFF6B8CFFL,
         iconLabel = "WN",
+        subtitleTag = "Web Novels",
         orderBys = listOf(
             SourceFilterOption("Popular", "1"),
             SourceFilterOption("Recommended", "2"),

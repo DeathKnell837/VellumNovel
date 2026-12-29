@@ -221,31 +221,200 @@ object ExtensionPresets {
         )
     }
 
+    fun extractFaviconUrl(doc: org.jsoup.nodes.Document, baseUrl: String): String {
+        val cleanBase = baseUrl.trim().trimEnd('/')
+        val candidates = listOf(
+            "link[rel='apple-touch-icon']",
+            "link[rel='apple-touch-icon-precomposed']",
+            "link[rel='icon'][sizes='192x192']",
+            "link[rel='icon'][sizes='128x128']",
+            "link[rel='icon'][sizes='96x96']",
+            "link[rel='icon']",
+            "link[rel='shortcut icon']"
+        )
+        for (sel in candidates) {
+            val link = runCatching { doc.selectFirst(sel) }.getOrNull() ?: continue
+            val href = link.absUrl("href").ifBlank { link.attr("href") }.trim()
+            if (href.isNotBlank() && !href.startsWith("data:", ignoreCase = true)) {
+                return resolveUrl(href, cleanBase)
+            }
+        }
+        return if (cleanBase.startsWith("http", ignoreCase = true)) "$cleanBase/favicon.ico" else ""
+    }
+
+    private fun detectSearchUrl(doc: org.jsoup.nodes.Document, baseUrl: String): String? {
+        val forms = doc.select("form")
+        val paramNames = setOf("keyword", "q", "s", "search", "query", "k")
+        for (form in forms) {
+            val inputs = form.select("input[name]")
+            val queryInput = inputs.firstOrNull { inp ->
+                val name = inp.attr("name").lowercase()
+                val type = inp.attr("type").lowercase()
+                name in paramNames && type != "hidden" && type != "submit"
+            } ?: continue
+            val actionRaw = form.absUrl("action").ifBlank { form.attr("action") }.ifBlank { "$baseUrl/" }
+            val action = resolveUrl(actionRaw, baseUrl)
+            val param = queryInput.attr("name")
+            val sep = if (action.contains('?')) "&" else "?"
+            return "$action$sep$param={query}"
+        }
+        return null
+    }
+
+    private fun resolveUrl(raw: String, baseUrl: String): String = when {
+        raw.startsWith("http://", ignoreCase = true) || raw.startsWith("https://", ignoreCase = true) -> raw
+        raw.startsWith("//") -> "https:$raw"
+        raw.startsWith("/") -> "$baseUrl$raw"
+        else -> "$baseUrl/$raw"
+    }
+
     fun autoDetectSpec(siteUrl: String, html: String): Pair<VellumExtensionSpec, String> {
         val base = siteUrl.trim().trimEnd('/')
         val doc = Jsoup.parse(html, base)
         val rawTitle = doc.title().substringBefore(" - ").substringBefore(" | ").substringBefore(" — ").trim()
         val inferredName = rawTitle.take(28).ifBlank { hostToTitle(base) }
+        val favicon = extractFaviconUrl(doc, base)
+        val detectedSearch = detectSearchUrl(doc, base)
 
         val isMadara = html.contains("wp-manga", ignoreCase = true) ||
             doc.select(".c-tabs-item__content, .page-item-detail, li.wp-manga-chapter").isNotEmpty()
         if (isMadara) {
-            return madaraPreset(inferredName, base) to "Madara / WordPress Novel"
+            val spec = madaraPreset(inferredName, base).copy(
+                iconUrl = favicon,
+                searchUrl = detectedSearch ?: "{baseUrl}/page/{page}/?s={query}&post_type=wp-manga"
+            )
+            val count = runCatching { doc.select(spec.listItemSelector).size }.getOrDefault(0)
+            return spec to if (count > 0) "Madara / WordPress ($count items)" else "Madara / WordPress Novel"
         }
 
-        val isCatalog = doc.select(".novel-item, .book-item, .list-novel, .novel-list, .series-list").isNotEmpty()
-        if (isCatalog) {
-            return novelCatalogPreset(inferredName, base) to "Novel Catalog"
+        // Score candidate list-item selectors live against the fetched HTML
+        val catalogCandidates = listOf(
+            ".list-novel .row",
+            ".novel-item",
+            ".book-item",
+            ".novel-list .item",
+            ".series-list .item",
+            ".col-novel-main .list .row",
+            ".card-body",
+            "article.novel",
+            "article.post",
+            ".gh-card",
+            ".item",
+            "article"
+        )
+        var bestSel = ""
+        var bestCount = 0
+        for (sel in catalogCandidates) {
+            val count = runCatching {
+                doc.select(sel).count { el -> el.selectFirst("a[href]") != null }
+            }.getOrDefault(0)
+            if (count in 3..60 && count > bestCount) {
+                bestCount = count
+                bestSel = sel
+            }
         }
 
         val isBlog = html.contains("wp-content", ignoreCase = true) ||
             html.contains("ghost", ignoreCase = true) ||
-            doc.select("article, .entry-content, .gh-card").isNotEmpty()
-        if (isBlog) {
-            return blogSerialPreset(inferredName, base) to "Blog / Web Serial"
+            doc.select(".entry-content, .gh-card").isNotEmpty()
+        if (isBlog && (bestSel.isBlank() || bestSel == "article" || bestSel == ".gh-card" || bestSel == "article.post")) {
+            val spec = blogSerialPreset(inferredName, base).copy(
+                iconUrl = favicon,
+                listItemSelector = bestSel.ifBlank { "article, .post, .gh-card" },
+                searchUrl = detectedSearch ?: "{baseUrl}/?s={query}"
+            )
+            return spec to if (bestCount > 0) "Blog / Web Serial ($bestCount items)" else "Blog / Web Serial"
         }
 
-        return novelCatalogPreset(inferredName, base) to "Generic Template"
+        val spec = novelCatalogPreset(inferredName, base).copy(
+            iconUrl = favicon,
+            listItemSelector = bestSel.ifBlank { novelCatalogPreset(inferredName, base).listItemSelector },
+            searchUrl = detectedSearch ?: "{baseUrl}/?s={query}"
+        )
+        val label = if (bestCount > 0) "Novel Catalog ($bestCount items)" else "Generic Template"
+        return spec to label
+    }
+
+    /**
+     * Inspects a single sample novel detail page to auto-discover working cover, author,
+     * synopsis, tags, and chapter-list CSS selectors.
+     */
+    fun autoDetectFromNovelPage(
+        novelUrl: String,
+        html: String,
+        baseSpec: VellumExtensionSpec
+    ): Pair<VellumExtensionSpec, String> {
+        val doc = Jsoup.parse(html, novelUrl)
+        val found = mutableListOf<String>()
+
+        val coverSel = listOf(
+            ".book img", ".summary_image img", ".book-cover img", ".novel-cover img",
+            ".cover img", "[itemprop=image]", ".books img", "article img"
+        ).firstOrNull { sel ->
+            val el = runCatching { doc.selectFirst(sel) }.getOrNull() ?: return@firstOrNull false
+            el.attr("data-src").isNotBlank() || el.attr("src").isNotBlank() || el.attr("content").isNotBlank()
+        } ?: baseSpec.detailCoverSelector
+        if (coverSel.isNotBlank() && coverSel != baseSpec.detailCoverSelector) found.add("cover")
+
+        val authorSel = listOf(
+            "[itemprop=author]", ".author-content a", ".author a", ".info a[href*='/author/']",
+            "a[href*='/author/']", "a[href*='/authors/']", "[rel=author]", ".author"
+        ).firstOrNull { sel ->
+            runCatching { doc.selectFirst(sel)?.text()?.trim() }.getOrNull().orEmpty().isNotBlank()
+        } ?: baseSpec.detailAuthorSelector
+        if (authorSel.isNotBlank() && authorSel != baseSpec.detailAuthorSelector) found.add("author")
+
+        val synopsisSel = listOf(
+            ".desc-text", ".summary__content", ".synopsis", ".description", ".novel-summary",
+            "[itemprop=description]", ".entry-content"
+        ).firstOrNull { sel ->
+            runCatching { doc.selectFirst(sel)?.text()?.trim()?.length ?: 0 }.getOrDefault(0) >= 40
+        } ?: baseSpec.detailSynopsisSelector
+        if (synopsisSel.isNotBlank() && synopsisSel != baseSpec.detailSynopsisSelector) found.add("synopsis")
+
+        val tagsSel = listOf(
+            ".genres-content a", ".info a[href*='/genre/']", "a[href*='/genre/']",
+            "a[href*='/genres/']", ".tags a", ".categories a", "[rel=tag]"
+        ).firstOrNull { sel ->
+            runCatching { doc.select(sel).size }.getOrDefault(0) >= 1
+        } ?: baseSpec.detailTagsSelector
+        if (tagsSel.isNotBlank()) found.add("tags")
+
+        val chapterCandidates = listOf(
+            "li.wp-manga-chapter a",
+            ".list-chapter li a",
+            "#list-chapter li a",
+            ".chapter-list li a",
+            "#chapterlist li a",
+            ".eplister li a",
+            "ul.chapters li a",
+            ".chapters a",
+            "a[href*='chapter']",
+            "a[href*='/ch-']",
+            "a[href*='/ch_']"
+        )
+        var bestChSel = baseSpec.chapterItemSelector
+        var bestChCount = 0
+        for (sel in chapterCandidates) {
+            val count = runCatching { doc.select(sel).size }.getOrDefault(0)
+            if (count > bestChCount) {
+                bestChCount = count
+                bestChSel = sel
+            }
+        }
+        if (bestChCount > 0) found.add("$bestChCount chapters")
+
+        val updated = baseSpec.copy(
+            detailCoverSelector = coverSel,
+            detailAuthorSelector = authorSel,
+            detailSynopsisSelector = synopsisSel,
+            detailTagsSelector = tagsSel,
+            chapterItemSelector = bestChSel,
+            iconUrl = baseSpec.iconUrl.ifBlank { extractFaviconUrl(doc, baseSpec.normalizedBaseUrl()) }
+        )
+        val summary = if (found.isEmpty()) "No extra fields detected — adjust selectors or use Test Live."
+        else "Detected ${found.joinToString(", ")}."
+        return updated to summary
     }
 
     private fun hostToTitle(url: String): String {

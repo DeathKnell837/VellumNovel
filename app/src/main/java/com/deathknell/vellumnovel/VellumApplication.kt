@@ -91,8 +91,15 @@ class VellumApplication : Application(), ImageLoaderFactory {
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .addInterceptor { chain ->
-                val req = chain.request().newBuilder()
+                val original = chain.request()
+                val req = original.newBuilder()
                     .header("User-Agent", ResilientHttpClient.effectiveUserAgent())
+                    .header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+                    .apply {
+                        if (original.header("Referer") == null) {
+                            header("Referer", "${original.url.scheme}://${original.url.host}/")
+                        }
+                    }
                     .build()
                 chain.proceed(req)
             }

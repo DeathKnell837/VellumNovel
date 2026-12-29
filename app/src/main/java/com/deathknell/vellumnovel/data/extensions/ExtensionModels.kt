@@ -18,6 +18,8 @@ data class VellumExtensionSpec(
     val name: String,
     val shortName: String = "",
     val iconLabel: String = "",
+    val iconUrl: String = "",
+    val iconGlyph: String = "auto",
     val accentColor: String = "#7C6CF0",
     val version: Int = 1,
     val lang: String = "en",
@@ -78,6 +80,11 @@ data class VellumExtensionSpec(
 
     fun normalizedBaseUrl(): String = baseUrl.trim().trimEnd('/')
 
+    fun resolvedIconUrl(): String =
+        iconUrl.trim().ifBlank {
+            normalizedBaseUrl().takeIf { it.startsWith("http", ignoreCase = true) }?.let { "$it/favicon.ico" }.orEmpty()
+        }
+
     fun accentColorLong(): Long {
         val cleaned = accentColor.trim().removePrefix("#")
         val parsed = when (cleaned.length) {
@@ -118,6 +125,7 @@ data class ExtensionTestReport(
     val success: Boolean,
     val browseCount: Int,
     val sampleTitles: List<String>,
+    val coversFound: Int = 0,
     val sampleChapterCount: Int = 0,
     val latencyMs: Long = 0L,
     val message: String

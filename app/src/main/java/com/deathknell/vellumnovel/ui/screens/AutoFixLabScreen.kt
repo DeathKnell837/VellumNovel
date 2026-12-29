@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -53,12 +54,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -109,6 +112,7 @@ fun AutoFixLabScreen(
     val totalWords by container.database.readingSessionDao().observeTotalWords().collectAsStateWithLifecycle(initialValue = 0L)
     val totalChapters by container.database.readingSessionDao().observeTotalChapters().collectAsStateWithLifecycle(initialValue = 0L)
 
+    var activeTab by remember { mutableIntStateOf(0) } // 0=Cleanup, 1=Text Fix, 2=Sources
     var sampleInput by remember { mutableStateOf(AutoFixEngine.DEMO_BROKEN_SAMPLE) }
     var showAfter by remember { mutableStateOf(true) }
     var previewResult by remember { mutableStateOf(AutoFixResult("", AutoFixReport(), 0)) }
@@ -176,21 +180,51 @@ fun AutoFixLabScreen(
             .statusBarsPadding()
             .imePadding()
             .navigationBarsPadding(),
-        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 124.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
             Text("Auto-Fix Hub", style = MaterialTheme.typography.displaySmall, maxLines = 1)
             Text(
-                "Repair text, remove duplicates & clean read downloads",
+                "Cleanup, text repair & source health diagnostics",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf("Cleanup", "Text Fix", "Sources").forEachIndexed { idx, label ->
+                    val selected = activeTab == idx
+                    Surface(
+                        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(36.dp)
+                            .clip(CircleShape)
+                            .clickable { activeTab = idx }
+                    ) {
+                        androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         // AUTO-FIX EVERYTHING CARD: Duplicates + Read Downloads Cleaner
+        if (activeTab == 0) {
         item {
             Surface(
                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.36f),
@@ -532,6 +566,9 @@ fun AutoFixLabScreen(
             }
         }
 
+        } // end activeTab == 0
+
+        if (activeTab == 1) {
         // Interactive Auto-Fix Playground
         item {
             Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
@@ -650,6 +687,9 @@ fun AutoFixLabScreen(
             }
         }
 
+        } // end activeTab == 1
+
+        if (activeTab == 2) {
         // Live Source Health Diagnostics
         item {
             Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
@@ -722,6 +762,7 @@ fun AutoFixLabScreen(
                 }
             }
         }
+        } // end activeTab == 2
     }
 
     verifyTarget?.let { target ->

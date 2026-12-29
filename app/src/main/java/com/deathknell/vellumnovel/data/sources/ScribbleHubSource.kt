@@ -19,7 +19,7 @@ class ScribbleHubSource(
         supportsAudio = false,
         supportsSearch = true,
         healthCheckUrl = "https://www.scribblehub.com/",
-        accentColorHex = 0xFF2B6CB0L,
+        accentColorHex = 0xFF4A9EFFL,
         iconLabel = "SH",
         supportsReviews = true,
         webUrl = "https://www.scribblehub.com",

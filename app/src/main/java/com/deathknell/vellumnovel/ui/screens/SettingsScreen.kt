@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Backup
@@ -69,6 +70,7 @@ import com.deathknell.vellumnovel.data.local.AppThemeMode
 import com.deathknell.vellumnovel.data.local.CustomFeedEntity
 import com.deathknell.vellumnovel.data.local.ReaderFontOption
 import com.deathknell.vellumnovel.data.sources.RssSerialSource
+import com.deathknell.vellumnovel.ui.components.QuickGuideSheet
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalCoilApi::class)
@@ -90,6 +92,7 @@ fun SettingsScreen(
     val installedExts by container.extensionManager.observeInstalled().collectAsStateWithLifecycle(initialValue = emptyList())
     var cacheBytes by remember { mutableLongStateOf(0L) }
     var showAddFeedDialog by remember { mutableStateOf(false) }
+    var showQuickGuide by remember { mutableStateOf(false) }
     var feedToDelete by remember { mutableStateOf<CustomFeedEntity?>(null) }
 
     LaunchedEffect(Unit) {
@@ -103,18 +106,45 @@ fun SettingsScreen(
             .statusBarsPadding()
             .imePadding()
             .navigationBarsPadding(),
-        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 124.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
             Text("Settings", style = MaterialTheme.typography.displaySmall, maxLines = 1)
             Text(
-                "Migration, themes, reader defaults, feeds & storage",
+                "Migration, guides, themes, extensions & storage",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+
+        // Quick Start & Help Guide
+        item {
+            Surface(color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.42f), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showQuickGuide = true }
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.HelpOutline, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Quick Start & Help Guide", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "How to add custom sources, fix 403 checks & migrate books",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Text("Open", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                }
+            }
         }
 
         // Migration Hub
@@ -370,13 +400,17 @@ fun SettingsScreen(
                     Text("VellumNovel v${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Ad-free Material 3 novel & EPUB reader powered by legitimate author-published web-novel platforms (Scribble Hub, Royal Road, Inkitt, Wattpad Free, RSS web serials, and OPDS 2.0/1.2) plus your own local library & QuickNovel/NeoQN bulk migration.",
+                        "Ad-free Material 3 novel & EPUB reader with 10 built-in free platforms (Scribble Hub, Royal Road, WebNovel Free, Tapas Free, AO3 Originals, SpaceBattles/SV, Inkitt, Wattpad Free, RSS Serial & OPDS), Tachiyomi-style JSON extension repos, an Auto-Detect custom source builder, and QuickNovel/NeoQN bulk migration.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
         }
+    }
+
+    if (showQuickGuide) {
+        QuickGuideSheet(onDismiss = { showQuickGuide = false })
     }
 
     if (showAddFeedDialog) {

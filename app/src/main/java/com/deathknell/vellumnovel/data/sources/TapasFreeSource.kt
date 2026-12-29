@@ -36,6 +36,7 @@ class TapasFreeSource(
         healthCheckUrl = "$API_BASE/cosmos/api/v1/landing/genre?category_type=COMMUNITY_NOVEL&size=1&page=0",
         accentColorHex = 0xFFFFC107L,
         iconLabel = "TP",
+        subtitleTag = "Web Novels",
         orderBys = listOf(
             SourceFilterOption("Popular", "popular"),
             SourceFilterOption("Action Fantasy", "Action Fantasy"),

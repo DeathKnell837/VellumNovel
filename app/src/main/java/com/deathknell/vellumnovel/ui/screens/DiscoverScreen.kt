@@ -38,10 +38,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.GridView
@@ -99,10 +101,12 @@ import com.deathknell.vellumnovel.data.sources.RssSerialSource
 import com.deathknell.vellumnovel.ui.components.AddExtensionRepoDialog
 import com.deathknell.vellumnovel.ui.components.CustomSourceBuilderSheet
 import com.deathknell.vellumnovel.ui.components.EmptyStatePanel
+import com.deathknell.vellumnovel.ui.components.ExtensionIconAvatar
 import com.deathknell.vellumnovel.ui.components.ExtensionsHubContent
 import com.deathknell.vellumnovel.ui.components.HealthDot
 import com.deathknell.vellumnovel.ui.components.ImportExtensionJsonDialog
 import com.deathknell.vellumnovel.ui.components.NovelCover
+import com.deathknell.vellumnovel.ui.components.QuickGuideSheet
 import com.deathknell.vellumnovel.ui.components.SourceBadge
 import com.deathknell.vellumnovel.ui.components.SourceBrowserDialog
 import com.deathknell.vellumnovel.ui.components.shimmerBackground
@@ -160,6 +164,7 @@ fun DiscoverScreen(
     var pendingSourceImportUrl by remember { mutableStateOf("") }
     var showCustomBuilder by remember { mutableStateOf(false) }
     var editingExtSpec by remember { mutableStateOf<VellumExtensionSpec?>(null) }
+    var showQuickGuide by remember { mutableStateOf(false) }
 
     val inSourceHub = activeSourceId.isEmpty() && !federatedMode
     val activeSource = remember(activeSourceId, allSources) { container.sourceRegistry.byId(activeSourceId) }
@@ -433,8 +438,8 @@ fun DiscoverScreen(
                 }
             }
             if (inSourceHub) {
-                IconButton(onClick = { showAddFeedDialog = true }, modifier = Modifier.size(38.dp)) {
-                    Icon(Icons.Rounded.RssFeed, contentDescription = "Add feed", modifier = Modifier.size(20.dp))
+                IconButton(onClick = { showQuickGuide = true }, modifier = Modifier.size(38.dp)) {
+                    Icon(Icons.AutoMirrored.Rounded.HelpOutline, contentDescription = "Quick guide", modifier = Modifier.size(20.dp))
                 }
                 IconButton(onClick = onOpenImportHub, modifier = Modifier.size(38.dp)) {
                     Icon(Icons.Rounded.FileUpload, contentDescription = "Bulk import", modifier = Modifier.size(20.dp))
@@ -452,6 +457,17 @@ fun DiscoverScreen(
                         contentDescription = "Toggle layout",
                         modifier = Modifier.size(20.dp)
                     )
+                }
+                if (activeSource is DynamicJsonSource) {
+                    IconButton(
+                        onClick = {
+                            editingExtSpec = activeSource.spec
+                            showCustomBuilder = true
+                        },
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(Icons.Rounded.Edit, contentDescription = "Edit custom source", modifier = Modifier.size(19.dp))
+                    }
                 }
                 if (activeSource != null && activeSource.meta.webUrl.isNotBlank()) {
                     IconButton(
@@ -609,12 +625,27 @@ fun DiscoverScreen(
                         pendingSourceImportUrl = ""
                         showImportJsonDialog = true
                     },
+                    onOpenGuideClick = { showQuickGuide = true },
                     onInstallSpec = { spec, repoUrl ->
                         scope.launch {
                             container.extensionManager.installSpec(spec, repoUrl)
                                 .onSuccess { onMessage("Installed ${it.name} v${it.version}") }
                                 .onFailure { onMessage("Install failed: ${it.message}") }
                         }
+                    },
+                    onOpenInstalled = { ext ->
+                        activeSourceId = ext.id
+                        federatedMode = false
+                        showExtensionsTab = false
+                        query = ""
+                        selectedOrderBy = null
+                        selectedTag = null
+                        results = emptyList()
+                        container.sessionState.discoverSourceId = ext.id
+                        container.sessionState.discoverFederated = false
+                        container.sessionState.discoverShowExtensions = false
+                        container.sessionState.discoverQuery = ""
+                        fetchSource(ext.id, "", 1, federated = false)
                     },
                     onToggleInstalled = { ext, enabled ->
                         container.extensionManager.setEnabled(ext.id, enabled)
@@ -643,133 +674,144 @@ fun DiscoverScreen(
                     modifier = Modifier.weight(1f)
                 )
             } else {
-            // QUICKNOVEL-STYLE 3-COLUMN SOURCE HUB GRID (tuned for 360dp!)
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
-                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 112.dp),
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f).fillMaxWidth().navigationBarsPadding()
-            ) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Sources", style = MaterialTheme.typography.headlineSmall, maxLines = 1)
-                            Text(
-                                "Built-in platforms & your custom extensions",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                val customSources = remember(allSources) { allSources.filterIsInstance<DynamicJsonSource>() }
+                val platformSources = remember(allSources) { allSources.filter { it !is DynamicJsonSource && it.meta.id !in setOf("rss_serial", "opds") } }
+                val feedSources = remember(allSources) { allSources.filter { it.meta.id in setOf("rss_serial", "opds") } }
+
+                val openSourceTile: (NovelSource) -> Unit = { src ->
+                    activeSourceId = src.meta.id
+                    federatedMode = false
+                    query = ""
+                    selectedOrderBy = src.meta.orderBys.firstOrNull()?.value
+                    selectedTag = null
+                    results = emptyList()
+                    container.sessionState.discoverSourceId = src.meta.id
+                    container.sessionState.discoverFederated = false
+                    container.sessionState.discoverQuery = ""
+                    container.sessionState.discoverOrderBy = selectedOrderBy
+                    container.sessionState.discoverTag = null
+                    fetchSource(src.meta.id, "", 1, federated = false, orderBy = selectedOrderBy, tag = null)
+                }
+
+                // ORGANIZED 3-SECTION SOURCE HUB GRID (tuned for 360dp!)
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 124.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f).fillMaxWidth().navigationBarsPadding()
+                ) {
+                    if (customSources.isNotEmpty()) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "hdr_custom") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Your Custom Sources", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                TextButton(
+                                    onClick = {
+                                        editingExtSpec = null
+                                        showCustomBuilder = true
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(30.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.width(2.dp))
+                                    Text("Add", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+                        items(customSources, key = { "cust_${it.meta.id}" }) { src ->
+                            SourceHubTile(
+                                src = src,
+                                status = healthMap[src.meta.id]?.status ?: "UNKNOWN",
+                                subtitle = "Ext · v${src.spec.version}",
+                                onClick = { openSourceTile(src) }
                             )
                         }
-                        TextButton(onClick = { showAddFeedDialog = true }) {
-                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(2.dp))
-                            Text("Feed", maxLines = 1, softWrap = false)
-                        }
                     }
-                }
 
-                items(allSources, key = { it.meta.id }) { src ->
-                    val status = healthMap[src.meta.id]?.status ?: "UNKNOWN"
-                    val accent = Color(src.meta.accentColorHex)
-                    val tileSubtitle = when {
-                        src is DynamicJsonSource -> "Ext · v${src.spec.version}"
-                        src.meta.supportsReviews -> "Reviews · Tags"
-                        else -> "Feeds · EPUB"
-                    }
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-                        modifier = Modifier
-                            .height(98.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable {
-                                activeSourceId = src.meta.id
-                                federatedMode = false
-                                query = ""
-                                selectedOrderBy = src.meta.orderBys.firstOrNull()?.value
-                                selectedTag = null
-                                results = emptyList()
-                                container.sessionState.discoverSourceId = src.meta.id
-                                container.sessionState.discoverFederated = false
-                                container.sessionState.discoverQuery = ""
-                                container.sessionState.discoverOrderBy = selectedOrderBy
-                                container.sessionState.discoverTag = null
-                                fetchSource(src.meta.id, "", 1, federated = false, orderBy = selectedOrderBy, tag = null)
-                            }
-                    ) {
-                        Box(modifier = Modifier.fillMaxSize().padding(8.dp)) {
-                            HealthDot(status, modifier = Modifier.align(Alignment.TopEnd))
-                            Column(
-                                modifier = Modifier.fillMaxSize(),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                Surface(
-                                    color = accent.copy(alpha = 0.22f),
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.size(42.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = src.meta.iconLabel,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.Bold,
-                                            color = accent,
-                                            maxLines = 1,
-                                            softWrap = false
-                                        )
-                                    }
-                                }
-                                Spacer(Modifier.height(6.dp))
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "hdr_platforms") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = if (customSources.isNotEmpty()) 10.dp else 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Web-Novel Platforms", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                 Text(
-                                    text = src.meta.shortName,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = tileSubtitle,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                    "Built-in free platforms with tags & chapters",
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
-                                    softWrap = false
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
                     }
-                }
 
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Column(modifier = Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Popular Genres", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                    items(platformSources, key = { it.meta.id }) { src ->
+                        val tileSubtitle = src.meta.subtitleTag.ifBlank {
+                            if (src.meta.supportsReviews) "Reviews · Tags" else "Web Novels"
+                        }
+                        SourceHubTile(
+                            src = src,
+                            status = healthMap[src.meta.id]?.status ?: "UNKNOWN",
+                            subtitle = tileSubtitle,
+                            onClick = { openSourceTile(src) }
+                        )
+                    }
+
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "hdr_feeds") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            popularGenres.forEach { genre ->
-                                FilterChip(
-                                    selected = false,
-                                    onClick = { submitQuery(genre, forceFederatedIfEmpty = true) },
-                                    label = { Text(genre, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium) },
-                                    shape = CircleShape,
-                                    modifier = Modifier.height(32.dp)
-                                )
+                            Text("Feeds & Catalogs", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            TextButton(
+                                onClick = { showAddFeedDialog = true },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                modifier = Modifier.height(30.dp)
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(2.dp))
+                                Text("Feed", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+
+                    items(feedSources, key = { it.meta.id }) { src ->
+                        SourceHubTile(
+                            src = src,
+                            status = healthMap[src.meta.id]?.status ?: "UNKNOWN",
+                            subtitle = "Feeds · EPUB",
+                            onClick = { openSourceTile(src) }
+                        )
+                    }
+
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "genres_block") {
+                        Column(modifier = Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Popular Genres", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                popularGenres.forEach { genre ->
+                                    FilterChip(
+                                        selected = false,
+                                        onClick = { submitQuery(genre, forceFederatedIfEmpty = true) },
+                                        label = { Text(genre, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium) },
+                                        shape = CircleShape,
+                                        modifier = Modifier.height(32.dp)
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            }
             }
         } else {
             // INSIDE A SOURCE OR FEDERATED SEARCH
@@ -884,6 +926,14 @@ fun DiscoverScreen(
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(onClick = { fetchSource(activeSourceId, query, 1, federatedMode) }) {
                                     Text("Retry")
+                                }
+                                if (activeSource is DynamicJsonSource) {
+                                    OutlinedButton(onClick = {
+                                        editingExtSpec = activeSource.spec
+                                        showCustomBuilder = true
+                                    }) {
+                                        Text("Edit Source", maxLines = 1, softWrap = false)
+                                    }
                                 }
                                 if (browserCheckTarget != null) {
                                     Button(onClick = { showBrowserDialog = true }) {
@@ -1138,6 +1188,64 @@ fun DiscoverScreen(
                 }
             }
         )
+    }
+
+    if (showQuickGuide) {
+        QuickGuideSheet(onDismiss = { showQuickGuide = false })
+    }
+}
+
+@Composable
+private fun SourceHubTile(
+    src: NovelSource,
+    status: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    val accent = Color(src.meta.accentColorHex)
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(15.dp),
+        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+        modifier = Modifier
+            .height(102.dp)
+            .clip(RoundedCornerShape(15.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Box(modifier = Modifier.fillMaxSize().padding(8.dp)) {
+            HealthDot(status, modifier = Modifier.align(Alignment.TopEnd))
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                ExtensionIconAvatar(
+                    label = src.meta.iconLabel,
+                    accentColor = accent,
+                    iconUrl = src.meta.iconUrl,
+                    iconGlyph = src.meta.iconGlyph,
+                    size = 44.dp,
+                    cornerRadius = 13.dp
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = src.meta.shortName,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
     }
 }
 

@@ -34,7 +34,9 @@ class DynamicJsonSource(
         orderBys = spec.sorts.map { SourceFilterOption(it.label, it.value) },
         genreTags = spec.tags.map { SourceFilterOption(it.label, it.value) },
         supportsReviews = false,
-        webUrl = spec.normalizedBaseUrl()
+        webUrl = spec.normalizedBaseUrl(),
+        iconUrl = spec.resolvedIconUrl(),
+        iconGlyph = spec.iconGlyph
     )
 
     private val baseUrl = spec.normalizedBaseUrl()
@@ -107,11 +109,25 @@ class DynamicJsonSource(
         )
         val doc = Jsoup.parse(html, targetUrl)
 
-        val title = selectText(doc, spec.detailTitleSelector).ifBlank { novel.title }
-        val author = selectText(doc, spec.detailAuthorSelector).ifBlank { novel.author }
-        val cover = selectImageUrl(doc, spec.detailCoverSelector) ?: novel.coverUrl
-        val synopsis = selectText(doc, spec.detailSynopsisSelector).ifBlank { novel.synopsis }
-        val tagsCsv = selectTagList(doc, spec.detailTagsSelector).ifEmpty { novel.tags }.joinToString(",")
+        val title = selectText(doc, spec.detailTitleSelector)
+            .ifBlank { doc.selectFirst("meta[property=og:title]")?.attr("content")?.trim().orEmpty() }
+            .ifBlank { novel.title }
+        val author = selectText(doc, spec.detailAuthorSelector)
+            .ifBlank { selectText(doc, "[itemprop=author], a[href*='/author/'], a[href*='/authors/'], [rel=author], .author") }
+            .ifBlank { novel.author }
+        val cover = selectImageUrl(doc, spec.detailCoverSelector)
+            ?: selectImageUrl(doc, ".book img, .summary_image img, .book-cover img, .novel-cover img, .cover img, article img")
+            ?: doc.selectFirst("meta[property=og:image]")?.attr("content")?.trim()?.takeIf { it.isNotBlank() && !isPlaceholderImage(it) }?.let { resolveImageUrl(it) }
+            ?: novel.coverUrl
+        val synopsis = selectText(doc, spec.detailSynopsisSelector)
+            .ifBlank { selectText(doc, ".desc-text, .summary__content, .synopsis, .description, [itemprop=description]") }
+            .ifBlank { doc.selectFirst("meta[property=og:description]")?.attr("content")?.trim().orEmpty() }
+            .ifBlank { doc.selectFirst("meta[name=description]")?.attr("content")?.trim().orEmpty() }
+            .ifBlank { novel.synopsis }
+        val tagsCsv = selectTagList(doc, spec.detailTagsSelector)
+            .ifEmpty { selectTagList(doc, "[itemprop=genre], a[href*='/genre/'], a[href*='/genres/'], .genres a, .tags a") }
+            .ifEmpty { novel.tags }
+            .joinToString(",")
         val status = selectText(doc, spec.detailStatusSelector).ifBlank { novel.status }
         val rating = parseRating(selectText(doc, spec.detailRatingSelector)).takeIf { it > 0f } ?: novel.rating
 
@@ -212,9 +228,14 @@ class DynamicJsonSource(
 
             val extId = stableHash(href)
             val cover = selectImageUrl(card, spec.listCoverSelector)
-            val author = firstText(card, spec.listAuthorSelector).ifBlank { "Unknown Author" }
+                ?: selectImageUrl(card, "img, [style*='background-image']")
+            val author = firstText(card, spec.listAuthorSelector)
+                .ifBlank { firstText(card, "[class*=author], a[href*='/author/'], a[href*='/authors/']") }
+                .ifBlank { "Unknown Author" }
             val synopsis = firstText(card, spec.listSynopsisSelector)
+                .ifBlank { firstText(card, ".summary, .synopsis, .desc, .excerpt, p") }
             val tags = selectTagList(card, spec.listTagsSelector)
+                .ifEmpty { selectTagList(card, "a[href*='/genre/'], a[href*='/tag/']") }
             val rating = parseRating(firstText(card, spec.listRatingSelector))
             val chapterCount = parseChapterCount(firstText(card, spec.listChaptersSelector))
             val status = firstText(card, spec.listStatusSelector).ifBlank { "Ongoing" }
@@ -237,11 +258,43 @@ class DynamicJsonSource(
     }
 
     private fun parseChapters(doc: org.jsoup.nodes.Document): List<Pair<String, String>> {
-        if (spec.chapterItemSelector.isBlank()) return emptyList()
-        val elements = runCatching { doc.select(spec.chapterItemSelector) }.getOrElse { emptyList() }
+        if (spec.chapterItemSelector.isNotBlank()) {
+            val primary = extractChaptersFromSelector(doc, spec.chapterItemSelector, applySkip = true)
+            if (primary.isNotEmpty()) return primary
+        }
+        // Smart fallback 1: common chapter list containers
+        val containerFallback = extractChaptersFromSelector(
+            doc,
+            "#list-chapter a, .list-chapter a, .chapter-list a, ul.chapters a, .wp-manga-chapter a, .eplister a, #chapterlist a",
+            applySkip = false
+        )
+        if (containerFallback.isNotEmpty()) return containerFallback
+
+        // Smart fallback 2: same-host links containing chapter/ch-/episode patterns
+        val navNoise = Regex("\\b(next|prev|previous|first|last|latest|newest|login|sign in|register|comment)\\b", RegexOption.IGNORE_CASE)
+        val seen = mutableSetOf<String>()
+        return runCatching {
+            doc.select("a[href*='chapter'], a[href*='/ch-'], a[href*='/ch_'], a[href*='episode']")
+        }.getOrElse { emptyList() }.mapNotNull { linkEl ->
+            val rawHref = (linkEl.absUrl("href").ifBlank { linkEl.attr("href") }).trim()
+            if (rawHref.isBlank() || rawHref.startsWith("javascript:", ignoreCase = true) || rawHref == "#") return@mapNotNull null
+            if (!matchesHost(rawHref)) return@mapNotNull null
+            val title = linkEl.text().trim()
+            if (title.isBlank() || title.length > 140 || navNoise.containsMatchIn(title)) return@mapNotNull null
+            if (!seen.add(rawHref)) return@mapNotNull null
+            title to rawHref
+        }
+    }
+
+    private fun extractChaptersFromSelector(
+        doc: org.jsoup.nodes.Document,
+        selector: String,
+        applySkip: Boolean
+    ): List<Pair<String, String>> {
+        val elements = runCatching { doc.select(selector) }.getOrElse { emptyList() }
         val seenUrls = mutableSetOf<String>()
         return elements.mapNotNull { el ->
-            if (spec.skipChapterSelector.isNotBlank()) {
+            if (applySkip && spec.skipChapterSelector.isNotBlank()) {
                 val isSkipped = runCatching {
                     el.`is`(spec.skipChapterSelector) || el.selectFirst(spec.skipChapterSelector) != null
                 }.getOrDefault(false)
@@ -329,25 +382,42 @@ class DynamicJsonSource(
 
     private fun selectImageUrl(root: Element, selector: String): String? {
         if (selector.isBlank()) return null
-        val img = firstMatch(root, selector) ?: return null
+        val el = firstMatch(root, selector) ?: return null
+        val styleBg = Regex("url\\(['\"]?([^'\")]+)['\"]?\\)", RegexOption.IGNORE_CASE)
+            .find(el.attr("style"))?.groupValues?.getOrNull(1).orEmpty()
         val candidates = listOf(
-            img.absUrl("data-src").ifBlank { img.attr("data-src") },
-            img.absUrl("data-lazy-src").ifBlank { img.attr("data-lazy-src") },
-            img.absUrl("data-original").ifBlank { img.attr("data-original") },
-            img.absUrl("data-cfsrc").ifBlank { img.attr("data-cfsrc") },
-            img.attr("srcset").split(',').firstOrNull()?.trim()?.substringBefore(' ').orEmpty(),
-            img.absUrl("src").ifBlank { img.attr("src") }
+            el.absUrl("data-src").ifBlank { el.attr("data-src") },
+            el.absUrl("data-lazy-src").ifBlank { el.attr("data-lazy-src") },
+            el.absUrl("data-original").ifBlank { el.attr("data-original") },
+            el.absUrl("data-ll-src").ifBlank { el.attr("data-ll-src") },
+            el.absUrl("data-echo").ifBlank { el.attr("data-echo") },
+            el.absUrl("data-cfsrc").ifBlank { el.attr("data-cfsrc") },
+            el.absUrl("data-bg").ifBlank { el.attr("data-bg") },
+            el.attr("srcset").split(',').firstOrNull()?.trim()?.substringBefore(' ').orEmpty(),
+            el.absUrl("src").ifBlank { el.attr("src") },
+            styleBg,
+            el.attr("content")
         )
         return candidates.firstOrNull { raw ->
-            raw.isNotBlank() && !raw.startsWith("data:", ignoreCase = true)
-        }?.let { raw ->
-            when {
-                raw.startsWith("http://", ignoreCase = true) || raw.startsWith("https://", ignoreCase = true) -> raw
-                raw.startsWith("//") -> "https:$raw"
-                raw.startsWith("/") -> "$baseUrl$raw"
-                else -> "$baseUrl/$raw"
-            }
-        }
+            raw.isNotBlank() && !isPlaceholderImage(raw)
+        }?.let { resolveImageUrl(it) }
+    }
+
+    private fun isPlaceholderImage(raw: String): Boolean {
+        val lower = raw.lowercase()
+        return lower.startsWith("data:") ||
+            lower.contains("blank.") ||
+            lower.contains("loading.") ||
+            lower.contains("placeholder") ||
+            lower.contains("spinner") ||
+            lower.contains("1x1")
+    }
+
+    private fun resolveImageUrl(raw: String): String = when {
+        raw.startsWith("http://", ignoreCase = true) || raw.startsWith("https://", ignoreCase = true) -> raw
+        raw.startsWith("//") -> "https:$raw"
+        raw.startsWith("/") -> "$baseUrl$raw"
+        else -> "$baseUrl/$raw"
     }
 
     private fun parseRating(text: String): Float {

@@ -33,7 +33,7 @@ class RoyalRoadSource(
         supportsAudio = false,
         supportsSearch = true,
         healthCheckUrl = "https://www.royalroad.com/",
-        accentColorHex = 0xFF1E3A8AL,
+        accentColorHex = 0xFF5C85FFL,
         iconLabel = "RR",
         supportsReviews = true,
         webUrl = "https://www.royalroad.com",

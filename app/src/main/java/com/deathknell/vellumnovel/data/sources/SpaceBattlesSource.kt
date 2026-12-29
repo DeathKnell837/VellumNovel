@@ -23,8 +23,9 @@ class SpaceBattlesSource(
         supportsAudio = false,
         supportsSearch = true,
         healthCheckUrl = "$MAIN_URL/forums/original-fiction.48/",
-        accentColorHex = 0xFF4F7ACCL,
+        accentColorHex = 0xFF60A5FAL,
         iconLabel = "SB",
+        subtitleTag = "Web Serials",
         orderBys = listOf(
             SourceFilterOption("Latest Updates", "last_post_date"),
             SourceFilterOption("Most Liked", "first_post_reaction_score"),
