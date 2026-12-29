@@ -448,11 +448,11 @@ internal class ReaderState(
             // Let the frame that is under way finish, so the rows and what was laid out agree.
             withFrameNanos { }
             previousMissing = previousRef != null && previous == null
-            setWindow(listOfNotNull(previous, here, next))
+            holdChapters(listOfNotNull(previous, here, next))
         }
     }
 
-    private fun setWindow(chapters: List<LoadedChapter>) {
+    private fun holdChapters(chapters: List<LoadedChapter>) {
         val newRows = rowsOf(chapters)
         if (!paged && rows.isNotEmpty()) {
             val places = HashMap<Long, Int>(newRows.size * 2)
