@@ -282,7 +282,13 @@ fun VellumNavGraph(
                                 novelId = entry.arguments?.getString("novelId").orEmpty(),
                                 initialChapterIndex = entry.arguments?.getInt("chapterIndex") ?: 0,
                                 onBack = back,
-                                onMessage = message
+                                onMessage = message,
+                                onOpenBook = {
+                                    nav.navigate(Routes.detail(entry.arguments?.getString("novelId").orEmpty())) {
+                                        popUpTo(entry.destination.id) { inclusive = true }
+                                        launchSingleTop = true
+                                    }
+                                }
                             )
                         }
                     }

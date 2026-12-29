@@ -1,10 +1,10 @@
 package com.deathknell.vellumnovel.data.engine
 
 import com.deathknell.vellumnovel.data.local.CategoryEntity
-import com.deathknell.vellumnovel.data.local.CustomFeedEntity
 import com.deathknell.vellumnovel.data.local.ReplaceRuleEntity
 import com.deathknell.vellumnovel.data.local.VellumDatabase
 
+/** Puts the shelves and a few example text swaps into an empty app. No books, feeds or sources. */
 object SampleLibrarySeeder {
 
     suspend fun seedIfNeeded(db: VellumDatabase) {
@@ -24,7 +24,7 @@ object SampleLibrarySeeder {
             db.replaceRuleDao().insertAll(
                 listOf(
                     ReplaceRuleEntity(
-                        label = "Expand 'ch.' shorthand",
+                        label = "Write \"ch.\" as \"Chapter\"",
                         pattern = "\\bch\\.\\s*(\\d+)",
                         replacement = "Chapter $1",
                         isRegex = true,
@@ -32,7 +32,7 @@ object SampleLibrarySeeder {
                         enabled = false
                     ),
                     ReplaceRuleEntity(
-                        label = "Normalize smart apostrophe",
+                        label = "Turn ` into a normal apostrophe",
                         pattern = "`",
                         replacement = "’",
                         isRegex = false,
@@ -40,25 +40,12 @@ object SampleLibrarySeeder {
                         enabled = false
                     ),
                     ReplaceRuleEntity(
-                        label = "Strip bracketed Translator Notes",
+                        label = "Remove translator notes in brackets",
                         pattern = "\\[(?:TL|TN):[^\\]]*\\]",
                         replacement = "",
                         isRegex = true,
                         ignoreCase = true,
                         enabled = false
-                    )
-                )
-            )
-        }
-
-        if (db.customFeedDao().count() == 0) {
-            db.customFeedDao().insertAll(
-                listOf(
-                    CustomFeedEntity(
-                        name = "Royal Road: Mother of Learning",
-                        url = "https://www.royalroad.com/fiction/syndication/21220",
-                        feedType = "RSS",
-                        enabled = true
                     )
                 )
             )

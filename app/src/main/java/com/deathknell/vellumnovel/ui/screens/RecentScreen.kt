@@ -102,7 +102,7 @@ fun RecentScreen(
 
     fun check() {
         container.appScope.launch {
-            val count = container.libraryRepository.checkAllLibraryUpdates()
+            val count = container.libraryRepository.checkAllLibraryUpdates().sumOf { it.newChapters }
             onMessage(if (count > 0) "${chaptersText(count)} found" else "No new chapters found")
         }
     }

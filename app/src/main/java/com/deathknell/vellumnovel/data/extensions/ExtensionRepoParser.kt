@@ -1,10 +1,12 @@
 package com.deathknell.vellumnovel.data.extensions
 
 import kotlinx.serialization.encodeToString
+import com.deathknell.vellumnovel.data.network.PlainException
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
 import org.jsoup.Jsoup
 import java.net.URI
 
@@ -23,64 +25,38 @@ object ExtensionRepoParser {
         parsed.copy(id = parsed.normalizedId(), baseUrl = parsed.normalizedBaseUrl())
     }
 
-    fun parseRepoPayload(rawJson: String, fallbackName: String = "Custom Repo"): Result<ExtensionRepoIndex> = runCatching {
-        val trimmed = rawJson.trim()
-        require(trimmed.isNotEmpty()) { "JSON payload is empty." }
-
-        val element = json.parseToJsonElement(trimmed)
-        when (element) {
-            is JsonArray -> {
-                // Detect Tachiyomi/Mihon APK extension repos clearly
-                val firstObj = element.firstOrNull { it is JsonObject }?.jsonObject
-                if (firstObj != null && (firstObj.containsKey("apk") || firstObj.containsKey("pkg"))) {
-                    throw IllegalArgumentException(
-                        "That looks like a Tachiyomi/Mihon APK repo. VellumNovel uses safe, lightweight JSON source repos (no APK installs). Use '+ Custom' to add a site directly or import a VellumNovel JSON repo."
-                    )
-                }
-                // Detect LNReader JS plugin repos clearly
-                if (firstObj != null && (firstObj.containsKey("pluginUrl") ||
-                        (firstObj.containsKey("site") && firstObj["url"]?.toString()?.contains(".js") == true))
-                ) {
-                    throw IllegalArgumentException(
-                        "That looks like an LNReader JavaScript plugin repo. VellumNovel uses declarative JSON specs (no JS execution). Use '+ Custom' (Auto-Detect / Madara preset) or a VellumNovel JSON repo."
-                    )
-                }
-                val specs = json.decodeFromString<List<VellumExtensionSpec>>(trimmed)
-                val valid = sanitizeSpecs(specs)
-                require(valid.isNotEmpty()) { "No valid VellumNovel sources found in JSON array." }
-                ExtensionRepoIndex(name = fallbackName, sources = valid)
-            }
-            is JsonObject -> {
-                when {
-                    element.containsKey("sources") -> {
-                        val idx = json.decodeFromString<ExtensionRepoIndex>(trimmed)
-                        val valid = sanitizeSpecs(idx.sources)
-                        require(valid.isNotEmpty()) { "Repository index has no valid sources." }
-                        idx.copy(
-                            name = idx.name.ifBlank { fallbackName },
-                            sources = valid
-                        )
-                    }
-                    element.containsKey("baseUrl") && element.containsKey("name") -> {
-                        val single = json.decodeFromString<VellumExtensionSpec>(trimmed)
-                        val valid = sanitizeSpecs(listOf(single))
-                        require(valid.isNotEmpty()) { "Source spec is missing a valid name or URL." }
-                        ExtensionRepoIndex(
-                            name = single.name.ifBlank { fallbackName },
-                            description = single.description,
-                            sources = valid
-                        )
-                    }
-                    else -> {
-                        throw IllegalArgumentException(
-                            "Unrecognized JSON format. Expected a VellumNovel repo index ({ \"sources\": [...] }), a source array, or a single source spec."
-                        )
-                    }
-                }
-            }
-            else -> throw IllegalArgumentException("Invalid JSON root element.")
+    /** Reads a source file: a list of sources, or just one. */
+    fun parseRepoPayload(rawJson: String, fallbackName: String = "Your list"): Result<ExtensionRepoIndex> = runCatching {
+        val root = try {
+            json.parseToJsonElement(rawJson.trimStart('\uFEFF').trim())
+        } catch (e: SerializationException) {
+            throw PlainException(NOT_A_SOURCE, cause = e)
         }
+        val index = try {
+            when {
+                root is JsonArray -> {
+                    val first = root.firstOrNull { it is JsonObject } as? JsonObject
+                    val forAnotherApp = first != null && ("apk" in first || "pkg" in first || "pluginUrl" in first ||
+                        ("site" in first && first["url"]?.toString()?.contains(".js") == true))
+                    if (forAnotherApp) throw PlainException("That is an add-on for another reader app. It doesn't work here.")
+                    ExtensionRepoIndex(name = fallbackName, sources = json.decodeFromJsonElement<List<VellumExtensionSpec>>(root))
+                }
+                root is JsonObject && "sources" in root -> json.decodeFromJsonElement<ExtensionRepoIndex>(root)
+                root is JsonObject && "baseUrl" in root && "name" in root -> {
+                    val single = json.decodeFromJsonElement<VellumExtensionSpec>(root)
+                    ExtensionRepoIndex(name = single.name, description = single.description, sources = listOf(single))
+                }
+                else -> throw PlainException(NOT_A_SOURCE)
+            }
+        } catch (e: SerializationException) {
+            throw PlainException(NOT_A_SOURCE, cause = e)
+        }
+        val valid = sanitizeSpecs(index.sources)
+        if (valid.isEmpty()) throw PlainException(NOT_A_SOURCE)
+        index.copy(name = index.name.ifBlank { fallbackName }, sources = valid)
     }
+
+    const val NOT_A_SOURCE = "That isn't a source file for this app. Ask the person who shared it for the right one."
 
     private fun sanitizeSpecs(specs: List<VellumExtensionSpec>): List<VellumExtensionSpec> =
         specs.mapNotNull { spec ->
