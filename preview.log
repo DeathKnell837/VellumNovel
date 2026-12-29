@@ -1,0 +1,63 @@
+> Task :app:buildKotlinToolingMetadata
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:preBuild UP-TO-DATE
+> Task :app:prePreviewBuild UP-TO-DATE
+> Task :app:generatePreviewBuildConfig FROM-CACHE
+> Task :app:generatePreviewResValues FROM-CACHE
+> Task :app:checkPreviewAarMetadata
+> Task :app:mapPreviewSourceSetPaths
+> Task :app:generatePreviewResources FROM-CACHE
+> Task :app:mergePreviewResources FROM-CACHE
+> Task :app:packagePreviewResources FROM-CACHE
+> Task :app:parsePreviewLocalResources FROM-CACHE
+> Task :app:createPreviewCompatibleScreenManifests
+> Task :app:extractDeepLinksPreview FROM-CACHE
+> Task :app:processPreviewMainManifest FROM-CACHE
+> Task :app:processPreviewManifest FROM-CACHE
+> Task :app:processPreviewManifestForPackage FROM-CACHE
+> Task :app:processPreviewResources FROM-CACHE
+> Task :app:javaPreCompilePreview FROM-CACHE
+> Task :app:extractProguardFiles
+> Task :app:mergePreviewJniLibFolders
+> Task :app:mergePreviewNativeLibs
+
+> Task :app:stripPreviewDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so, libdatastore_shared_counter.so.
+
+> Task :app:checkPreviewDuplicateClasses
+> Task :app:extractPreviewNativeSymbolTables FROM-CACHE
+> Task :app:mergePreviewNativeDebugMetadata NO-SOURCE
+> Task :app:mergePreviewArtProfile
+> Task :app:mergePreviewStartupProfile
+> Task :app:mergePreviewShaders
+> Task :app:compilePreviewShaders NO-SOURCE
+> Task :app:generatePreviewAssets UP-TO-DATE
+> Task :app:mergePreviewAssets
+> Task :app:compressPreviewAssets FROM-CACHE
+> Task :app:extractPreviewVersionControlInfo
+> Task :app:optimizePreviewResources FROM-CACHE
+> Task :app:collectPreviewDependencies
+> Task :app:sdkPreviewDependencyData
+> Task :app:validateSigningPreview
+> Task :app:writePreviewAppMetadata
+> Task :app:writePreviewSigningConfigVersions
+> Task :app:kspPreviewKotlin
+> Task :app:compilePreviewKotlin
+> Task :app:compilePreviewJavaWithJavac
+> Task :app:generatePreviewLintVitalReportModel
+> Task :app:mergePreviewGeneratedProguardFiles
+> Task :app:processPreviewJavaRes
+> Task :app:expandPreviewArtProfileWildcards
+> Task :app:mergePreviewJavaResource
+> Task :app:lintVitalAnalyzePreview
+> Task :app:minifyPreviewWithR8
+> Task :app:lintVitalReportPreview
+> Task :app:lintVitalPreview
+> Task :app:compilePreviewArtProfile
+> Task :app:packagePreview
+> Task :app:createPreviewApkListingFileRedirect
+> Task :app:assemblePreview
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1798564706780.json
+
+BUILD SUCCESSFUL in 3m 13s
+49 actionable tasks: 34 executed, 15 from cache
