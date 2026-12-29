@@ -8,6 +8,7 @@ import com.deathknell.vellumnovel.data.local.ChapterEntity
 import com.deathknell.vellumnovel.data.local.ContentRating
 import com.deathknell.vellumnovel.data.local.NovelEntity
 import com.deathknell.vellumnovel.data.local.VellumDatabase
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -184,7 +185,9 @@ class ContentRatingPhoneTest {
         val first = (System.nanoTime() - from) / 1_000_000
         withTimeout(120_000) { repo.waiting.first { it == 0 } }
         val all = (System.nanoTime() - from) / 1_000_000
-        println("SORTING SPEED: first look ${first / 4} ms a book, full read ${(all - first) / 4} ms a book of 1500 chapters, ${page.length} letters each")
+        val line = "First look ${first / 4} ms a book, full read ${(all - first) / 4} ms a book of 1500 chapters, ${page.length} letters each"
+        val cwd = File(System.getProperty("user.dir") ?: ".")
+        File(if (cwd.name == "app") cwd else File(cwd, "app"), "build/pictures").apply { mkdirs() }.resolve("content_speed.txt").writeText(line)
         assertTrue(all < 120_000)
     }
 }

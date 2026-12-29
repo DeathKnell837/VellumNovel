@@ -79,8 +79,8 @@ fun ContentScreen(
                 if (scan.running) Progress(scan, onStop = repo::cancelScan)
                 else if (waiting > 0) Waiting(waiting, started = counts.unchecked < counts.all, onStart = { repo.startScan() })
             }
-            item(key = "counts") {
-                Counts(counts) {
+            if (counts.unchecked < counts.all) item(key = "counts") {
+                Counts(counts, showUnchecked = scan.running) {
                     repo.reviewStart = it
                     onReview()
                 }
@@ -202,7 +202,7 @@ private fun Progress(scan: ContentScanState, onStop: () -> Unit) {
                 if (scan.closer) "The first answers are in. Now it reads the books that looked clean from start to end. You can keep reading."
                 else "First some chapters of every book. You can keep reading, or close the app and go on later."
             )
-            SecondButton("Stop", onStop)
+            SecondButton("Stop", onStop, Modifier.fillMaxWidth())
         }
     }
 }
@@ -212,23 +212,22 @@ private fun Waiting(count: Int, started: Boolean, onStart: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         MainButton(if (started) "Go on sorting" else "Sort my books", onStart, Modifier.fillMaxWidth())
         HelpText(
-            when {
-                count == 1 -> "1 book has not been fully checked yet."
-                else -> "$count books have not been fully checked yet."
-            }
+            if (!started) "You can keep reading while it runs."
+            else if (count == 1) "1 book is not fully checked yet."
+            else "$count books are not fully checked yet."
         )
     }
 }
 
 @Composable
-private fun Counts(counts: RatingCounts, onOpen: (ContentRating) -> Unit) {
+private fun Counts(counts: RatingCounts, showUnchecked: Boolean, onOpen: (ContentRating) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Count(counts.nsfw, ContentRating.NSFW, Modifier.weight(1f), onOpen)
             Count(counts.safe, ContentRating.SAFE, Modifier.weight(1f), onOpen)
             Count(counts.unsure, ContentRating.UNSURE, Modifier.weight(1f), onOpen)
         }
-        if (counts.unchecked > 0) HelpText("${counts.unchecked} not checked yet.")
+        if (showUnchecked && counts.unchecked > 0) HelpText("${counts.unchecked} not checked yet.")
     }
 }
 

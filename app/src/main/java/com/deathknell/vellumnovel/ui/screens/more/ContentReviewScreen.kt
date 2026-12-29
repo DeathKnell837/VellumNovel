@@ -3,7 +3,6 @@ package com.deathknell.vellumnovel.ui.screens.more
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,7 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
@@ -40,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,12 +53,11 @@ import com.deathknell.vellumnovel.ui.components.BackHeader
 import com.deathknell.vellumnovel.ui.components.Dimens
 import com.deathknell.vellumnovel.ui.components.HelpText
 import com.deathknell.vellumnovel.ui.components.NovelCover
-import com.deathknell.vellumnovel.ui.components.Pill
 import com.deathknell.vellumnovel.ui.components.SecondButton
 import com.deathknell.vellumnovel.ui.components.label
 import kotlinx.coroutines.launch
 
-private class Answered(val text: String, val before: Map<String, String?>)
+private class Answered(val answer: String, val books: String, val before: Map<String, String?>)
 
 private val GROUPS = listOf(ContentRating.UNSURE, ContentRating.NSFW, ContentRating.SAFE)
 
@@ -96,7 +95,7 @@ fun ContentReviewScreen(
         val name = if (ids.size == 1) books?.firstOrNull { it.id in ids }?.title.orEmpty() else "${ids.size} books"
         scope.launch {
             val before = repo.setUserChoice(ids, choice)
-            answered = Answered(if (choice == null) "$name: back to the app's answer" else "$name: ${choice.label()}", before)
+            answered = Answered(if (choice == null) "Back to the app's answer" else "Marked as ${choice.label()}", name, before)
         }
         leaveSelecting()
     }
@@ -119,23 +118,19 @@ fun ContentReviewScreen(
             }
         )
         Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Dimens.Page, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.Page, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             GROUPS.forEach { g ->
-                Pill(
-                    text = g.label(),
-                    selected = g == group,
-                    count = when (g) {
-                        ContentRating.UNSURE -> counts.unsure
-                        ContentRating.NSFW -> counts.nsfw
-                        else -> counts.safe
-                    },
-                    onClick = {
-                        group = g
-                        leaveSelecting()
-                    }
-                )
+                val count = when (g) {
+                    ContentRating.UNSURE -> counts.unsure
+                    ContentRating.NSFW -> counts.nsfw
+                    else -> counts.safe
+                }
+                GroupTab(g.label(), count, g == group, Modifier.weight(1f)) {
+                    group = g
+                    leaveSelecting()
+                }
             }
         }
         LazyColumn(
@@ -181,13 +176,16 @@ fun ContentReviewScreen(
         } else answered?.let { last ->
             BottomPanel {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        last.text,
-                        style = MaterialTheme.typography.bodyLarge,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }
-                    )
+                    Column(Modifier.weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+                        Text(last.answer, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            last.books,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     TextButton(
                         onClick = {
                             scope.launch { repo.undoChoices(last.before) }
@@ -197,6 +195,22 @@ fun ContentReviewScreen(
                     ) { Text("Undo") }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun GroupTab(label: String, count: Int, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    Surface(
+        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+        shape = shape,
+        modifier = modifier.clip(shape).selectable(selected = selected, role = Role.Tab, onClick = onClick)
+    ) {
+        Column(Modifier.heightIn(min = 60.dp).padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("$count", style = MaterialTheme.typography.titleMedium)
+            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
         }
     }
 }
@@ -233,9 +247,9 @@ private fun ReviewCard(
                     .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = if (selecting) 14.dp else 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                NovelCover(novel, Modifier.size(width = 64.dp, height = 96.dp), cornerRadius = 10.dp, compactThumbnail = true)
+                NovelCover(novel, Modifier.size(width = 76.dp, height = 114.dp), cornerRadius = 10.dp, compactThumbnail = true)
                 // The same height for most books, so the buttons of the next one arrive under the same thumb.
-                Column(Modifier.weight(1f).heightIn(min = 96.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.weight(1f).heightIn(min = 114.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(novel.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(
                         text = if (own) "This is your own answer." else rating?.reasons?.replace('\n', ' ').orEmpty(),
