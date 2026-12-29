@@ -112,7 +112,6 @@ import com.deathknell.vellumnovel.ui.components.NovelCover
 import com.deathknell.vellumnovel.ui.components.NsfwTag
 import com.deathknell.vellumnovel.ui.components.Pill
 import com.deathknell.vellumnovel.ui.components.SecondButton
-import com.deathknell.vellumnovel.ui.components.SmallTag
 import com.deathknell.vellumnovel.ui.components.SourceBrowserDialog
 import com.deathknell.vellumnovel.ui.components.TabHeader
 import com.deathknell.vellumnovel.ui.components.VellumSheet
@@ -901,16 +900,12 @@ private fun BookRow(
                 overflow = TextOverflow.Ellipsis
             )
             if (showAuthor) QuietLine(authorOf(book) ?: "Author not known")
-            QuietLine(rowFactsLine(book))
-            if (showsProgress(book)) ProgressLine(book.progressFraction, Modifier.padding(top = 2.dp, end = 8.dp))
-            val isNsfw = showTag && book.id in LocalContentLook.current.nsfwIds
-            val online = !SourceNames.isOnPhone(book.sourceId)
-            if (isNsfw || online) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (isNsfw) NsfwTag(book.id)
-                    if (online) SmallTag(SourceNames.of(book.sourceId))
-                }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                QuietLine(rowFactsLine(book), Modifier.weight(1f, fill = false))
+                if (showTag) NsfwTag(book.id)
             }
+            if (showsProgress(book)) ProgressLine(book.progressFraction, Modifier.padding(top = 2.dp, end = 8.dp))
+            if (!SourceNames.isOnPhone(book.sourceId)) QuietLine(SourceNames.of(book.sourceId))
         }
         if (selecting) {
             SelectMark(selected, Modifier.padding(horizontal = 12.dp))
@@ -923,8 +918,8 @@ private fun BookRow(
 }
 
 @Composable
-private fun QuietLine(text: String) {
-    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun QuietLine(text: String, modifier: Modifier = Modifier) {
+    Text(text, modifier = modifier, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable
