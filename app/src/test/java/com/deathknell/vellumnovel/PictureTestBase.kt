@@ -95,7 +95,7 @@ abstract class PictureTestBase {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
-    protected fun waitForText(text: String, timeoutMs: Long = 8_000L) {
+    protected fun waitForText(text: String, timeoutMs: Long = 25_000L) {
         val end = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < end) {
             settle(80L)

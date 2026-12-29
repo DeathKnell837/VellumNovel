@@ -6,6 +6,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
@@ -27,6 +29,9 @@ object TitleChanges {
     private val _toShow = MutableStateFlow<List<TitleChange>>(emptyList())
     val toShow: StateFlow<List<TitleChange>> = _toShow.asStateFlow()
 
+    /** The one-off tidy and a tap on "Put them back" can meet, and both rewrite the same file. */
+    private val turns = Mutex()
+
     private fun file(context: Context) = File(context.filesDir, "title_changes.json")
 
     private fun read(file: File): Saved = runCatching { Json.decodeFromString<Saved>(file.readText()) }.getOrDefault(Saved())
@@ -43,13 +48,15 @@ object TitleChanges {
     }
 
     suspend fun save(context: Context, changes: List<TitleChange>) = withContext(Dispatchers.IO) {
-        val known = read(file(context)).changes
-        write(file(context), Saved(known + changes.filter { new -> known.none { it.novelId == new.novelId } }))
+        turns.withLock {
+            val known = read(file(context)).changes
+            write(file(context), Saved(known + changes.filter { new -> known.none { it.novelId == new.novelId } }))
+        }
         load(context)
     }
 
     suspend fun markSeen(context: Context) = withContext(Dispatchers.IO) {
-        write(file(context), read(file(context)).copy(seen = true))
+        turns.withLock { write(file(context), read(file(context)).copy(seen = true)) }
         _toShow.value = emptyList()
     }
 

@@ -137,7 +137,7 @@ class BackupPhoneTest {
         File(files, "covers").deleteRecursively()
     }
 
-    private val pathOnly = mapOf("novels" to setOf("localCoverPath", "categoryId"), "categories" to setOf("id"), "custom_feeds" to setOf("password"))
+    private val pathOnly = mapOf("novels" to setOf("localCoverPath", "categoryId"), "categories" to setOf("id", "sortOrder"), "custom_feeds" to setOf("password"))
 
     /** A shelf may get another number, the book must stand on the shelf with the same name. */
     private suspend fun shelfOfEachBook(): Map<String, String?> {

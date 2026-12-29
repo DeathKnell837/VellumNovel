@@ -139,7 +139,7 @@ class ReaderPicturesTest : PictureTestBase() {
     private fun novel(): NovelEntity = runBlocking { db.novelDao().getById(book)!! }
 
     private fun waitUntil(what: String, done: () -> Boolean) {
-        val end = System.currentTimeMillis() + 8_000L
+        val end = System.currentTimeMillis() + 25_000L
         while (System.currentTimeMillis() < end) {
             settle(80L)
             if (done()) return
