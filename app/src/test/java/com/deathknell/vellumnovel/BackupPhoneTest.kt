@@ -82,6 +82,9 @@ class BackupPhoneTest {
         }
     }
 
+    /** The made-up books start with made-up numbers of chapters. A real library has the real ones. */
+    private suspend fun countChapters() = db.novelDao().getAllOnce().forEach { db.novelDao().refreshChapterCounts(it.id) }
+
     /** 60 books, one of them with 1500 chapters, and something in every other table. */
     private suspend fun bigLibrary(): List<String> {
         val ids = DemoLibrary.seed(db, 60, chaptersEach = 40)
@@ -114,6 +117,7 @@ class BackupPhoneTest {
         db.customFeedDao().insertAll(listOf(CustomFeedEntity(name = "My shelf", url = "https://example.org/feed", username = "me", password = "secret")))
         db.extensionRepoDao().upsert(ExtensionRepoEntity(name = "Mine", url = "https://example.org/list"))
         db.installedExtensionDao().upsertAll(listOf(InstalledExtensionEntity(id = "ext_mine", name = "Mine", baseUrl = "https://example.org", specJson = "{\"a\":1}", installedAt = 1L, updatedAt = 1L)))
+        countChapters()
         return ids
     }
 
@@ -190,7 +194,11 @@ class BackupPhoneTest {
     }
 
     @Test fun stoppingHalfwayLeavesWholeBooksOrTheOldLibrary() = runBlocking {
-        DemoLibrary.seed(db, 40, chaptersEach = 60)
+        val made = DemoLibrary.seed(db, 40, chaptersEach = 60)
+        // Text that doesn't pack small, or the whole file is read before the first book is in.
+        val random = kotlin.random.Random(7)
+        for (id in made) db.chapterDao().upsertAll(db.chapterDao().getChaptersOnce(id).map { c -> c.copy(cleanedContent = String(CharArray(3_000) { 'a' + random.nextInt(26) })) })
+        countChapters()
         val whole = everything()
         val file = save("stop.zip")
 
