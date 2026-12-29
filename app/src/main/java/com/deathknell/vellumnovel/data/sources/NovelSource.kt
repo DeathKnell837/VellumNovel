@@ -59,14 +59,42 @@ data class RemoteChapterRef(
 data class RemoteNovelDetails(
     val novel: NovelEntity,
     val chapters: List<RemoteChapterRef>,
-    val richStats: NovelRichStats? = null
+    val richStats: NovelRichStats? = null,
+    /** The site's own mature mark. Null when the site doesn't say. */
+    val mature: Boolean? = null
 )
+
+/** What Discover asks a source for. A source does as much of it as the site allows. */
+data class DiscoverQuery(
+    val page: Int = 1,
+    val sort: DiscoverSort = DiscoverSort.POPULAR,
+    val completedOnly: Boolean = false,
+    /** Lower-case tag names as people say them, such as "psychological" or "time loop". Any may match. */
+    val anyTags: List<String> = emptyList(),
+    val withoutTags: List<String> = emptyList(),
+    val minChapters: Int = 0
+)
+
+enum class DiscoverSort(val displayName: String) {
+    POPULAR("Most popular"),
+    TOP_RATED("Best rated"),
+    NEWEST("Newest")
+}
+
+/**
+ * [applied] says which wishes the site itself took care of ("completed", "tags", "withoutTags",
+ * "minChapters"), so the caller knows what is left to check from each novel's own details.
+ */
+data class DiscoverPage(val novels: List<NovelEntity>, val applied: Set<String> = emptySet(), val hasMore: Boolean = true)
 
 interface NovelSource {
     val meta: SourceMeta
     suspend fun browse(page: Int = 1): List<NovelEntity>
     suspend fun browseFiltered(page: Int = 1, orderBy: String? = null, tag: String? = null): List<NovelEntity> = browse(page)
     suspend fun search(query: String, page: Int = 1): List<NovelEntity>
+    suspend fun discover(query: DiscoverQuery): DiscoverPage = DiscoverPage(browse(query.page))
+    /** The site's own mature mark on a novel from a list, when the list shows it. */
+    fun isMature(novel: NovelEntity): Boolean? = null
     suspend fun loadDetails(novel: NovelEntity): RemoteNovelDetails
     suspend fun loadReviews(novel: NovelEntity, page: Int = 1): List<NovelReview> = emptyList()
     suspend fun fetchChapterRaw(novel: NovelEntity, chapter: ChapterEntity): String
