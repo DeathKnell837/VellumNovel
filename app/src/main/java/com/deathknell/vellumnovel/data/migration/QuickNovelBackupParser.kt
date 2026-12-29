@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -128,7 +129,7 @@ object QuickNovelBackupParser {
         dsStrings["download_settings/CUSTOM_CATEGORIES"]?.let { raw ->
             parseUnwrappedJsonElement(raw, maxDepth = 3)?.let { it as? JsonArray }?.forEach { el ->
                 val obj = el as? JsonObject ?: return@forEach
-                val id = obj["id"]?.jsonPrimitive?.intOrNull ?: return@forEach
+                val id = (obj["id"] as? JsonPrimitive)?.intOrNull ?: return@forEach
                 val name = obj["name"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() } ?: return@forEach
                 if (!categoriesById.containsKey(id)) {
                     categoriesById[id] = QuickNovelCategory(id, name, isSystem = false)
@@ -171,6 +172,8 @@ object QuickNovelBackupParser {
             var downloadedCount: Int = 0,
             var readTypeId: Int = 0,
             var cachedTimeMs: Long = 0L,
+            /** The other app never said which shelf, it only had the book downloaded. */
+            var shelfGuessed: Boolean = false,
             var localFilePath: String? = null
         )
 
@@ -193,19 +196,19 @@ object QuickNovelBackupParser {
                 val id = key.removePrefix("result_bookmarked/").toIntOrNull() ?: continue
                 val obj = parseUnwrappedJsonElement(rawVal)?.let { it as? JsonObject } ?: continue
                 val item = byId.getOrPut(id) { MutableNovel(id) }
-                item.title = obj["name"]?.jsonPrimitive?.content.orEmpty().ifBlank { item.title }
-                item.author = obj["author"]?.jsonPrimitive?.content.orEmpty().ifBlank { item.author }
-                item.apiName = obj["apiName"]?.jsonPrimitive?.content.orEmpty().ifBlank { item.apiName }
-                item.sourceUrl = obj["source"]?.jsonPrimitive?.content.orEmpty().ifBlank { item.sourceUrl }
-                item.coverUrl = obj["poster"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() } ?: item.coverUrl
-                item.synopsis = obj["synopsis"]?.jsonPrimitive?.content.orEmpty().ifBlank { item.synopsis }
-                val ratingRaw = obj["rating"]?.jsonPrimitive?.intOrNull
+                item.title = obj.text("name").ifBlank { item.title }
+                item.author = obj.text("author").ifBlank { item.author }
+                item.apiName = obj.text("apiName").ifBlank { item.apiName }
+                item.sourceUrl = obj.text("source").ifBlank { item.sourceUrl }
+                item.coverUrl = obj.text("poster").takeIf { it.isNotBlank() } ?: item.coverUrl
+                item.synopsis = obj.text("synopsis").ifBlank { item.synopsis }
+                val ratingRaw = (obj["rating"] as? JsonPrimitive)?.intOrNull
                 if (ratingRaw != null && ratingRaw > 0) item.rating5 = normalizeRating(ratingRaw)
-                val total = obj["totalChapters"]?.jsonPrimitive?.intOrNull ?: 0
+                val total = (obj["totalChapters"] as? JsonPrimitive)?.intOrNull ?: 0
                 if (total > item.totalChapters) item.totalChapters = total
-                val cachedMs = obj["cachedTime"]?.jsonPrimitive?.longOrNull ?: 0L
+                val cachedMs = (obj["cachedTime"] as? JsonPrimitive)?.longOrNull ?: 0L
                 if (cachedMs > item.cachedTimeMs) item.cachedTimeMs = cachedMs
-                (obj["tags"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.content.takeIf(String::isNotBlank) }?.let {
+                (obj["tags"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank) }?.let {
                     if (it.isNotEmpty()) item.tags = it.toMutableList()
                 }
                 if (item.readTypeId == 0) item.readTypeId = 1 // Default Plan to Read if bookmark exists without state
@@ -218,22 +221,25 @@ object QuickNovelBackupParser {
                 val id = key.removePrefix("downloads_data/").toIntOrNull() ?: continue
                 val obj = parseUnwrappedJsonElement(rawVal)?.let { it as? JsonObject } ?: continue
                 val item = byId.getOrPut(id) { MutableNovel(id) }
-                if (item.title.isBlank()) item.title = obj["name"]?.jsonPrimitive?.content.orEmpty()
-                if (item.author.isBlank()) item.author = obj["author"]?.jsonPrimitive?.content.orEmpty()
-                if (item.apiName == "QuickNovel") item.apiName = obj["apiName"]?.jsonPrimitive?.content.orEmpty().ifBlank { "QuickNovel" }
-                if (item.sourceUrl.isBlank()) item.sourceUrl = obj["source"]?.jsonPrimitive?.content.orEmpty()
-                if (item.coverUrl.isNullOrBlank()) item.coverUrl = obj["posterUrl"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
-                if (item.synopsis.isBlank()) item.synopsis = obj["synopsis"]?.jsonPrimitive?.content.orEmpty()
-                if (item.rating5 == 0f) item.rating5 = normalizeRating(obj["rating"]?.jsonPrimitive?.intOrNull)
+                if (item.title.isBlank()) item.title = obj.text("name")
+                if (item.author.isBlank()) item.author = obj.text("author")
+                if (item.apiName == "QuickNovel") item.apiName = obj.text("apiName").ifBlank { "QuickNovel" }
+                if (item.sourceUrl.isBlank()) item.sourceUrl = obj.text("source")
+                if (item.coverUrl.isNullOrBlank()) item.coverUrl = obj.text("posterUrl").takeIf { it.isNotBlank() }
+                if (item.synopsis.isBlank()) item.synopsis = obj.text("synopsis")
+                if (item.rating5 == 0f) item.rating5 = normalizeRating((obj["rating"] as? JsonPrimitive)?.intOrNull)
                 if (item.tags.isEmpty()) {
-                    (obj["tags"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.content.takeIf(String::isNotBlank) }?.let {
+                    (obj["tags"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank) }?.let {
                         item.tags.addAll(it)
                     }
                 }
-                val lastDl = obj["lastDownloaded"]?.jsonPrimitive?.longOrNull ?: 0L
-                val lastUp = obj["lastUpdated"]?.jsonPrimitive?.longOrNull ?: 0L
+                val lastDl = (obj["lastDownloaded"] as? JsonPrimitive)?.longOrNull ?: 0L
+                val lastUp = (obj["lastUpdated"] as? JsonPrimitive)?.longOrNull ?: 0L
                 item.cachedTimeMs = maxOf(item.cachedTimeMs, lastDl, lastUp)
-                if (item.readTypeId == 0) item.readTypeId = 5 // Downloaded books default to Reading
+                if (item.readTypeId == 0) {
+                    item.readTypeId = 5
+                    item.shelfGuessed = true
+                }
             } else if (key.startsWith("downloads_total/")) {
                 val id = key.removePrefix("downloads_total/").toIntOrNull() ?: continue
                 val total = parseUnwrappedInt(rawVal) ?: 0
@@ -252,28 +258,28 @@ object QuickNovelBackupParser {
         // Step 4: NeoQN authoritative Room DB "novels" array
         neoNovelsArray?.forEach { el ->
             val obj = el as? JsonObject ?: return@forEach
-            val bookmarkType = obj["bookmarkType"]?.jsonPrimitive?.intOrNull ?: 0
+            val bookmarkType = (obj["bookmarkType"] as? JsonPrimitive)?.intOrNull ?: 0
             if (bookmarkType <= 0) return@forEach
-            val id = obj["id"]?.jsonPrimitive?.intOrNull ?: return@forEach
+            val id = (obj["id"] as? JsonPrimitive)?.intOrNull ?: return@forEach
             val item = byId.getOrPut(id) { MutableNovel(id) }
             item.readTypeId = bookmarkType
-            obj["name"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }?.let { item.title = it }
-            obj["author"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }?.let { item.author = it }
-            obj["apiName"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }?.let { item.apiName = it }
-            obj["source"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }?.let { item.sourceUrl = it }
-            obj["posterUrl"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }?.let { item.coverUrl = it }
-            obj["synopsis"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }?.let { item.synopsis = it }
-            obj["filePath"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }?.let { item.localFilePath = it }
-            val ratingRaw = obj["rating"]?.jsonPrimitive?.intOrNull
+            obj.text("name").takeIf { it.isNotBlank() }?.let { item.title = it }
+            obj.text("author").takeIf { it.isNotBlank() }?.let { item.author = it }
+            obj.text("apiName").takeIf { it.isNotBlank() }?.let { item.apiName = it }
+            obj.text("source").takeIf { it.isNotBlank() }?.let { item.sourceUrl = it }
+            obj.text("posterUrl").takeIf { it.isNotBlank() }?.let { item.coverUrl = it }
+            obj.text("synopsis").takeIf { it.isNotBlank() }?.let { item.synopsis = it }
+            obj.text("filePath").takeIf { it.isNotBlank() }?.let { item.localFilePath = it }
+            val ratingRaw = (obj["rating"] as? JsonPrimitive)?.intOrNull
             if (ratingRaw != null && ratingRaw > 0) item.rating5 = normalizeRating(ratingRaw)
-            val dlTotal = obj["downloadTotal"]?.jsonPrimitive?.intOrNull ?: 0
+            val dlTotal = (obj["downloadTotal"] as? JsonPrimitive)?.intOrNull ?: 0
             if (dlTotal > item.totalChapters) item.totalChapters = dlTotal
-            val dlProg = obj["downloadProgress"]?.jsonPrimitive?.longOrNull?.toInt() ?: 0
+            val dlProg = (obj["downloadProgress"] as? JsonPrimitive)?.longOrNull?.toInt() ?: 0
             if (dlProg > item.downloadedCount) item.downloadedCount = dlProg
-            (obj["tags"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.content.takeIf(String::isNotBlank) }?.let {
+            (obj["tags"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank) }?.let {
                 if (it.isNotEmpty()) item.tags = it.toMutableList()
             }
-            val lastDl = obj["lastDownloaded"]?.jsonPrimitive?.longOrNull ?: 0L
+            val lastDl = (obj["lastDownloaded"] as? JsonPrimitive)?.longOrNull ?: 0L
             if (lastDl > item.cachedTimeMs) item.cachedTimeMs = lastDl
         }
 
@@ -322,7 +328,11 @@ object QuickNovelBackupParser {
                 rating5 = n.rating5,
                 totalChapters = maxOf(n.totalChapters, n.downloadedCount, lastReadChapterIndex + 1),
                 downloadedCount = n.downloadedCount,
-                readTypeId = n.readTypeId.takeIf { it > 0 } ?: 1,
+                readTypeId = when {
+                    n.readTypeId <= 0 -> 1
+                    n.shelfGuessed && lastReadChapterIndex == 0 && readSet.isEmpty() -> 1
+                    else -> n.readTypeId
+                },
                 lastReadChapterIndex = lastReadChapterIndex,
                 lastChapterTitle = lastChapterTitle,
                 lastReadAtMs = lastReadAtMs,
@@ -339,6 +349,9 @@ object QuickNovelBackupParser {
             novels = entries
         )
     }
+
+    /** JSON null counts as empty. Reading it as text would give the word "null". */
+    private fun JsonObject.text(key: String): String = (this[key] as? JsonPrimitive)?.contentOrNull.orEmpty()
 
     fun decodeBitSetBase64(base64: String): Set<Int> {
         return runCatching {

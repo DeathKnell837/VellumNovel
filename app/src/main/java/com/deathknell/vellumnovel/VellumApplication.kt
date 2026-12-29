@@ -7,6 +7,7 @@ import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.deathknell.vellumnovel.audio.TtsController
 import com.deathknell.vellumnovel.data.engine.DictionaryService
+import com.deathknell.vellumnovel.data.engine.LibraryTidy
 import com.deathknell.vellumnovel.data.engine.LocalBookImporter
 import com.deathknell.vellumnovel.data.engine.MetadataAutoFixer
 import com.deathknell.vellumnovel.data.engine.SampleLibrarySeeder
@@ -25,6 +26,8 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 
@@ -61,9 +64,12 @@ class AppContainer(application: Application) {
         httpClient = httpClient,
         customFeedDao = database.customFeedDao(),
         installedExtensionDao = database.installedExtensionDao(),
-        appScope = appScope
+        appScope = appScope,
+        switchedOff = preferencesStore.preferencesFlow.map { it.sourcesOff }.distinctUntilChanged()
     )
-    val extensionManager: ExtensionManager = ExtensionManager(database, httpClient, sourceRegistry, appScope)
+    val extensionManager: ExtensionManager = ExtensionManager(
+        database, httpClient, sourceRegistry, appScope, application.filesDir.resolve("source_lists")
+    )
     val metadataAutoFixer: MetadataAutoFixer = MetadataAutoFixer(httpClient)
     val dictionaryService: DictionaryService = DictionaryService(database.dictionaryCacheDao(), httpClient)
     val localBookImporter: LocalBookImporter = LocalBookImporter(application, database)
@@ -72,6 +78,7 @@ class AppContainer(application: Application) {
     val bulkImportCoordinator: BulkImportCoordinator = BulkImportCoordinator(application, database, localBookImporter, appScope)
     val ttsController: TtsController by lazy { TtsController(application) }
     val contentRatings: ContentRatingRepository = ContentRatingRepository(database, appScope)
+        .also { libraryRepository.onSourceMature = it::saveSourceRating }
     val readTitles: ReadTitleRepository = ReadTitleRepository(database, appScope)
 }
 
@@ -83,8 +90,10 @@ class VellumApplication : Application(), ImageLoaderFactory {
         super.onCreate()
         ResilientHttpClient.initFromContext(this)
         container = AppContainer(this)
+        container.contentRatings.keepSorted(container.preferencesStore.preferencesFlow.map { it.content.sortAfterImport })
         container.appScope.launch {
             SampleLibrarySeeder.seedIfNeeded(container.database)
+            LibraryTidy.run(this@VellumApplication, container.database, container.preferencesStore) { container.contentRatings.startScan() }
         }
     }
 

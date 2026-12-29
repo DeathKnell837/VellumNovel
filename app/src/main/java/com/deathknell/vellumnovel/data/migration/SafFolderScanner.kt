@@ -45,8 +45,8 @@ object SafFolderScanner {
     }
 
     /**
-     * Single-query-per-directory BFS scanner using pure Android SDK DocumentsContract.
-     * Avoids DocumentFile's slow multi-IPC-per-file overhead on 100-500+ novel folders.
+     * Asks once for each folder. DocumentFile would ask several times for each file, which takes
+     * minutes for a few hundred books.
      */
     fun scanTree(context: Context, treeUri: Uri, maxDepth: Int = 10): List<ScannedDoc> {
         val resolver = context.contentResolver

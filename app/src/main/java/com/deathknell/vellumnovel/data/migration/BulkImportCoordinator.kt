@@ -3,551 +3,382 @@ package com.deathknell.vellumnovel.data.migration
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.deathknell.vellumnovel.data.engine.BookImportException
 import com.deathknell.vellumnovel.data.engine.LibraryBackupManager
 import com.deathknell.vellumnovel.data.engine.LocalBookImporter
 import com.deathknell.vellumnovel.data.local.AutoFixConfig
 import com.deathknell.vellumnovel.data.local.ImportLedgerEntity
+import com.deathknell.vellumnovel.data.local.ReplaceRuleEntity
 import com.deathknell.vellumnovel.data.local.VellumDatabase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileInputStream
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicLong
-import kotlin.coroutines.coroutineContext
 
 enum class ImportPhase {
     IDLE, SCANNING, IMPORTING, RECONCILING, COMPLETED, CANCELLED, FAILED
 }
+
+/** A file that could not be added, with a reason written for the reader. */
+data class ImportFailure(val fileName: String, val reason: String)
 
 data class BulkImportState(
     val phase: ImportPhase = ImportPhase.IDLE,
     val totalFiles: Int = 0,
     val processedFiles: Int = 0,
     val importedCount: Int = 0,
+    /** Books from another app's backup that were matched with a book already here. */
     val mergedCount: Int = 0,
+    /** Books from another app's backup that still need their file. */
     val trackedCount: Int = 0,
+    /** Already in the library. */
     val skippedCount: Int = 0,
+    /** Left out because the reader removed them from the library before. */
+    val removedBeforeCount: Int = 0,
     val failedCount: Int = 0,
     val currentFileName: String = "",
-    val summaryMessage: String? = null
+    val summaryMessage: String? = null,
+    val failures: List<ImportFailure> = emptyList(),
+    val canRetry: Boolean = false
 ) {
     val isActive: Boolean
         get() = phase == ImportPhase.SCANNING || phase == ImportPhase.IMPORTING || phase == ImportPhase.RECONCILING
 }
 
+/** One folder found on the phone, with its files sorted into new and known. */
+data class FoundFolder(
+    val folder: DetectedBookFolder,
+    val newFiles: List<File>,
+    val inLibrary: Int,
+    val removedFiles: List<File>
+)
+
+data class FoundOnPhone(val folders: List<FoundFolder>, val backups: List<DetectedBackupFile>)
+
+/**
+ * Runs one import at a time in the app's own scope, so it carries on when the sheet closes. Books
+ * that are done are written down, so a stopped import picks up where it was.
+ */
 class BulkImportCoordinator(
     private val context: Context,
     private val db: VellumDatabase,
     private val localBookImporter: LocalBookImporter,
     private val appScope: CoroutineScope
 ) {
+    /** Called after an import that added at least one book. Set once in VellumApplication. */
+    @Volatile
+    var afterImport: suspend () -> Unit = {}
+
     private val _state = MutableStateFlow(BulkImportState())
     val state: StateFlow<BulkImportState> = _state.asStateFlow()
 
     private val running = AtomicBoolean(false)
     private var activeJob: Job? = null
+    @Volatile
+    private var failedBooks: List<BookFile> = emptyList()
+
+    /** One file to add, whether it was found by the app or picked in the phone's own file picker. */
+    private sealed interface BookFile {
+        val name: String
+        val size: Long
+        val fingerprint: String
+
+        class OnDisk(val file: File) : BookFile {
+            private val mark = FileMark.of(file)
+            override val name: String get() = file.name
+            override val size get() = mark.size
+            override val fingerprint get() = mark.fingerprint
+        }
+
+        class Picked(val doc: ScannedDoc) : BookFile {
+            override val name get() = doc.displayName
+            override val size get() = doc.sizeBytes
+            override val fingerprint get() = doc.fingerprint
+        }
+    }
+
+    private class BackupFile(val name: String, val read: () -> String)
 
     fun cancelImport() {
         activeJob?.cancel()
-        running.set(false)
-        _state.update {
-            it.copy(phase = ImportPhase.CANCELLED, summaryMessage = "Import cancelled (${it.importedCount} imported)")
-        }
     }
 
     fun dismissBanner() {
         if (!_state.value.isActive) {
+            failedBooks = emptyList()
             _state.value = BulkImportState()
         }
     }
 
-    fun importBackupUri(uri: Uri) {
-        if (!running.compareAndSet(false, true)) return
-        activeJob = appScope.launch(Dispatchers.IO) {
-            _state.value = BulkImportState(phase = ImportPhase.RECONCILING, currentFileName = "Reading backup file…")
-            try {
-                val raw = context.contentResolver.openInputStream(uri)?.use { String(it.readBytes(), Charsets.UTF_8) }
-                    ?: error("Could not read backup file.")
-                when (QuickNovelBackupParser.detectFileKind(raw)) {
-                    DetectedFileKind.QUICKNOVEL_BACKUP -> {
-                        val parsed = QuickNovelBackupParser.parse(raw)
-                        val res = MigrationReconciler.reconcileBackup(db, parsed)
-                        _state.value = BulkImportState(
-                            phase = ImportPhase.COMPLETED,
-                            mergedCount = res.mergedLocalCount,
-                            trackedCount = res.createdTrackedCount,
-                            summaryMessage = "Migrated ${parsed.flavor}: ${res.mergedLocalCount} matched, ${res.createdTrackedCount} tracked" +
-                                if (res.rulesImported > 0) ", ${res.rulesImported} rules" else ""
-                        )
-                    }
-                    DetectedFileKind.VELLUM_BACKUP -> {
-                        val count = LibraryBackupManager.restoreIntoDatabase(db, raw)
-                        _state.value = BulkImportState(
-                            phase = ImportPhase.COMPLETED,
-                            importedCount = count,
-                            summaryMessage = "Restored $count books from VellumNovel backup"
-                        )
-                    }
-                    DetectedFileKind.PLAIN_BOOK -> {
-                        error("This file does not look like a QuickNovel, NeoQN, or VellumNovel backup.")
-                    }
-                }
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (e: Exception) {
-                _state.value = BulkImportState(
-                    phase = ImportPhase.FAILED,
-                    failedCount = 1,
-                    summaryMessage = "Backup import failed: ${e.message}"
+    /** Sorts the files of a scan into new, already here, and removed before. Opens no file. */
+    suspend fun compareWithLibrary(scan: StorageScanResult): FoundOnPhone = withContext(Dispatchers.IO) {
+        val matcher = matcher()
+        FoundOnPhone(
+            folders = scan.folders.map { folder ->
+                val byState = folder.files.groupBy { matcher.state(it) }
+                FoundFolder(
+                    folder = folder,
+                    newFiles = byState[KnownState.NEW].orEmpty(),
+                    inLibrary = byState[KnownState.IN_LIBRARY].orEmpty().size,
+                    removedFiles = byState[KnownState.REMOVED].orEmpty()
                 )
-            } finally {
-                running.set(false)
+            },
+            backups = scan.backups
+        )
+    }
+
+    fun importBackupUri(uri: Uri) = launchImport("Reading the backup", ImportPhase.RECONCILING) {
+        val raw = context.contentResolver.openInputStream(uri)?.use { String(it.readBytes(), Charsets.UTF_8) }.orEmpty()
+        when (QuickNovelBackupParser.detectFileKind(raw)) {
+            DetectedFileKind.QUICKNOVEL_BACKUP -> {
+                val result = MigrationReconciler.reconcileBackup(db, QuickNovelBackupParser.parse(raw))
+                finish(BulkImportState(mergedCount = result.mergedLocalCount, trackedCount = result.createdTrackedCount))
             }
+            DetectedFileKind.VELLUM_BACKUP ->
+                finish(BulkImportState(importedCount = LibraryBackupManager.restoreIntoDatabase(db, raw)))
+            DetectedFileKind.PLAIN_BOOK ->
+                throw BookImportException("That file is not a backup from QuickNovel, NeoQN or VellumNovel.")
         }
     }
 
-    /**
-     * Zero-copy direct bulk import for native java.io.File lists (from Auto-Scan or In-App Folder Browser).
-     * Runs 2-worker parallel ingestion with ImportLedger resumability, then reconciles QuickNovel/NeoQN backups.
-     */
+    /** Files the app found itself. The reader chose them, so a book removed before comes back. */
     fun importDirectFiles(bookFiles: List<File>, backupFiles: List<File>, config: AutoFixConfig) {
         if (bookFiles.isEmpty() && backupFiles.isEmpty()) return
-        if (!running.compareAndSet(false, true)) return
-        activeJob = appScope.launch(Dispatchers.IO) {
-            try {
-                processDirectFiles(bookFiles, backupFiles, config)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (e: Exception) {
-                _state.value = BulkImportState(
-                    phase = ImportPhase.FAILED,
-                    summaryMessage = "Bulk import failed: ${e.message}"
-                )
-            } finally {
-                running.set(false)
-            }
+        launchImport("Getting ready", ImportPhase.SCANNING) {
+            process(
+                books = bookFiles.map { BookFile.OnDisk(it) },
+                backups = backupFiles.map { f -> BackupFile(f.name) { f.readText(Charsets.UTF_8) } },
+                config = config,
+                bringBackRemoved = true
+            )
         }
     }
 
-    /**
-     * Scans a user-chosen local folder directly via java.io.File and imports every book & backup inside.
-     */
-    fun importDirectFolder(folder: File, config: AutoFixConfig) {
-        if (!running.compareAndSet(false, true)) return
-        activeJob = appScope.launch(Dispatchers.IO) {
-            _state.value = BulkImportState(phase = ImportPhase.SCANNING, currentFileName = "Scanning ${folder.name}…")
-            try {
-                val scanned = DirectStorageScanner.scanExplicitFolder(folder)
-                if (scanned.bookFiles.isEmpty() && scanned.backupFiles.isEmpty()) {
-                    _state.value = BulkImportState(
-                        phase = ImportPhase.COMPLETED,
-                        summaryMessage = "No EPUB, TXT, FB2, or backup files found in ${folder.name}."
-                    )
-                    return@launch
-                }
-                processDirectFiles(scanned.bookFiles, scanned.backupFiles, config)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (e: Exception) {
-                _state.value = BulkImportState(
-                    phase = ImportPhase.FAILED,
-                    summaryMessage = "Folder import failed: ${e.message}"
-                )
-            } finally {
-                running.set(false)
-            }
-        }
-    }
-
-    private suspend fun processDirectFiles(bookFiles: List<File>, backupFiles: List<File>, config: AutoFixConfig) {
-        val rules = db.replaceRuleDao().getActiveForNovel(null)
-        val total = bookFiles.size + backupFiles.size
-        val processed = AtomicInteger(0)
-        val imported = AtomicInteger(0)
-        val merged = AtomicInteger(0)
-        val tracked = AtomicInteger(0)
-        val skipped = AtomicInteger(0)
-        val failed = AtomicInteger(0)
-
-        _state.value = BulkImportState(
-            phase = ImportPhase.IMPORTING,
-            totalFiles = total,
-            currentFileName = if (bookFiles.isNotEmpty()) "Importing ${bookFiles.size} books…" else "Preparing backups…"
-        )
-
-        val semaphore = Semaphore(2)
-        val lastEmitMs = AtomicLong(0L)
-        coroutineScope {
-            bookFiles.map { file ->
-                async(Dispatchers.IO) {
-                    semaphore.withPermit {
-                        coroutineContext.ensureActive()
-                        val canonicalPath = DirectStorageScanner.safeCanonical(file)
-                        val fingerprint = "file://$canonicalPath|${file.length()}|${file.lastModified()}"
-                        val existingLedger = if (file.length() > 0L && file.lastModified() > 0L) {
-                            db.importLedgerDao().getByFingerprint(fingerprint)
-                        } else null
-
-                        if (existingLedger?.status == "COMPLETED" && db.novelDao().getById(existingLedger.novelId) != null) {
-                            skipped.incrementAndGet()
-                        } else {
-                            val res = localBookImporter.importFileDetailed(
-                                file = file,
-                                config = config,
-                                globalRules = rules,
-                                skipIfHashExists = true
-                            )
-                            res.onSuccess { detail ->
-                                when {
-                                    detail.wasDuplicate -> skipped.incrementAndGet()
-                                    detail.upgradedTracked -> {
-                                        imported.incrementAndGet()
-                                        merged.incrementAndGet()
-                                    }
-                                    else -> imported.incrementAndGet()
-                                }
-                                db.importLedgerDao().upsert(
-                                    ImportLedgerEntity(
-                                        fingerprint = fingerprint,
-                                        contentSha256 = detail.contentSha256,
-                                        novelId = detail.novel.id,
-                                        fileName = file.name,
-                                        status = "COMPLETED"
-                                    )
-                                )
-                            }.onFailure { err ->
-                                failed.incrementAndGet()
-                                db.importLedgerDao().upsert(
-                                    ImportLedgerEntity(
-                                        fingerprint = fingerprint,
-                                        fileName = file.name,
-                                        status = "FAILED",
-                                        errorMsg = err.message
-                                    )
-                                )
-                            }
-                        }
-
-                        val done = processed.incrementAndGet()
-                        val now = System.currentTimeMillis()
-                        val prev = lastEmitMs.get()
-                        if ((now - prev >= 120L && lastEmitMs.compareAndSet(prev, now)) || done == bookFiles.size) {
-                            _state.update {
-                                it.copy(
-                                    processedFiles = done,
-                                    importedCount = imported.get(),
-                                    mergedCount = merged.get(),
-                                    skippedCount = skipped.get(),
-                                    failedCount = failed.get(),
-                                    currentFileName = file.name
-                                )
-                            }
-                        }
-                    }
-                }
-            }.awaitAll()
-        }
-
-        if (backupFiles.isNotEmpty()) {
-            _state.update { it.copy(phase = ImportPhase.RECONCILING, currentFileName = "Matching QuickNovel progress…") }
-            for (backupFile in backupFiles) {
-                coroutineContext.ensureActive()
-                try {
-                    val raw = backupFile.readText(Charsets.UTF_8)
-                    when (QuickNovelBackupParser.detectFileKind(raw)) {
-                        DetectedFileKind.QUICKNOVEL_BACKUP -> {
-                            val parsed = QuickNovelBackupParser.parse(raw)
-                            val r = MigrationReconciler.reconcileBackup(db, parsed)
-                            merged.addAndGet(r.mergedLocalCount)
-                            tracked.addAndGet(r.createdTrackedCount)
-                        }
-                        DetectedFileKind.VELLUM_BACKUP -> {
-                            imported.addAndGet(LibraryBackupManager.restoreIntoDatabase(db, raw))
-                        }
-                        DetectedFileKind.PLAIN_BOOK -> Unit
-                    }
-                } catch (ce: CancellationException) {
-                    throw ce
-                } catch (_: Exception) {
-                    failed.incrementAndGet()
-                }
-                val done = processed.incrementAndGet()
-                _state.update {
-                    it.copy(
-                        processedFiles = done,
-                        importedCount = imported.get(),
-                        mergedCount = merged.get(),
-                        trackedCount = tracked.get(),
-                        failedCount = failed.get(),
-                        currentFileName = backupFile.name
-                    )
-                }
-            }
-        }
-
-        val summary = buildString {
-            append("Imported ${imported.get()}")
-            if (merged.get() > 0) append(" · Linked ${merged.get()} QN")
-            if (tracked.get() > 0) append(" · ${tracked.get()} tracked")
-            if (skipped.get() > 0) append(" · ${skipped.get()} skipped")
-            if (failed.get() > 0) append(" · ${failed.get()} failed")
-        }
-        _state.value = BulkImportState(
-            phase = ImportPhase.COMPLETED,
-            totalFiles = total,
-            processedFiles = total,
-            importedCount = imported.get(),
-            mergedCount = merged.get(),
-            trackedCount = tracked.get(),
-            skippedCount = skipped.get(),
-            failedCount = failed.get(),
-            summaryMessage = summary
-        )
-    }
-
-    fun importFolderTree(treeUri: Uri, config: AutoFixConfig) {
-        if (!running.compareAndSet(false, true)) return
+    /** A folder picked by hand. Books the reader removed before stay out. */
+    fun importFolderTree(treeUri: Uri, config: AutoFixConfig) = launchImport("Looking in the folder", ImportPhase.SCANNING) {
         SafFolderScanner.takeTreePermission(context, treeUri)
-        activeJob = appScope.launch(Dispatchers.IO) {
-            _state.value = BulkImportState(phase = ImportPhase.SCANNING, currentFileName = "Scanning folder…")
-            try {
-                val docs = SafFolderScanner.scanTree(context, treeUri)
-                if (docs.isEmpty()) {
-                    _state.value = BulkImportState(
-                        phase = ImportPhase.COMPLETED,
-                        summaryMessage = "No EPUB, TXT, or backup files found in that folder."
-                    )
-                    return@launch
-                }
-                processScannedDocs(docs, config)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (e: Exception) {
-                _state.value = BulkImportState(
-                    phase = ImportPhase.FAILED,
-                    summaryMessage = "Folder scan failed: ${e.message}"
-                )
-            } finally {
-                running.set(false)
-            }
-        }
+        processPicked(SafFolderScanner.scanTree(context, treeUri), config, bringBackRemoved = false)
     }
 
     fun importMultipleFiles(uris: List<Uri>, config: AutoFixConfig) {
         if (uris.isEmpty()) return
+        launchImport("Getting ready", ImportPhase.SCANNING) {
+            processPicked(uris.map(::describe), config, bringBackRemoved = true)
+        }
+    }
+
+    fun retryFailed(config: AutoFixConfig) {
+        val again = failedBooks
+        if (again.isEmpty()) return
+        launchImport("Trying again", ImportPhase.SCANNING) { process(again, emptyList(), config, bringBackRemoved = true) }
+    }
+
+    private fun launchImport(label: String, phase: ImportPhase, block: suspend () -> Unit) {
         if (!running.compareAndSet(false, true)) return
+        failedBooks = emptyList()
+        _state.value = BulkImportState(phase = phase, currentFileName = label)
         activeJob = appScope.launch(Dispatchers.IO) {
-            _state.value = BulkImportState(phase = ImportPhase.SCANNING, currentFileName = "Inspecting selected files…")
             try {
-                val docs = uris.map { uri ->
-                    var name = uri.lastPathSegment?.substringAfterLast('/') ?: "book"
-                    var size = 0L
-                    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
-                        if (c.moveToFirst()) {
-                            val ni = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                            val si = c.getColumnIndex(OpenableColumns.SIZE)
-                            if (ni >= 0) name = c.getString(ni) ?: name
-                            if (si >= 0 && !c.isNull(si)) size = c.getLong(si)
-                        }
-                    }
-                    ScannedDoc(uri, uri.toString(), name, context.contentResolver.getType(uri).orEmpty(), size, 0L, "")
-                }
-                processScannedDocs(docs, config)
+                block()
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
-                _state.value = BulkImportState(
-                    phase = ImportPhase.FAILED,
-                    summaryMessage = "Import failed: ${e.message}"
-                )
-            } finally {
+                _state.value = BulkImportState(phase = ImportPhase.FAILED, failedCount = 1, summaryMessage = BookImportException.from(e).message)
+            }
+        }.also { job ->
+            job.invokeOnCompletion {
+                _state.update {
+                    if (it.isActive) it.copy(phase = ImportPhase.CANCELLED, summaryMessage = "Stopped. ${importSummary(it)}") else it
+                }
+                val added = _state.value.let { it.importedCount + it.trackedCount } > 0
                 running.set(false)
+                if (added) appScope.launch { afterImport() }
             }
         }
     }
 
-    private suspend fun processScannedDocs(docs: List<ScannedDoc>, config: AutoFixConfig) {
-        val rules = db.replaceRuleDao().getActiveForNovel(null)
-        val processed = AtomicInteger(0)
-        val imported = AtomicInteger(0)
-        val merged = AtomicInteger(0)
-        val tracked = AtomicInteger(0)
-        val skipped = AtomicInteger(0)
-        val failed = AtomicInteger(0)
+    private fun describe(uri: Uri): ScannedDoc {
+        var name = uri.lastPathSegment?.substringAfterLast('/') ?: "book"
+        var size = 0L
+        runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+                if (c.moveToFirst()) {
+                    val ni = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    val si = c.getColumnIndex(OpenableColumns.SIZE)
+                    if (ni >= 0) name = c.getString(ni) ?: name
+                    if (si >= 0 && !c.isNull(si)) size = c.getLong(si)
+                }
+            }
+        }
+        return ScannedDoc(uri, uri.toString(), name, context.contentResolver.getType(uri).orEmpty(), size, 0L, "")
+    }
 
-        val backupDocs = mutableListOf<Pair<ScannedDoc, DetectedFileKind>>()
-        val bookDocs = mutableListOf<ScannedDoc>()
-
-        // Sniff first 16 KB of .txt and .json files so QN_Backup_*.txt & neoQN_Backup_*.json are processed cleanly!
+    private suspend fun processPicked(docs: List<ScannedDoc>, config: AutoFixConfig, bringBackRemoved: Boolean) {
+        val books = mutableListOf<BookFile>()
+        val backups = mutableListOf<Pair<Long, BackupFile>>()
         for (doc in docs) {
-            coroutineContext.ensureActive()
+            currentCoroutineContext().ensureActive()
             if (doc.extension == "txt" || doc.extension == "json") {
-                val head = runCatching {
-                    context.contentResolver.openInputStream(doc.uri)?.use { stream ->
-                        val buf = ByteArray(16 * 1024)
-                        val n = stream.read(buf)
-                        if (n > 0) String(buf, 0, n, Charsets.UTF_8) else ""
-                    }.orEmpty()
-                }.getOrDefault("")
-                val kind = QuickNovelBackupParser.detectFileKind(head)
-                if (kind == DetectedFileKind.QUICKNOVEL_BACKUP || kind == DetectedFileKind.VELLUM_BACKUP) {
-                    backupDocs.add(doc to kind)
-                } else if (doc.extension == "txt") {
-                    bookDocs.add(doc)
+                when (QuickNovelBackupParser.detectFileKind(headOf(doc))) {
+                    DetectedFileKind.PLAIN_BOOK -> if (doc.extension == "txt") books.add(BookFile.Picked(doc))
+                    else -> backups.add(doc.lastModified to BackupFile(doc.displayName) {
+                        context.contentResolver.openInputStream(doc.uri)?.use { String(it.readBytes(), Charsets.UTF_8) }.orEmpty()
+                    })
                 }
             } else {
-                bookDocs.add(doc)
+                books.add(BookFile.Picked(doc))
             }
         }
+        // Oldest first, so the newest backup has the last word.
+        process(books, backups.sortedBy { it.first }.map { it.second }, config, bringBackRemoved)
+    }
 
-        val total = bookDocs.size + backupDocs.size
-        _state.value = BulkImportState(phase = ImportPhase.IMPORTING, totalFiles = total, currentFileName = "Importing ${bookDocs.size} books…")
+    private fun headOf(doc: ScannedDoc): String = runCatching {
+        context.contentResolver.openInputStream(doc.uri)?.use { stream ->
+            val buf = ByteArray(16 * 1024)
+            val n = stream.read(buf)
+            if (n > 0) String(buf, 0, n, Charsets.UTF_8) else ""
+        }.orEmpty()
+    }.getOrDefault("")
 
-        // Pass 1: Bounded 2-worker parallel EPUB/TXT ingestion (tuned for Unisoc T606 2× A75 cores!)
-        val semaphore = Semaphore(2)
-        val lastEmitMs = AtomicLong(0L)
+    private suspend fun matcher(): ImportMatcher = ImportMatcher(
+        ledger = db.importLedgerDao().getAllOnce(),
+        inLibraryById = db.novelDao().getAllOnce().associate { it.id to it.inLibrary }
+    )
+
+    private suspend fun process(books: List<BookFile>, backups: List<BackupFile>, config: AutoFixConfig, bringBackRemoved: Boolean) {
+        val rules = db.replaceRuleDao().getActiveForNovel(null)
+        val matcher = matcher()
+        val failed = ConcurrentLinkedQueue<Pair<BookFile?, ImportFailure>>()
+        val queue = ConcurrentLinkedQueue(books)
+
+        _state.value = BulkImportState(phase = ImportPhase.IMPORTING, totalFiles = books.size + backups.size)
+        // Two at a time: the phone has two fast cores.
         coroutineScope {
-            bookDocs.map { doc ->
-                async(Dispatchers.IO) {
-                    semaphore.withPermit {
-                        coroutineContext.ensureActive()
-                        // Resumability check via ImportLedger
-                        val existingLedger = if (doc.sizeBytes > 0L && doc.lastModified > 0L) {
-                            db.importLedgerDao().getByFingerprint(doc.fingerprint)
-                        } else null
-
-                        if (existingLedger?.status == "COMPLETED" && db.novelDao().getById(existingLedger.novelId) != null) {
-                            skipped.incrementAndGet()
-                        } else {
-                            val res = localBookImporter.importUriDetailed(
-                                uri = doc.uri,
-                                config = config,
-                                globalRules = rules,
-                                knownFileName = doc.displayName,
-                                knownMime = doc.mimeType,
-                                skipIfHashExists = true
-                            )
-                            res.onSuccess { detail ->
-                                when {
-                                    detail.wasDuplicate -> skipped.incrementAndGet()
-                                    detail.upgradedTracked -> {
-                                        imported.incrementAndGet()
-                                        merged.incrementAndGet()
-                                    }
-                                    else -> imported.incrementAndGet()
-                                }
-                                db.importLedgerDao().upsert(
-                                    ImportLedgerEntity(
-                                        fingerprint = doc.fingerprint,
-                                        contentSha256 = detail.contentSha256,
-                                        novelId = detail.novel.id,
-                                        fileName = doc.displayName,
-                                        status = "COMPLETED"
-                                    )
-                                )
-                            }.onFailure { err ->
-                                failed.incrementAndGet()
-                                db.importLedgerDao().upsert(
-                                    ImportLedgerEntity(
-                                        fingerprint = doc.fingerprint,
-                                        fileName = doc.displayName,
-                                        status = "FAILED",
-                                        errorMsg = err.message
-                                    )
-                                )
-                            }
-                        }
-
-                        val done = processed.incrementAndGet()
-                        val now = System.currentTimeMillis()
-                        val prev = lastEmitMs.get()
-                        if ((now - prev >= 120L && lastEmitMs.compareAndSet(prev, now)) || done == bookDocs.size) {
-                            _state.update {
-                                it.copy(
-                                    processedFiles = done,
-                                    importedCount = imported.get(),
-                                    mergedCount = merged.get(),
-                                    skippedCount = skipped.get(),
-                                    failedCount = failed.get(),
-                                    currentFileName = doc.displayName
-                                )
-                            }
-                        }
+            repeat(minOf(2, books.size)) {
+                launch(Dispatchers.IO) {
+                    while (true) {
+                        val book = queue.poll() ?: break
+                        ensureActive()
+                        _state.update { it.copy(currentFileName = book.name.substringBeforeLast('.')) }
+                        val step = importOne(book, matcher, config, rules, bringBackRemoved)
+                        if (step is Step.Failed) failed.add(book to ImportFailure(book.name, step.reason))
+                        _state.update { it.after(step) }
                     }
-                }
-            }.awaitAll()
-        }
-
-        // Pass 2: Apply QuickNovel / NeoQN / VellumNovel backups and reconcile with newly imported EPUBs
-        if (backupDocs.isNotEmpty()) {
-            _state.update { it.copy(phase = ImportPhase.RECONCILING, currentFileName = "Matching QuickNovel progress…") }
-            for ((doc, kind) in backupDocs) {
-                coroutineContext.ensureActive()
-                try {
-                    val raw = context.contentResolver.openInputStream(doc.uri)?.use { String(it.readBytes(), Charsets.UTF_8) }.orEmpty()
-                    when (kind) {
-                        DetectedFileKind.QUICKNOVEL_BACKUP -> {
-                            val parsed = QuickNovelBackupParser.parse(raw)
-                            val r = MigrationReconciler.reconcileBackup(db, parsed)
-                            merged.addAndGet(r.mergedLocalCount)
-                            tracked.addAndGet(r.createdTrackedCount)
-                        }
-                        DetectedFileKind.VELLUM_BACKUP -> {
-                            imported.addAndGet(LibraryBackupManager.restoreIntoDatabase(db, raw))
-                        }
-                        else -> Unit
-                    }
-                } catch (ce: CancellationException) {
-                    throw ce
-                } catch (_: Exception) {
-                    failed.incrementAndGet()
-                }
-                val done = processed.incrementAndGet()
-                _state.update {
-                    it.copy(
-                        processedFiles = done,
-                        importedCount = imported.get(),
-                        mergedCount = merged.get(),
-                        trackedCount = tracked.get(),
-                        failedCount = failed.get(),
-                        currentFileName = doc.displayName
-                    )
                 }
             }
         }
 
-        val summary = buildString {
-            append("Imported ${imported.get()}")
-            if (merged.get() > 0) append(" · Linked ${merged.get()} QN")
-            if (tracked.get() > 0) append(" · ${tracked.get()} tracked")
-            if (skipped.get() > 0) append(" · ${skipped.get()} skipped")
-            if (failed.get() > 0) append(" · ${failed.get()} failed")
+        if (backups.isNotEmpty()) _state.update { it.copy(phase = ImportPhase.RECONCILING, currentFileName = "Bringing back your place") }
+        for (backup in backups) {
+            currentCoroutineContext().ensureActive()
+            try {
+                readBackup(backup)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                failed.add(null to ImportFailure(backup.name, "The backup could not be read."))
+                _state.update { it.copy(failedCount = it.failedCount + 1) }
+            }
+            _state.update { it.copy(processedFiles = it.processedFiles + 1) }
         }
-        _state.value = BulkImportState(
-            phase = ImportPhase.COMPLETED,
-            totalFiles = total,
-            processedFiles = total,
-            importedCount = imported.get(),
-            mergedCount = merged.get(),
-            trackedCount = tracked.get(),
-            skippedCount = skipped.get(),
-            failedCount = failed.get(),
-            summaryMessage = summary
+
+        failedBooks = failed.mapNotNull { it.first }
+        finish(_state.value.copy(failures = failed.map { it.second }, canRetry = failedBooks.isNotEmpty()))
+    }
+
+    private suspend fun readBackup(backup: BackupFile) {
+        val raw = backup.read()
+        if (QuickNovelBackupParser.detectFileKind(raw) == DetectedFileKind.VELLUM_BACKUP) {
+            val restored = LibraryBackupManager.restoreIntoDatabase(db, raw)
+            _state.update { it.copy(importedCount = it.importedCount + restored) }
+        } else {
+            val result = MigrationReconciler.reconcileBackup(db, QuickNovelBackupParser.parse(raw))
+            _state.update {
+                it.copy(mergedCount = it.mergedCount + result.mergedLocalCount, trackedCount = it.trackedCount + result.createdTrackedCount)
+            }
+        }
+    }
+
+    private sealed interface Step {
+        data object Added : Step
+        data object AlreadyHere : Step
+        data object LeftOut : Step
+        class Failed(val reason: String) : Step
+    }
+
+    private fun BulkImportState.after(step: Step) = copy(
+        processedFiles = processedFiles + 1,
+        importedCount = importedCount + if (step == Step.Added) 1 else 0,
+        skippedCount = skippedCount + if (step == Step.AlreadyHere) 1 else 0,
+        removedBeforeCount = removedBeforeCount + if (step == Step.LeftOut) 1 else 0,
+        failedCount = failedCount + if (step is Step.Failed) 1 else 0
+    )
+
+    private suspend fun importOne(
+        book: BookFile,
+        matcher: ImportMatcher,
+        config: AutoFixConfig,
+        rules: List<ReplaceRuleEntity>,
+        bringBackRemoved: Boolean
+    ): Step {
+        when (matcher.state(book.fingerprint, book.name, book.size)) {
+            KnownState.IN_LIBRARY -> return Step.AlreadyHere
+            KnownState.REMOVED -> if (!bringBackRemoved) return Step.LeftOut
+            KnownState.NEW -> Unit
+        }
+        val result = when (book) {
+            is BookFile.OnDisk -> localBookImporter.importFileDetailed(book.file, config, rules)
+            is BookFile.Picked -> localBookImporter.importUriDetailed(book.doc.uri, config, rules, book.doc.displayName, book.doc.mimeType)
+        }
+        val added = result.getOrElse { error ->
+            val reason = BookImportException.from(error).message.orEmpty()
+            db.importLedgerDao().upsert(
+                ImportLedgerEntity(fingerprint = book.fingerprint, fileName = book.name, status = "FAILED", errorMsg = reason)
+            )
+            return Step.Failed(reason)
+        }
+        db.importLedgerDao().upsert(
+            ImportLedgerEntity(
+                fingerprint = book.fingerprint,
+                contentSha256 = added.contentSha256,
+                novelId = added.novel.id,
+                fileName = book.name,
+                status = "COMPLETED"
+            )
         )
+        return if (added.wasDuplicate) Step.AlreadyHere else Step.Added
+    }
+
+    private fun finish(result: BulkImportState) {
+        _state.value = result.copy(phase = ImportPhase.COMPLETED, currentFileName = "", summaryMessage = importSummary(result))
     }
 }
+
+/** "188 added, 5 were already here, 2 could not be read." */
+fun importSummary(s: BulkImportState): String {
+    val parts = buildList {
+        if (s.importedCount > 0) add("${s.importedCount} added")
+        if (s.mergedCount > 0) add("your place came back in ${books(s.mergedCount)}")
+        if (s.trackedCount > 0) add("${books(s.trackedCount)} still ${if (s.trackedCount == 1) "needs its" else "need their"} file")
+        if (s.skippedCount > 0) add("${s.skippedCount} ${if (s.skippedCount == 1) "was" else "were"} already here")
+        if (s.removedBeforeCount > 0) add("${s.removedBeforeCount} you removed before stayed out")
+        if (s.failedCount > 0) add("${s.failedCount} could not be read")
+    }
+    if (parts.isEmpty()) return if (s.phase == ImportPhase.CANCELLED || s.isActive) "Nothing was added." else "No books were found there."
+    return parts.joinToString(", ").replaceFirstChar { it.uppercase() } + "."
+}
+
+private fun books(n: Int) = if (n == 1) "1 book" else "$n books"

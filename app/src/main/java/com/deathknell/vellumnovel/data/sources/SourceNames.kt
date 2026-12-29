@@ -22,7 +22,7 @@ object SourceNames {
         "scribblehub" -> "Scribble Hub"
         "royalroad" -> "Royal Road"
         "webnovel" -> "WebNovel"
-        "rss_serial" -> "Web feed"
+        "rss_serial" -> "Story feed"
         "opds" -> "Book catalog"
         "local" -> "On this phone"
         "tracked" -> "Needs a file"

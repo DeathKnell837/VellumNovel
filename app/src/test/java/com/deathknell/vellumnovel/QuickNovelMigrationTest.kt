@@ -33,7 +33,7 @@ class QuickNovelMigrationTest {
           "datastore": {
             "_String": {
               "result_bookmarked_state/$id": "5",
-              "result_bookmarked/$id": "{\"source\":\"https://example.com/rz\",\"name\":\"$title\",\"apiName\":\"NovelBin\",\"id\":$id,\"author\":\"Tappei\",\"rating\":850,\"totalChapters\":400,\"cachedTime\":1735000000000,\"synopsis\":\"Time loop\"}",
+              "result_bookmarked/$id": "{\"source\":\"https://example.com/rz\",\"name\":\"$title\",\"apiName\":\"OldSite\",\"id\":$id,\"author\":\"Tappei\",\"rating\":850,\"totalChapters\":400,\"cachedTime\":1735000000000,\"synopsis\":\"Time loop\"}",
               "downloads_size/$id": "120",
               "reader_epub_visual_position/$id": "42",
               "reader_epub_position_chapter/$title": "\"Chapter 43: Return\"",

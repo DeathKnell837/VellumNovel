@@ -3,7 +3,10 @@ package com.deathknell.vellumnovel.data.engine
 import com.deathknell.vellumnovel.data.local.DictionaryCacheDao
 import com.deathknell.vellumnovel.data.local.DictionaryCacheEntity
 import com.deathknell.vellumnovel.data.network.ResilientHttpClient
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -13,61 +16,71 @@ data class DictionaryResult(
     val word: String,
     val phonetic: String,
     val partOfSpeech: String,
+    /** Up to three meanings, one a line. */
     val definition: String,
     val example: String
 )
 
+sealed interface LookUp {
+    data class Found(val result: DictionaryResult) : LookUp
+    data class NotFound(val word: String) : LookUp
+
+    /** The word isn't kept on the phone and the dictionary can't be reached. */
+    data object Offline : LookUp
+    data object NotAWord : LookUp
+}
+
+/** English meanings. Every word that was looked up once stays on the phone. */
 class DictionaryService(
     private val cacheDao: DictionaryCacheDao,
     private val httpClient: ResilientHttpClient
 ) {
-    private val json = Json { ignoreUnknownKeys = true }
+    suspend fun lookUp(rawWord: String): LookUp {
+        val word = normalize(rawWord)
+        if (word.length < 2) return LookUp.NotAWord
+        cacheDao.get(word)?.let {
+            return LookUp.Found(DictionaryResult(it.word, it.phonetic, it.partOfSpeech, it.definition, it.example))
+        }
+        return try {
+            val body = httpClient.getString(ADDRESS + URLEncoder.encode(word, "UTF-8"), maxRetries = 1)
+            val found = parse(word, body) ?: return LookUp.NotFound(word)
+            cacheDao.upsert(DictionaryCacheEntity(word, found.phonetic, found.partOfSpeech, found.definition, found.example))
+            LookUp.Found(found)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e.message.orEmpty().startsWith("HTTP 404")) LookUp.NotFound(word) else LookUp.Offline
+        }
+    }
 
-    suspend fun lookup(rawWord: String): Result<DictionaryResult> {
-        val clean = rawWord.lowercase().replace(Regex("[^a-z'-]"), "").trim('\'', '-')
-        if (clean.length < 2) return Result.failure(IllegalArgumentException("Select a valid word"))
+    companion object {
+        private const val ADDRESS = "https://api.dictionaryapi.dev/api/v2/entries/en/"
+        private val json = Json { ignoreUnknownKeys = true }
+        private val NOT_IN_A_WORD = Regex("[^a-z'-]")
 
-        cacheDao.get(clean)?.let { cached ->
-            return Result.success(
-                DictionaryResult(
-                    word = cached.word,
-                    phonetic = cached.phonetic,
-                    partOfSpeech = cached.partOfSpeech,
-                    definition = cached.definition,
-                    example = cached.example
-                )
+        fun normalize(raw: String): String = raw.lowercase()
+            .replace('’', '\'')
+            .replace(NOT_IN_A_WORD, "")
+            .trim('\'', '-')
+            .removeSuffix("'s")
+
+        fun parse(word: String, body: String): DictionaryResult? {
+            val entry = json.parseToJsonElement(body).jsonArray.firstOrNull()?.jsonObject ?: return null
+            val meanings = entry["meanings"]?.jsonArray.orEmpty().map { it.jsonObject }
+            val definitions = meanings.flatMap { m -> m["definitions"]?.jsonArray.orEmpty().map { it.jsonObject } }
+            val texts = definitions.mapNotNull { it.text("definition") }.take(3)
+            if (texts.isEmpty()) return null
+            return DictionaryResult(
+                word = entry.text("word") ?: word,
+                phonetic = entry.text("phonetic")
+                    ?: entry["phonetics"]?.jsonArray.orEmpty().firstNotNullOfOrNull { it.jsonObject.text("text") }.orEmpty(),
+                partOfSpeech = meanings.firstOrNull()?.text("partOfSpeech").orEmpty(),
+                definition = texts.joinToString("\n"),
+                example = definitions.firstNotNullOfOrNull { it.text("example") }.orEmpty()
             )
         }
 
-        return runCatching {
-            val encoded = URLEncoder.encode(clean, "UTF-8")
-            val body = httpClient.getString(
-                "https://api.dictionaryapi.dev/api/v2/entries/en/$encoded",
-                maxRetries = 1
-            )
-            val root = json.parseToJsonElement(body).jsonArray
-            val entry = root.firstOrNull()?.jsonObject ?: error("No definition found")
-            val word = entry["word"]?.jsonPrimitive?.content ?: clean
-            val phonetic = entry["phonetic"]?.jsonPrimitive?.content
-                ?: entry["phonetics"]?.jsonArray
-                    ?.firstNotNullOfOrNull { it.jsonObject["text"]?.jsonPrimitive?.content?.takeIf { t -> t.isNotBlank() } }
-                ?: ""
-            val meaning = entry["meanings"]?.jsonArray?.firstOrNull()?.jsonObject
-            val partOfSpeech = meaning?.get("partOfSpeech")?.jsonPrimitive?.content.orEmpty()
-            val defObj = meaning?.get("definitions")?.jsonArray?.firstOrNull()?.jsonObject
-            val definition = defObj?.get("definition")?.jsonPrimitive?.content ?: "No definition available."
-            val example = defObj?.get("example")?.jsonPrimitive?.content.orEmpty()
-
-            cacheDao.upsert(
-                DictionaryCacheEntity(
-                    word = clean,
-                    phonetic = phonetic,
-                    partOfSpeech = partOfSpeech,
-                    definition = definition,
-                    example = example
-                )
-            )
-            DictionaryResult(word, phonetic, partOfSpeech, definition, example)
-        }
+        private fun JsonObject.text(key: String): String? =
+            this[key]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
     }
 }

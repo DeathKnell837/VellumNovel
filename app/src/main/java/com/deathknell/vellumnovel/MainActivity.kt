@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.DocumentsContract
 import android.provider.Settings
+import android.view.KeyEvent
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -26,6 +27,7 @@ import com.deathknell.vellumnovel.data.engine.LibraryBackupManager
 import com.deathknell.vellumnovel.data.local.AppPreferences
 import com.deathknell.vellumnovel.data.migration.DirectStorageScanner
 import com.deathknell.vellumnovel.ui.navigation.VellumNavGraph
+import com.deathknell.vellumnovel.ui.screens.reader.VolumeKeys
 import com.deathknell.vellumnovel.ui.theme.VellumNovelTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -192,6 +194,10 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    /** The volume keys reach the reader here, before a button or a closed sheet can hold them back. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        VolumeKeys.handle(event) || super.dispatchKeyEvent(event)
 
     override fun onResume() {
         super.onResume()
