@@ -1,0 +1,18 @@
+== compile: ./gradlew compileDebugKotlin compileDebugUnitTestKotlin --continue --stacktrace
+OK   compile
+== tests: ./gradlew testDebugUnitTest -Dvellum.captureScreenshots=true --continue
+OK   tests
+== preview: ./gradlew assemblePreview
+OK   preview
+AutoFixEngineTest 5 fail 0 skip 0 0.095s
+ChapterAutoSplitterTest 2 fail 0 skip 0 0.03s
+DirectStorageScannerTest 2 fail 0 skip 0 0.02s
+EpubRoundTripTest 2 fail 0 skip 0 0.056s
+ExtensionEngineTest 9 fail 0 skip 0 0.769s
+LibraryBackupManagerTest 1 fail 0 skip 0 0.002s
+LibraryCleanupEngineTest 2 fail 0 skip 0 0.005s
+QuickNovelMigrationTest 5 fail 0 skip 0 0.011s
+ShellPicturesTest 2 fail 0 skip 0 9.772s
+SourceMigrationTest 2 fail 0 skip 0 0.002s
+SourceParsersTest 6 fail 0 skip 0 0.036s
+TOTAL 38 failed 0 skipped 0
