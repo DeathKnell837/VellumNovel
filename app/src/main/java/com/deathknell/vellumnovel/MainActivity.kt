@@ -192,10 +192,10 @@ class MainActivity : ComponentActivity() {
                     openBook(file)
                     return
                 }
-                val link = Regex("https?://\\S+").find(intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty())?.value
-                if (link == null) say("There is no link in what you shared.")
+                val text = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+                if (text.isBlank()) say("There is no link in what you shared.")
                 else {
-                    container.sessionState.pendingSharedUrl = link
+                    container.sessionState.pendingSharedText = text
                     openTick.intValue++
                 }
             }

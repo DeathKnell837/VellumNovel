@@ -1,6 +1,9 @@
 package com.deathknell.vellumnovel
 
 import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
@@ -12,7 +15,6 @@ import com.deathknell.vellumnovel.data.engine.LocalBookImporter
 import com.deathknell.vellumnovel.data.engine.MetadataAutoFixer
 import com.deathknell.vellumnovel.data.engine.SampleLibrarySeeder
 import com.deathknell.vellumnovel.data.extensions.ExtensionManager
-import com.deathknell.vellumnovel.data.local.NovelEntity
 import com.deathknell.vellumnovel.data.local.PreferencesStore
 import com.deathknell.vellumnovel.data.local.VellumDatabase
 import com.deathknell.vellumnovel.data.migration.BulkImportCoordinator
@@ -21,6 +23,8 @@ import com.deathknell.vellumnovel.data.content.ContentRatingRepository
 import com.deathknell.vellumnovel.data.repository.LibraryRepository
 import com.deathknell.vellumnovel.data.repository.ReaderRepository
 import com.deathknell.vellumnovel.data.sources.SourceRegistry
+import com.deathknell.vellumnovel.data.taste.DiscoverAsk
+import com.deathknell.vellumnovel.data.taste.DiscoverRepository
 import com.deathknell.vellumnovel.data.taste.ReadTitleRepository
 import com.deathknell.vellumnovel.data.work.CareCenter
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -38,17 +42,10 @@ class AppSessionState {
     var librarySearchQuery: String = ""
     var librarySortIndex: Int = 0
 
-    var discoverSourceId: String = "" // "" = QuickNovel-style Source Hub Grid
-    var discoverFederated: Boolean = false
-    var discoverShowExtensions: Boolean = false
-    var discoverQuery: String = ""
-    var discoverOrderBy: String? = null
-    var discoverTag: String? = null
-    var discoverListView: Boolean = true
-    var discoverResults: List<NovelEntity> = emptyList()
-    var discoverPage: Int = 1
-    var pendingLinkTargetNovelId: String? = null
-    var pendingSharedUrl: String? = null
+    /** Text shared from another app. Observable, so Discover also notices it while it is already open. */
+    var pendingSharedText: String? by mutableStateOf(null)
+    /** What another page wants Discover to show. */
+    var discoverAsk: DiscoverAsk? by mutableStateOf(null)
     var pendingExtensionRepoUrl: String? = null
     var pendingExtensionSourceUrl: String? = null
     /** A page MainActivity wants opened, see [com.deathknell.vellumnovel.ui.navigation.Routes]. */
@@ -84,6 +81,9 @@ class AppContainer(application: Application) {
         .also { libraryRepository.onSourceMature = it::saveSourceRating }
     val readTitles: ReadTitleRepository = ReadTitleRepository(database, appScope)
     val care: CareCenter = CareCenter(application, database, preferencesStore, libraryRepository, localBookImporter, bulkImportCoordinator, appScope)
+    val discover: DiscoverRepository by lazy {
+        DiscoverRepository({ sourceRegistry.allSources }, application.cacheDir.resolve("discover"), appScope, sourceRegistry::byId)
+    }
 }
 
 class VellumApplication : Application(), ImageLoaderFactory {

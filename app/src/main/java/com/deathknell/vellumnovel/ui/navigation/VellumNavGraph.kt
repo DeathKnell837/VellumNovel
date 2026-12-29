@@ -46,7 +46,7 @@ import androidx.navigation.navArgument
 import com.deathknell.vellumnovel.AppContainer
 import com.deathknell.vellumnovel.data.local.AppPreferences
 import com.deathknell.vellumnovel.data.local.ContentRating
-import com.deathknell.vellumnovel.data.sources.SourceNames
+import com.deathknell.vellumnovel.data.taste.DiscoverAsk
 import com.deathknell.vellumnovel.ui.components.BulkImportSheet
 import com.deathknell.vellumnovel.ui.components.ContentLook
 import com.deathknell.vellumnovel.ui.components.LocalContentLook
@@ -91,6 +91,14 @@ private fun NavHostController.openTab(route: String) {
     }
 }
 
+/** Opens Discover itself, not a novel page that was left open on its tab, so it can show what was asked for. */
+private fun NavHostController.openDiscoverPage() {
+    navigate(Routes.DISCOVER) {
+        popUpTo(Routes.LIBRARY)
+        launchSingleTop = true
+    }
+}
+
 @Composable
 fun VellumNavGraph(
     container: AppContainer,
@@ -132,7 +140,7 @@ fun VellumNavGraph(
         when {
             page != null && tabs.any { it.route == page } -> nav.openTab(page)
             page != null -> nav.navigate(page) { launchSingleTop = true }
-            !session.pendingSharedUrl.isNullOrBlank() -> nav.openTab(Routes.DISCOVER)
+            session.pendingSharedText != null -> nav.openDiscoverPage()
             !session.pendingExtensionRepoUrl.isNullOrBlank() ||
                 !session.pendingExtensionSourceUrl.isNullOrBlank() ->
                 nav.navigate(Routes.SOURCES) { launchSingleTop = true }
@@ -175,8 +183,8 @@ fun VellumNavGraph(
                             DiscoverScreen(
                                 container = container,
                                 onOpenNovel = openNovel,
-                                onOpenImportHub = { showImport = true },
-                                onPickExtensionJsonFile = onPickExtensionJsonFile,
+                                onOpenTaste = { nav.navigate(Routes.TASTE) },
+                                onOpenSources = { nav.navigate(Routes.SOURCES) },
                                 onMessage = message
                             )
                         }
@@ -213,11 +221,8 @@ fun VellumNavGraph(
                             SourcesScreen(
                                 container, back, message,
                                 onOpenSource = { id ->
-                                    container.sessionState.discoverSourceId = id
-                                    container.sessionState.discoverFederated = false
-                                    container.sessionState.discoverQuery = ""
-                                    container.sessionState.discoverResults = emptyList()
-                                    nav.openTab(Routes.DISCOVER)
+                                    container.sessionState.discoverAsk = DiscoverAsk.Site(id)
+                                    nav.openDiscoverPage()
                                 },
                                 onPickSourceFile = onPickExtensionJsonFile
                             )
@@ -250,19 +255,12 @@ fun VellumNavGraph(
                                 onReadChapter = { ch -> nav.navigate(Routes.reader(novelId, ch)) },
                                 onLinkLocalEpub = { onLinkLocalEpubToNovel(novelId) },
                                 onSearchOpenSources = { title ->
-                                    container.sessionState.discoverQuery = title
-                                    container.sessionState.discoverFederated = true
-                                    container.sessionState.discoverSourceId = ""
-                                    container.sessionState.pendingLinkTargetNovelId = novelId
-                                    nav.openTab(Routes.DISCOVER)
+                                    container.sessionState.discoverAsk = DiscoverAsk.Search(title, linkFor = novelId)
+                                    nav.openDiscoverPage()
                                 },
-                                onSearchTag = { sourceId, tag ->
-                                    val searchable = sourceId in SourceNames.BUILT_IN || sourceId.startsWith("ext_")
-                                    container.sessionState.discoverSourceId = if (searchable) sourceId else ""
-                                    container.sessionState.discoverFederated = true
-                                    container.sessionState.discoverQuery = tag
-                                    container.sessionState.discoverResults = emptyList()
-                                    nav.openTab(Routes.DISCOVER)
+                                onSearchTag = { _, tag ->
+                                    container.sessionState.discoverAsk = DiscoverAsk.Tag(tag)
+                                    nav.openDiscoverPage()
                                 },
                                 onOpenSimilarNovel = openNovel,
                                 onMessage = message
