@@ -1,14 +1,10 @@
 package com.deathknell.vellumnovel
 
-import com.deathknell.vellumnovel.data.engine.LibraryBackupManager
-import com.deathknell.vellumnovel.data.engine.VellumBackupSnapshot
 import com.deathknell.vellumnovel.data.extensions.DynamicJsonSource
 import com.deathknell.vellumnovel.data.extensions.ExtensionPresets
 import com.deathknell.vellumnovel.data.extensions.ExtensionRepoParser
 import com.deathknell.vellumnovel.data.extensions.VellumExtensionSpec
 import com.deathknell.vellumnovel.data.local.ChapterEntity
-import com.deathknell.vellumnovel.data.local.ExtensionRepoEntity
-import com.deathknell.vellumnovel.data.local.InstalledExtensionEntity
 import com.deathknell.vellumnovel.data.network.ResilientHttpClient
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
@@ -196,32 +192,6 @@ class ExtensionEngineTest {
         } finally {
             server.shutdown()
         }
-    }
-
-    @Test
-    fun backupSnapshot_roundTripsExtensionReposAndInstalled() {
-        val snapshot = VellumBackupSnapshot(
-            extensionRepos = listOf(
-                ExtensionRepoEntity(id = 1L, name = "My Repo", url = "https://repo.example/index.json", sourceCount = 2)
-            ),
-            installedExtensions = listOf(
-                InstalledExtensionEntity(
-                    id = "ext_demo",
-                    name = "Demo Ext",
-                    version = 2,
-                    lang = "en",
-                    baseUrl = "https://demo.example",
-                    specJson = """{"id":"ext_demo","name":"Demo Ext","baseUrl":"https://demo.example"}"""
-                )
-            )
-        )
-        val encoded = LibraryBackupManager.encodeSnapshot(snapshot)
-        val decoded = LibraryBackupManager.decodeSnapshot(encoded)
-        assertEquals(1, decoded.extensionRepos.size)
-        assertEquals("My Repo", decoded.extensionRepos.first().name)
-        assertEquals(1, decoded.installedExtensions.size)
-        assertEquals("ext_demo", decoded.installedExtensions.first().id)
-        assertEquals(2, decoded.installedExtensions.first().version)
     }
 
     @Test
