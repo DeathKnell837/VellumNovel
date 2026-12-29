@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Unit tests, Compose pictures at 720x1612 and the test APK. Results land in out/.
+set -uo pipefail
+chmod +x gradlew
+mkdir -p out
+fail=0
+run() {
+  local name="$1"; shift
+  echo "== $name: $*" | tee -a out/summary.txt
+  if "$@" >"out/$name.log" 2>&1; then echo "OK   $name" | tee -a out/summary.txt
+  else
+    fail=1; echo "FAIL $name" | tee -a out/summary.txt
+    grep -E '^e: |^w: .*error|FAILED|error:|What went wrong|Exception|Caused by|AssertionError|expected' "out/$name.log" | head -120 | tee -a out/summary.txt
+    tail -40 "out/$name.log"
+  fi
+}
+run compile ./gradlew compileDebugKotlin compileDebugUnitTestKotlin --continue --stacktrace
+if [ $fail = 0 ]; then
+  run tests ./gradlew testDebugUnitTest -Dvellum.captureScreenshots=true --continue
+  run preview ./gradlew assemblePreview
+fi
+python3 - <<'P' | tee -a out/summary.txt
+import glob, xml.etree.ElementTree as E
+t=f=s=0
+for p in sorted(glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml")):
+    r=E.parse(p).getroot(); a=r.attrib
+    t+=int(a["tests"]); f+=int(a["failures"])+int(a["errors"]); s+=int(a["skipped"])
+    print(a["name"].split(".")[-1], a["tests"], "fail", int(a["failures"])+int(a["errors"]), "skip", a["skipped"], a["time"]+"s")
+    for c in r.iter("testcase"):
+        for x in list(c.findall("failure"))+list(c.findall("error")):
+            print("  FAILED", c.attrib["name"], (x.text or "")[:1800])
+print("TOTAL", t, "failed", f, "skipped", s)
+P
+mkdir -p out/pictures
+cp -r docs/screenshots/*.png out/pictures/ 2>/dev/null || true
+cp -r app/build/pictures/* out/pictures/ 2>/dev/null || true
+cp -r app/build/reports/custom/* out/ 2>/dev/null || true
+cp app/build/outputs/apk/preview/*.apk out/ 2>/dev/null || true
+exit $fail

@@ -18,6 +18,7 @@ android {
         targetSdk = 35
         versionCode = 6
         versionName = "1.4.0"
+        buildConfigField("boolean", "TEST_APP", "false")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -33,6 +34,13 @@ android {
     val hasReleaseSigning = keystoreFile != null && !storePasswordEnv.isNullOrEmpty()
 
     signingConfigs {
+        // Public key for the test app only, so one test build can update another.
+        create("testApp") {
+            storeFile = file("test-app-key.p12")
+            storePassword = "testapp"
+            keyAlias = "testapp"
+            keyPassword = "testapp"
+        }
         if (hasReleaseSigning) {
             create("release") {
                 storeFile = keystoreFile
@@ -60,6 +68,16 @@ android {
         debug {
             applicationIdSuffix = ""
             isDebuggable = true
+        }
+        // Test app. It installs beside the real one under its own id and keeps its own
+        // library, and it may not delete files on the phone (BuildConfig.TEST_APP).
+        create("preview") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".test"
+            versionNameSuffix = "-test"
+            signingConfig = signingConfigs.getByName("testApp")
+            matchingFallbacks += "release"
+            buildConfigField("boolean", "TEST_APP", "true")
         }
     }
 
