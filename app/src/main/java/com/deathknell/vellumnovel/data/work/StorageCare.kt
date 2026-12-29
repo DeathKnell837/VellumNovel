@@ -7,6 +7,8 @@ import androidx.room.withTransaction
 import coil.annotation.ExperimentalCoilApi
 import coil.imageLoader
 import com.deathknell.vellumnovel.data.local.VellumDatabase
+import com.deathknell.vellumnovel.data.repository.LibraryRepository
+import com.deathknell.vellumnovel.data.sources.SourceNames
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +29,9 @@ data class StorageReport(
     /** Text of novels that are not in the library any more. Part of [library]. */
     val leftoverText: Long = 0L,
     val leftoverNovels: Int = 0,
+    /** Saved chapters of online novels in the library, which can load again. Part of [library]. */
+    val onlineText: Long = 0L,
+    val onlineNovels: Int = 0,
     /** Empty room inside the library file that shrinking would give back. */
     val shrinkable: Long = 0L,
     val freeOnPhone: Long = 0L
@@ -47,37 +52,88 @@ object ShrinkRule {
         if (emptyBytes >= WORTH_IT && libraryBytes <= MAX_LIBRARY && freeOnPhone > libraryBytes * 5 / 2) emptyBytes else 0L
 }
 
+internal fun canLoadAgain(sourceId: String, ownSources: Set<String>): Boolean = when {
+    SourceNames.isRetired(sourceId) -> false
+    sourceId.startsWith("ext_") -> sourceId in ownSources
+    else -> LibraryRepository.isWebSerialSource(sourceId)
+}
+
 class StorageCare(
     private val context: Context,
     private val db: VellumDatabase,
     private val scope: CoroutineScope,
     /** True while files are coming in, when the import's own temporary files are in use. */
-    private val importRunning: () -> Boolean
+    private val importRunning: () -> Boolean,
+    /** Novels a clean up has hidden and can still bring back. Their text is not left over yet. */
+    private val keepForUndo: () -> Set<String> = { emptySet() }
 ) {
     private val _report = MutableStateFlow<StorageReport?>(null)
     val report: StateFlow<StorageReport?> = _report.asStateFlow()
     private val _job = MutableStateFlow<StorageJob?>(null)
     val job: StateFlow<StorageJob?> = _job.asStateFlow()
 
-    fun refresh() = launchJob(StorageJob.MEASURING) {}
+    fun refresh() = launchJob(StorageJob.MEASURING) { 0L }
 
     /** [onDone] gets the bytes that became free. */
     fun clearPicturesAndTemporary(onDone: (Long) -> Unit) = launchJob(StorageJob.CLEARING, onDone) {
         clearPictures()
         temporaryPlaces().forEach { it.deleteRecursively() }
+        0L
     }
 
     fun clearLeftoverText(onDone: (Long) -> Unit) = launchJob(StorageJob.CLEARING, onDone) {
+        val gone = db.novelDao().getAllOnce().filter { !it.inLibrary && it.id !in keepForUndo() }
+        val size = textOf(gone.map { it.id }).first
         db.withTransaction {
-            val sql = db.openHelper.writableDatabase
-            // A book from a file would be skipped as already added if its fingerprint stayed.
-            sql.execSQL("DELETE FROM import_ledger WHERE novelId IN (SELECT id FROM novels WHERE inLibrary = 0 AND sourceId = 'local')")
-            sql.execSQL("DELETE FROM chapters WHERE novelId IN (SELECT id FROM novels WHERE inLibrary = 0 AND sourceId = 'local')")
-            sql.execSQL("UPDATE novels SET contentHash = NULL, downloadedChapters = 0 WHERE inLibrary = 0 AND sourceId = 'local'")
-            sql.execSQL("UPDATE chapters SET rawContent = '', cleanedContent = '', isDownloaded = 0, wordCount = 0 WHERE isDownloaded = 1 AND novelId IN (SELECT id FROM novels WHERE inLibrary = 0)")
-            sql.execSQL("UPDATE novels SET downloadedChapters = 0 WHERE inLibrary = 0")
+            for (ids in gone.filter { it.sourceId == "local" }.map { it.id }.chunked(SOME)) {
+                // A book from a file would be skipped as already added if its fingerprint stayed.
+                run("DELETE FROM import_ledger WHERE novelId IN", ids)
+                run("DELETE FROM chapters WHERE novelId IN", ids)
+                run("UPDATE novels SET contentHash = NULL WHERE id IN", ids)
+            }
+            gone.map { it.id }.chunked(SOME).forEach { emptyText(it) }
         }
         flushLog()
+        size
+    }
+
+    /** Only novels a site can give again. Books from files, and novels from sites the app no longer has, are never touched. */
+    fun clearOnlineText(onDone: (Long) -> Unit) = launchJob(StorageJob.CLEARING, onDone) {
+        val ids = onlineNovels()
+        val size = textOf(ids).first
+        db.withTransaction { ids.chunked(SOME).forEach { emptyText(it) } }
+        flushLog()
+        size
+    }
+
+    private suspend fun onlineNovels(): List<String> {
+        val own = db.installedExtensionDao().getAllOnce().mapTo(HashSet()) { it.id }
+        return db.novelDao().getLibraryOnce().filter { canLoadAgain(it.sourceId, own) }.map { it.id }
+    }
+
+    private fun emptyText(ids: List<String>) {
+        run("UPDATE chapters SET rawContent = '', cleanedContent = '', isDownloaded = 0, wordCount = 0 WHERE isDownloaded = 1 AND novelId IN", ids)
+        run("UPDATE novels SET downloadedChapters = 0 WHERE id IN", ids)
+    }
+
+    private fun run(sql: String, ids: List<String>) =
+        db.openHelper.writableDatabase.execSQL("$sql (${ids.joinToString(",") { "?" }})", ids.toTypedArray<Any>())
+
+    /** Characters of saved text in these novels, and how many of them have any. */
+    private fun textOf(ids: List<String>): Pair<Long, Int> {
+        var chars = 0L
+        var novels = 0
+        for (some in ids.chunked(SOME)) db.openHelper.readableDatabase.query(
+            "SELECT COALESCE(SUM(LENGTH(rawContent) + LENGTH(cleanedContent)), 0), COUNT(DISTINCT novelId) FROM chapters " +
+                "WHERE isDownloaded = 1 AND novelId IN (${some.joinToString(",") { "?" }})",
+            some.toTypedArray<Any>()
+        ).use { c ->
+            if (c.moveToFirst()) {
+                chars += c.getLong(0)
+                novels += c.getInt(1)
+            }
+        }
+        return chars to novels
     }
 
     fun shrink(onDone: (Long) -> Unit) = launchJob(StorageJob.SHRINKING, onDone) {
@@ -86,6 +142,7 @@ class StorageCare(
             db.openHelper.writableDatabase.execSQL("VACUUM")
             flushLog()
         }
+        0L
     }
 
     /** Forgets that the reader passed a site's check. Also signs them out of sites opened in the app. */
@@ -101,16 +158,17 @@ class StorageCare(
         }
     }
 
-    private fun launchJob(kind: StorageJob, onDone: ((Long) -> Unit)? = null, block: suspend () -> Unit) {
+    private fun launchJob(kind: StorageJob, onDone: ((Long) -> Unit)? = null, block: suspend () -> Long) {
         if (!_job.compareAndSet(null, kind)) return
         scope.launch(Dispatchers.IO) {
             var won = 0L
             try {
                 val before = if (onDone == null) 0L else measure().total
-                block()
+                val removed = block()
                 val after = measure()
                 _report.value = after
-                won = (before - after.total).coerceAtLeast(0L)
+                // Freed room inside the library file is used again by the app before the file gets smaller.
+                won = maxOf(before - after.total, removed)
             } catch (e: Exception) {
                 runCatching { _report.value = measure() }
             } finally {
@@ -125,19 +183,19 @@ class StorageCare(
         val library = listOf("", "-wal", "-shm").sumOf { File(dbFile.path + it).length() }
         val free = context.filesDir.usableSpace
         val sql = db.openHelper.readableDatabase
-        val leftover = sql.query(
-            "SELECT COALESCE(SUM(LENGTH(rawContent) + LENGTH(cleanedContent)), 0), COUNT(DISTINCT novelId) FROM chapters " +
-                "WHERE isDownloaded = 1 AND novelId IN (SELECT id FROM novels WHERE inLibrary = 0)"
-        ).use { c -> if (c.moveToFirst()) c.getLong(0) to c.getInt(1) else 0L to 0 }
+        val leftover = textOf(db.novelDao().getAllOnce().filter { !it.inLibrary }.map { it.id } - keepForUndo())
+        val online = textOf(onlineNovels())
         val empty = sql.query("PRAGMA freelist_count").use { if (it.moveToFirst()) it.getLong(0) else 0L } *
             sql.query("PRAGMA page_size").use { if (it.moveToFirst()) it.getLong(0) else 0L }
         return StorageReport(
             library = library,
-            covers = size(File(context.filesDir, "covers")),
+            covers = size(File(context.filesDir, "covers")) - coversWithoutBook().sumOf { it.length() },
             pictureCopies = size(pictures()),
             temporary = temporaryPlaces().sumOf { size(it) },
             leftoverText = leftover.first,
             leftoverNovels = leftover.second,
+            onlineText = online.first,
+            onlineNovels = online.second,
             shrinkable = ShrinkRule.canWin(empty, library, free),
             freeOnPhone = free
         )
@@ -146,8 +204,16 @@ class StorageCare(
     private fun pictures() = File(context.cacheDir, "coil_cover_cache")
 
     /** Everything in the cache folder except picture copies, and except files an import is reading now. */
-    private fun temporaryPlaces(): List<File> = context.cacheDir.listFiles().orEmpty()
-        .filter { it != pictures() && !(it.name == "import_tmp" && importRunning()) && !it.name.startsWith("WebView", ignoreCase = true) }
+    private suspend fun temporaryPlaces(): List<File> = context.cacheDir.listFiles().orEmpty()
+        .filter { it != pictures() && !(it.name == "import_tmp" && importRunning()) && !it.name.startsWith("WebView", ignoreCase = true) } +
+        if (importRunning()) emptyList() else coversWithoutBook()
+
+    /** A cover is saved just before its book, so a fresh one is left alone. */
+    private suspend fun coversWithoutBook(): List<File> {
+        val used = db.novelDao().getAllOnce().mapNotNullTo(HashSet()) { n -> n.localCoverPath?.let { File(it).name } }
+        val old = System.currentTimeMillis() - 3_600_000L
+        return File(context.filesDir, "covers").listFiles().orEmpty().filter { it.isFile && it.name !in used && it.lastModified() < old }
+    }
 
     @OptIn(ExperimentalCoilApi::class)
     private fun clearPictures() {
@@ -172,5 +238,8 @@ class StorageCare(
 
     private companion object {
         const val DB_NAME = "vellum_novel.db"
+
+        /** SQLite takes about a thousand values in one question. */
+        const val SOME = 400
     }
 }

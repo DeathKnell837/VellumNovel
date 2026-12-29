@@ -53,7 +53,7 @@ fun UpdateChecksScreen(
     val scope = rememberCoroutineScope()
     val prefs by container.preferencesStore.preferencesFlow.collectAsStateWithLifecycle(initialValue = AppPreferences())
     val notes by container.care.state.notes.collectAsStateWithLifecycle()
-    val running by container.care.checks.running.collectAsStateWithLifecycle()
+    val running by container.libraryRepository.updateCheckRunning.collectAsStateWithLifecycle()
     val updates = prefs.updates
     val on = updates.interval != UpdateCheckInterval.OFF
 
@@ -63,6 +63,7 @@ fun UpdateChecksScreen(
         allowed = ChapterChecks.mayNotify(context)
         onPauseOrDispose { }
     }
+    val progress by container.libraryRepository.updateCheck.collectAsStateWithLifecycle()
     var refused by rememberSaveable { mutableStateOf(false) }
 
     val askToNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -83,7 +84,13 @@ fun UpdateChecksScreen(
                     ChoiceRow(
                         title = interval.displayName,
                         selected = updates.interval == interval,
-                        onClick = { scope.launch { container.preferencesStore.updateUpdates { it.copy(interval = interval) } } }
+                        onClick = {
+                            // The one moment to ask: the reader has just asked for something that can tell them things.
+                            if (!on && interval != UpdateCheckInterval.OFF && updates.notify && !allowed && Build.VERSION.SDK_INT >= 33) {
+                                askToNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                            scope.launch { container.preferencesStore.updateUpdates { it.copy(interval = interval) } }
+                        }
                     )
                 }
             }
@@ -99,8 +106,15 @@ fun UpdateChecksScreen(
                     )
                     RowDivider()
                     SwitchRow(
+                        title = "Only while charging",
+                        subtitle = "Saves your battery.",
+                        checked = updates.chargingOnly,
+                        onCheckedChange = { v -> scope.launch { container.preferencesStore.updateUpdates { it.copy(chargingOnly = v) } } }
+                    )
+                    RowDivider()
+                    SwitchRow(
                         title = "Tell me",
-                        subtitle = "One notification when there are new chapters.",
+                        subtitle = "One quiet notification when there are new chapters.",
                         checked = updates.notify && allowed,
                         onCheckedChange = { v ->
                             refused = false
@@ -128,7 +142,11 @@ fun UpdateChecksScreen(
 
         item(key = "last title") { SectionTitle("Last check") }
         item(key = "last") {
-            if (running) ProgressCard("Checking now", "One novel at a time, so the sites are not rushed. You can leave this page.", null)
+            if (running) ProgressCard(
+                "Checking now",
+                (if (progress.total > 0) "${progress.done} of ${countText(progress.total, "novel", "novels")}. " else "") + "You can leave this page.",
+                if (progress.total > 0) progress.done.toFloat() / progress.total else null
+            )
             else GroupCard {
                 ListRow(
                     title = if (notes.lastCheckAt > 0L) whenText(notes.lastCheckAt) else "Not checked yet",
@@ -170,8 +188,11 @@ private fun checkText(n: CareNotes): String {
         CheckEnd.DONE.name -> found
         CheckEnd.NOTHING_TO_CHECK.name -> "There are no online novels in your library, so there was nothing to check."
         CheckEnd.STOPPED_EARLY.name -> "$found The phone gave it too little time to look at every novel."
-        CheckEnd.SITE_CHECK.name -> "$found ${n.lastCheckSite.ifBlank { "A site" }} asked for a site check, so it was left out. Open one of its novels to pass it."
-        CheckEnd.FAILED.name -> "It did not work. See if you are online, then try again."
+        CheckEnd.SITE_CHECK.name -> "$found ${n.lastCheckSite.ifBlank { "A site" }} wants to check you are human first. Open one of its novels, pass the check, then check again."
+        CheckEnd.SOME_LEFT.name -> {
+            val left = if (n.lastCheckLeft > 0) "${countText(n.lastCheckLeft, "novel", "novels")} could not be checked. " else ""
+            (if (n.lastCheckChapters > 0) "$found " else "") + left + n.lastCheckProblem
+        }
         else -> "Press Check now to look for new chapters."
     }
 }

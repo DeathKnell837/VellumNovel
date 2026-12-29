@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.Cookie
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -32,7 +33,7 @@ import com.deathknell.vellumnovel.ui.components.MainButton
 import com.deathknell.vellumnovel.ui.components.RowDivider
 import com.deathknell.vellumnovel.ui.components.SectionTitle
 
-private enum class Ask { LEFTOVER, SITES, SHRINK }
+private enum class Ask { ONLINE, LEFTOVER, SITES, SHRINK }
 
 @Composable
 fun StorageScreen(
@@ -96,10 +97,19 @@ fun StorageScreen(
             GroupCard {
                 ListRow(
                     title = "Clean up",
-                    subtitle = "Books you have twice, and files on the phone you no longer need.",
+                    subtitle = "Books you have twice, broken books, and files you no longer need.",
                     icon = Icons.Rounded.CleaningServices,
                     onClick = onOpenCleanup
                 )
+                if (r.onlineText >= 1_000_000L) {
+                    RowDivider()
+                    ListRow(
+                        title = "Saved chapters of online novels",
+                        subtitle = "${countText(r.onlineNovels, "novel", "novels")}, ${sizeText(r.onlineText)}. They can load again.",
+                        icon = Icons.Rounded.CloudDownload,
+                        onClick = { ask = Ask.ONLINE }
+                    )
+                }
                 if (r.leftoverText >= 1_000_000L) {
                     RowDivider()
                     ListRow(
@@ -138,6 +148,18 @@ fun StorageScreen(
     }
 
     when (ask) {
+        Ask.ONLINE -> ConfirmDialog(
+            title = "Remove saved chapters?",
+            text = "Goes: the saved text of ${countText(report?.onlineNovels ?: 0, "online novel", "online novels")}. You need the internet to read them until you save them again.\n\n" +
+                "Stays: the novels, your place, bookmarks and notes, and every book you added from a file.",
+            confirmLabel = "Remove",
+            danger = true,
+            onConfirm = {
+                ask = null
+                storage.clearOnlineText(freed)
+            },
+            onDismiss = { ask = null }
+        )
         Ask.LEFTOVER -> ConfirmDialog(
             title = "Remove this text?",
             text = "Goes: the text of ${countText(report?.leftoverNovels ?: 0, "novel", "novels")} you took out of your library.\n\n" +

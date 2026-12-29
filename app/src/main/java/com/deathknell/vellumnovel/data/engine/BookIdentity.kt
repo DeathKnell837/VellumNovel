@@ -39,6 +39,15 @@ object BookIdentity {
     private val volumeNumber = Regex("\\b(?:volume|vol|v|book|part|arc)\\.?\\s*(\\d+)", RegexOption.IGNORE_CASE)
     private val bareNumber = Regex("^\\s*(\\d+(?:\\.\\d+)?)\\b")
 
+    fun chapterNumber(title: String): Double? =
+        (chapterNumber.find(title) ?: bareNumber.find(title))?.groupValues?.get(1)?.toDoubleOrNull()
+
+    /** True for "Volume 2 Chapter 1", where the chapter number alone does not say the place. */
+    fun namesVolume(title: String): Boolean {
+        val at = chapterNumber.find(title)?.range?.first ?: return volumeNumber.containsMatchIn(title)
+        return volumeNumber.containsMatchIn(title.take(at))
+    }
+
     /** "Chapter 12: The Door", "Ch. 12" and "12 - The Door" are the same chapter. */
     fun chapterKey(title: String): String {
         val number = chapterNumber.find(title)?.groupValues?.get(1) ?: bareNumber.find(title)?.groupValues?.get(1)

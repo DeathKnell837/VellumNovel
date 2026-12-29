@@ -5,12 +5,12 @@ import com.deathknell.vellumnovel.data.local.UpdatePrefs
 import java.time.LocalDate
 
 /** What to schedule, worked out without Android so it can be tested. */
-data class RepeatPlan(val everyHours: Long, val wifiOnly: Boolean)
+data class RepeatPlan(val everyHours: Long, val wifiOnly: Boolean, val chargingOnly: Boolean = false)
 
 object WorkPlans {
     /** Null means: nothing may run by itself. */
     fun chapterChecks(prefs: UpdatePrefs): RepeatPlan? =
-        if (prefs.interval == UpdateCheckInterval.OFF) null else RepeatPlan(prefs.interval.hours, prefs.wifiOnly)
+        if (prefs.interval == UpdateCheckInterval.OFF) null else RepeatPlan(prefs.interval.hours, prefs.wifiOnly, prefs.chargingOnly)
 
     fun autoBackup(notes: CareNotes): RepeatPlan? =
         if (notes.autoBackup && notes.autoFolder.isNotBlank()) RepeatPlan(everyHours = 168L, wifiOnly = false) else null

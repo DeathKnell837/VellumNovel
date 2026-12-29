@@ -265,7 +265,11 @@ class LibraryRestorer(
         line.rule?.let { addRule(it) }
         line.rating?.let { r ->
             val id = newId[r.novelId] ?: return
-            db.contentRatingDao().upsertAll(listOf(BackupMerge.mergeRating(db.contentRatingDao().getById(id), r, id)))
+            val mine = db.contentRatingDao().getById(id)
+            // The two halves of a rating are written apart, so what the app worked out can never wipe an answer.
+            val joined = BackupMerge.mergeRating(mine, r, id)
+            db.contentRatingDao().saveDetected(id, joined.detected, joined.confidence, joined.reasons, joined.rulesVersion, joined.checkedAt)
+            if (joined.userChoice != null && mine?.userChoice == null) db.contentRatingDao().saveUserChoice(listOf(id), joined.userChoice)
         }
         line.readTitle?.let { t ->
             val keys = readKeys ?: db.readTitleDao().getAllOnce().mapTo(HashSet()) { it.titleKey }.also { readKeys = it }

@@ -2,14 +2,19 @@ package com.deathknell.vellumnovel.data.work
 
 import android.content.Context
 import android.net.Uri
+import com.deathknell.vellumnovel.data.engine.BookImportException
 import com.deathknell.vellumnovel.data.engine.LocalBookImporter
 import com.deathknell.vellumnovel.data.engine.readUpTo
 import com.deathknell.vellumnovel.data.local.PreferencesStore
 import com.deathknell.vellumnovel.data.local.VellumDatabase
+import com.deathknell.vellumnovel.data.migration.BulkImportCoordinator
+import com.deathknell.vellumnovel.data.migration.ImportPhase
+import com.deathknell.vellumnovel.data.network.PlainException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -62,7 +67,8 @@ object IncomingFiles {
 sealed interface OpeningState {
     data object Idle : OpeningState
     data class Working(val fileName: String, val linking: Boolean) : OpeningState
-    data class Done(val novelId: String, val message: String) : OpeningState
+    /** [novelId] is null when the book was added but could not be found again by its file. */
+    data class Done(val novelId: String?, val message: String) : OpeningState
     data class Backup(val uri: Uri) : OpeningState
     data class Failed(val fileName: String, val message: String) : OpeningState
 }
@@ -73,6 +79,7 @@ class BookOpener(
     private val db: VellumDatabase,
     private val preferences: PreferencesStore,
     private val importer: LocalBookImporter,
+    private val imports: BulkImportCoordinator,
     private val scope: CoroutineScope
 ) {
     private val _state = MutableStateFlow<OpeningState>(OpeningState.Idle)
@@ -110,18 +117,38 @@ class BookOpener(
 
     private suspend fun add(uri: Uri, name: String, linkTo: String?) {
         val config = preferences.preferencesFlow.first().autoFixConfig
-        val rules = db.replaceRuleDao().getActiveForNovel(linkTo)
-        val done = importer.importUriDetailed(
-            uri, config, rules, knownFileName = name.ifBlank { null }, targetNovelId = linkTo, skipIfHashExists = linkTo == null
-        ).getOrThrow()
-        _state.value = OpeningState.Done(
-            done.novel.id,
-            when {
-                linkTo != null -> "The file is now the text of \"${done.novel.title}\"."
-                done.wasDuplicate -> "\"${done.novel.title}\" was already in your library."
-                else -> "Added \"${done.novel.title}\" to your library."
-            }
-        )
+        if (linkTo != null) {
+            val done = importer.importUriDetailed(
+                uri, config, db.replaceRuleDao().getActiveForNovel(linkTo), knownFileName = name.ifBlank { null }, targetNovelId = linkTo, skipIfHashExists = false
+            ).getOrThrow()
+            _state.value = OpeningState.Done(done.novel.id, "The file is now the text of \"${done.novel.title}\".")
+            return
+        }
+        if (imports.state.value.isActive) throw PlainException("Other books are being added right now. Open this file again when that is done.")
+        // The same way in as the add sheet, so the book is also written down, sorted and shelved.
+        imports.importMultipleFiles(listOf(uri), config)
+        val end = try {
+            imports.state.first { !it.isActive && it.phase != ImportPhase.IDLE }
+        } catch (ce: CancellationException) {
+            imports.cancelImport()
+            throw ce
+        }
+        val novel = db.importLedgerDao().getAllOnce()
+            .filter { it.fileName == name && it.status == "COMPLETED" }
+            .maxByOrNull { it.updatedAt }
+            ?.let { db.novelDao().getById(it.novelId) }
+        val failure = end.failures.firstOrNull()?.reason ?: end.summaryMessage.takeIf { end.importedCount + end.skippedCount == 0 }
+        // The library shows the end of an import as well. This page already said it.
+        delay(300)
+        imports.dismissBanner()
+        when {
+            failure != null -> _state.value = OpeningState.Failed(name, failure)
+            novel == null -> _state.value = OpeningState.Done(null, "Added to your library.")
+            else -> _state.value = OpeningState.Done(
+                novel.id,
+                if (end.importedCount > 0) "Added \"${novel.title}\" to your library." else "\"${novel.title}\" was already in your library."
+            )
+        }
     }
 
     fun cancel() {
@@ -132,12 +159,8 @@ class BookOpener(
         if (_state.value !is OpeningState.Working) _state.value = OpeningState.Idle
     }
 
-    private fun plain(t: Throwable): String = when {
-        t is OutOfMemoryError -> IncomingFiles.problem(IncomingKind.TOO_BIG)
-        t is SecurityException || t is java.io.IOException -> "The file could not be read. Open it again from your file manager."
-        t.message?.contains("No readable") == true -> "No text was found in this file. It may be locked or made of pictures only."
-        else -> "The file looks damaged. Download it again and try once more."
-    }
+    private fun plain(t: Throwable): String =
+        if (t is PlainException) t.message.orEmpty() else BookImportException.from(t).message.orEmpty()
 
     /** Only for pictures and tests. */
     internal fun showForTest(state: OpeningState) {

@@ -24,11 +24,14 @@ data class CareNotes(
     val lastCheckChapters: Int = 0,
     /** How the last check ended, see [CheckEnd]. */
     val lastCheckEnd: String = "",
-    /** The site that asked for a person, when that is why the check stopped. */
-    val lastCheckSite: String = ""
+    /** The site that asked for its check, when one did. */
+    val lastCheckSite: String = "",
+    /** Novels that could not be looked at, and why, ready to show. */
+    val lastCheckLeft: Int = 0,
+    val lastCheckProblem: String = ""
 )
 
-enum class CheckEnd { DONE, NOTHING_TO_CHECK, STOPPED_EARLY, SITE_CHECK, FAILED }
+enum class CheckEnd { DONE, NOTHING_TO_CHECK, STOPPED_EARLY, SITE_CHECK, SOME_LEFT }
 
 class CareState(context: Context) {
     private val prefs = context.getSharedPreferences("care", Context.MODE_PRIVATE)

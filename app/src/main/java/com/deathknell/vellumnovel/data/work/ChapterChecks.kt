@@ -16,10 +16,13 @@ import com.deathknell.vellumnovel.R
 import com.deathknell.vellumnovel.data.local.ContentRating
 import com.deathknell.vellumnovel.data.local.PreferencesStore
 import com.deathknell.vellumnovel.data.local.VellumDatabase
+import com.deathknell.vellumnovel.data.network.PlainError
 import com.deathknell.vellumnovel.data.repository.LibraryRepository
+import com.deathknell.vellumnovel.data.repository.UpdateCheck
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -48,7 +51,7 @@ class ChapterChecks(
 
     /** Returns false when it could not run at all. */
     suspend fun check(byItself: Boolean): Boolean = withContext(Dispatchers.IO) {
-        if (!busy.compareAndSet(false, true)) return@withContext true
+        if (library.updateCheckRunning.value || !busy.compareAndSet(false, true)) return@withContext true
         _running.value = true
         val startedAt = System.currentTimeMillis()
         try {
@@ -60,13 +63,15 @@ class ChapterChecks(
             val limit = if (byItself) 9 * 60_000L else 60 * 60_000L
             val finished = withTimeoutOrNull(limit) { library.checkAllLibraryUpdates() } != null
             val found = foundSince(startedAt)
-            note(startedAt, found, if (finished) CheckEnd.DONE else CheckEnd.STOPPED_EARLY)
+            note(startedAt, found, if (finished) endOf(library.updateCheck.value) else CheckEnd.STOPPED_EARLY, library.updateCheck.value)
             if (byItself) tell(found)
             true
         } catch (ce: CancellationException) {
+            // The phone took the Wi-Fi or the battery away. What was found so far is saved.
+            withContext(NonCancellable) { note(startedAt, foundSince(startedAt), CheckEnd.STOPPED_EARLY) }
             throw ce
         } catch (e: Exception) {
-            note(startedAt, foundSince(startedAt), CheckEnd.FAILED)
+            note(startedAt, foundSince(startedAt), CheckEnd.SOME_LEFT, UpdateCheck(problem = PlainError.of(e)))
             false
         } finally {
             _running.value = false
@@ -84,8 +89,28 @@ class ChapterChecks(
         }
     }
 
-    private fun note(at: Long, found: List<NewChapters>, end: CheckEnd) = notes.update {
-        it.copy(lastCheckAt = at, lastCheckNovels = found.size, lastCheckChapters = found.sumOf { n -> n.count }, lastCheckEnd = end.name, lastCheckSite = "")
+    private fun note(at: Long, found: List<NewChapters>, end: CheckEnd, check: UpdateCheck = UpdateCheck()) = notes.update {
+        it.copy(
+            lastCheckAt = at, lastCheckNovels = found.size, lastCheckChapters = found.sumOf { n -> n.count },
+            lastCheckEnd = end.name, lastCheckSite = check.siteCheck?.sourceName.orEmpty(),
+            lastCheckLeft = check.couldNotCheck, lastCheckProblem = check.problem.orEmpty()
+        )
+    }
+
+    /** Recent starts checks of its own. Their result belongs on the page too. */
+    fun follow() {
+        scope.launch(Dispatchers.IO) {
+            var startedAt = 0L
+            library.updateCheckRunning.collect { running ->
+                if (running) {
+                    startedAt = if (busy.get()) 0L else System.currentTimeMillis()
+                } else if (startedAt > 0L) {
+                    val check = library.updateCheck.value
+                    if (check.total > 0) note(startedAt, foundSince(startedAt), endOf(check), check)
+                    startedAt = 0L
+                }
+            }
+        }
     }
 
     private suspend fun tell(found: List<NewChapters>) {
@@ -116,6 +141,12 @@ class ChapterChecks(
     }
 
     companion object {
+        fun endOf(check: UpdateCheck): CheckEnd = when {
+            check.siteCheck != null -> CheckEnd.SITE_CHECK
+            check.couldNotCheck > 0 -> CheckEnd.SOME_LEFT
+            else -> CheckEnd.DONE
+        }
+
         const val CHANNEL = "new_chapters"
         private const val NOTIFICATION_ID = 41
 
@@ -129,7 +160,7 @@ class ChapterChecks(
         }
 
         fun makeChannel(context: Context) {
-            val channel = NotificationChannel(CHANNEL, "New chapters", NotificationManager.IMPORTANCE_DEFAULT)
+            val channel = NotificationChannel(CHANNEL, "New chapters", NotificationManager.IMPORTANCE_LOW)
             channel.description = "Tells you when novels in your library have new chapters."
             context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)
         }

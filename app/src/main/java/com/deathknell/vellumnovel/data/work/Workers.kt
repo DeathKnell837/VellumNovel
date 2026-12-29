@@ -36,6 +36,7 @@ class CareScheduler(private val context: Context) {
                 Constraints.Builder()
                     .setRequiredNetworkType(if (p.wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
                     .setRequiresBatteryNotLow(true)
+                    .setRequiresCharging(p.chargingOnly)
                     .build()
             )
             .build()

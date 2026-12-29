@@ -126,7 +126,7 @@ class MainActivity : ComponentActivity() {
                     is OpeningState.Done -> {
                         container.care.opener.handled()
                         say(o.message)
-                        go(Routes.detail(o.novelId))
+                        go(o.novelId?.let { Routes.detail(it) } ?: Routes.LIBRARY)
                     }
                     is OpeningState.Backup -> {
                         container.care.opener.handled()

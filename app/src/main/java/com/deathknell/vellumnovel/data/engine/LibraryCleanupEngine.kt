@@ -1,8 +1,10 @@
 package com.deathknell.vellumnovel.data.engine
 
 import androidx.room.withTransaction
+import androidx.sqlite.db.SimpleSQLiteQuery
 import com.deathknell.vellumnovel.BuildConfig
 import com.deathknell.vellumnovel.data.local.ChapterTitleRef
+import com.deathknell.vellumnovel.data.local.ContentRatingEntity
 import com.deathknell.vellumnovel.data.local.ImportLedgerEntity
 import com.deathknell.vellumnovel.data.local.NovelEntity
 import com.deathknell.vellumnovel.data.local.VellumDatabase
@@ -21,8 +23,19 @@ data class SameFile(val keep: File, val extra: File, val bytes: Long)
 
 data class FinishedFile(val file: File, val bytes: Long, val novelId: String, val title: String, val why: String)
 
+/** A book from a file with little or nothing to read in it. [sure] is false when some of its text is there. */
+data class BrokenBook(val novel: NovelEntity, val why: String, val sure: Boolean)
+
+/** A book whose chapters are in the wrong order. [ids] are its chapters in the right one. */
+data class JumbledBook(val novel: NovelEntity, val why: String, val ids: List<String>)
+
+/** How much text the chapters of one book hold. */
+data class BookText(val chapters: Int, val withText: Int, val chars: Long)
+
 data class CleanupReport(
     val sameBooks: List<SameBook> = emptyList(),
+    val brokenBooks: List<BrokenBook> = emptyList(),
+    val jumbledBooks: List<JumbledBook> = emptyList(),
     val sameFiles: List<SameFile> = emptyList(),
     val finishedFiles: List<FinishedFile> = emptyList(),
     /** Only files that lie directly in one of these may ever be deleted. */
@@ -31,7 +44,7 @@ data class CleanupReport(
     val filesLookedAt: Int = 0,
     val sawFiles: Boolean = false
 ) {
-    val isEmpty: Boolean get() = sameBooks.isEmpty() && sameFiles.isEmpty() && finishedFiles.isEmpty()
+    val isEmpty: Boolean get() = sameBooks.isEmpty() && brokenBooks.isEmpty() && jumbledBooks.isEmpty() && sameFiles.isEmpty() && finishedFiles.isEmpty()
 }
 
 data class DeletedFiles(val count: Int = 0, val bytes: Long = 0L, val failed: Int = 0)
@@ -137,14 +150,15 @@ object LibraryCleanupEngine {
 
     /**
      * Joins [extraId] into [keepId]. The further place, all bookmarks, highlights, notes, read chapters,
-     * reading time and the reader's NSFW choice end up on the one that stays.
+     * reading time and the reader's NSFW choice end up on the one that stays. The copy is hidden with its
+     * text until [forget], so [undoJoin] can bring it back. Null when one of the two is gone.
      */
-    suspend fun mergeBooks(db: VellumDatabase, keepId: String, extraId: String): Boolean {
-        if (keepId == extraId) return false
-        var coverToDrop: String? = null
-        val done = db.withTransaction {
-            val keep = db.novelDao().getById(keepId) ?: return@withTransaction false
-            val extra = db.novelDao().getById(extraId) ?: return@withTransaction false
+    suspend fun joinBooks(db: VellumDatabase, keepId: String, extraId: String): JoinUndo? {
+        if (keepId == extraId) return null
+        return db.withTransaction {
+            val keep = db.novelDao().getById(keepId) ?: return@withTransaction null
+            val extra = db.novelDao().getById(extraId) ?: return@withTransaction null
+            val lines = ArrayList<BackupLine>()
             val keepTitles = db.chapterDao().getChapterTitlesOnce(keepId)
             val map = BookIdentity.chapterMap(db.chapterDao().getChapterTitlesOnce(extraId), keepTitles)
             fun place(index: Int) = map[index] ?: if (keepTitles.isEmpty()) index else index.coerceAtMost(keepTitles.last().chapterIndex)
@@ -155,67 +169,237 @@ object LibraryCleanupEngine {
                     (extraPlace == keep.lastReadChapterIndex && extra.lastReadParagraphIndex > keep.lastReadParagraphIndex))
             val keepHasCover = keep.localCoverPath?.let { File(it).isFile } == true
             val extraHasCover = extra.localCoverPath?.let { File(it).isFile } == true
-            if (extraHasCover && keepHasCover && extra.localCoverPath != keep.localCoverPath) coverToDrop = extra.localCoverPath
 
-            db.novelDao().upsert(
-                keep.copy(
-                    author = if (keep.author.isBlank() || keep.author in BackupMerge.UNKNOWN_AUTHORS) extra.author else keep.author,
-                    synopsis = if (keep.synopsis.length >= extra.synopsis.length) keep.synopsis else extra.synopsis,
-                    coverUrl = keep.coverUrl?.takeIf { it.isNotBlank() } ?: extra.coverUrl,
-                    localCoverPath = if (!keepHasCover && extraHasCover) extra.localCoverPath else keep.localCoverPath,
-                    tagsCsv = (keep.tags + extra.tags.filterNot { it.equals("Tracked", true) || it.startsWith("Provider:") }).distinct().joinToString(","),
-                    // The shelf the reader used last says most about where the book belongs.
-                    categoryId = if (extra.lastReadAt > keep.lastReadAt || (keep.categoryId == 1L && keep.lastReadAt == 0L)) extra.categoryId else keep.categoryId,
-                    lastReadChapterIndex = if (extraIsFurther) extraPlace else keep.lastReadChapterIndex,
-                    lastReadParagraphIndex = if (extraIsFurther) extra.lastReadParagraphIndex else keep.lastReadParagraphIndex,
-                    lastReadAt = maxOf(keep.lastReadAt, extra.lastReadAt),
-                    addedAt = minOf(keep.addedAt, extra.addedAt),
-                    rating = maxOf(keep.rating, extra.rating),
-                    userNotes = BackupMerge.joinNotes(keep.userNotes, extra.userNotes),
-                    inLibrary = true
-                )
+            val joined = keep.copy(
+                author = if (keep.author.isBlank() || keep.author in BackupMerge.UNKNOWN_AUTHORS) extra.author else keep.author,
+                synopsis = if (keep.synopsis.length >= extra.synopsis.length) keep.synopsis else extra.synopsis,
+                coverUrl = keep.coverUrl?.takeIf { it.isNotBlank() } ?: extra.coverUrl,
+                localCoverPath = if (!keepHasCover && extraHasCover) extra.localCoverPath else keep.localCoverPath,
+                tagsCsv = (keep.tags + extra.tags.filterNot { it.equals("Tracked", true) || it.startsWith("Provider:") }).distinct().joinToString(","),
+                // The shelf the reader used last says most about where the book belongs.
+                categoryId = if (extra.lastReadAt > keep.lastReadAt) extra.categoryId else keep.categoryId,
+                lastReadChapterIndex = if (extraIsFurther) extraPlace else keep.lastReadChapterIndex,
+                lastReadParagraphIndex = if (extraIsFurther) extra.lastReadParagraphIndex else keep.lastReadParagraphIndex,
+                lastReadAt = maxOf(keep.lastReadAt, extra.lastReadAt),
+                addedAt = minOf(keep.addedAt, extra.addedAt),
+                rating = maxOf(keep.rating, extra.rating),
+                userNotes = BackupMerge.joinNotes(keep.userNotes, extra.userNotes),
+                inLibrary = true
             )
+            db.novelDao().upsert(joined)
 
-            db.chapterDao().getChapterRowsOnce(extraId).filter { it.isRead }.map { place(it.chapterIndex) }.distinct()
-                .chunked(400).forEach { db.chapterDao().markReadIndices(keepId, it) }
+            val readHere = db.chapterDao().getReadIndices(keepId).toHashSet()
+            val newlyRead = db.chapterDao().getReadIndices(extraId).map { place(it) }.distinct().filter { it !in readHere }
+            newlyRead.chunked(400).forEach { db.chapterDao().markReadIndices(keepId, it) }
 
             val marks = db.bookmarkDao().getAllOnce()
             val taken = marks.filter { it.novelId == keepId }.mapTo(HashSet()) { BackupMerge.keyOf(it) }
             for (m in marks) if (m.novelId == extraId) {
+                lines += BackupLine(bookmark = m)
                 val moved = m.copy(novelId = keepId, chapterIndex = place(m.chapterIndex))
                 if (taken.add(BackupMerge.keyOf(moved))) db.bookmarkDao().insert(moved) else db.bookmarkDao().delete(m)
             }
             val highlights = db.highlightDao().getAllOnce()
             val here = highlights.filter { it.novelId == keepId }.associateByTo(HashMap()) { BackupMerge.keyOf(it) }
             for (h in highlights) if (h.novelId == extraId) {
+                lines += BackupLine(highlight = h)
                 val moved = h.copy(novelId = keepId, chapterIndex = place(h.chapterIndex))
                 val mine = here[BackupMerge.keyOf(moved)]
                 if (mine == null) {
                     here[BackupMerge.keyOf(moved)] = moved
                     db.highlightDao().insert(moved)
                 } else {
-                    db.highlightDao().update(mine.copy(noteText = BackupMerge.joinNotes(mine.noteText, h.noteText)))
+                    val note = BackupMerge.joinNotes(mine.noteText, h.noteText)
+                    if (note != mine.noteText) {
+                        if (mine.novelId == keepId && lines.none { it.highlight?.id == mine.id }) lines += BackupLine(highlight = mine)
+                        db.highlightDao().update(mine.copy(noteText = note))
+                        here[BackupMerge.keyOf(moved)] = mine.copy(noteText = note)
+                    }
                     db.highlightDao().delete(h)
                 }
             }
+            db.replaceRuleDao().getAllOnce().filter { it.novelId == extraId }.forEach { lines += BackupLine(rule = it) }
             db.replaceRuleDao().migrateNovelId(extraId, keepId)
 
             db.contentRatingDao().getById(extraId)?.let { theirs ->
                 val mine = db.contentRatingDao().getById(keepId)
-                db.contentRatingDao().upsertAll(listOf(BackupMerge.mergeRating(mine, theirs, keepId)))
+                lines += BackupLine(rating = theirs)
+                if (mine != null) lines += BackupLine(rating = mine)
+                saveRating(db, BackupMerge.mergeRating(mine, theirs, keepId))
                 db.contentRatingDao().deleteById(extraId)
             }
             val sql = db.openHelper.writableDatabase
+            val sessions = db.readingSessionDao().getAllOnce().filter { it.novelId == extraId }.map { it.id }
             sql.execSQL("UPDATE reading_sessions SET novelId = ? WHERE novelId = ?", arrayOf<Any>(keepId, extraId))
             // The file of the copy that goes now belongs to the one that stays, or the next import would bring it back.
+            val files = db.importLedgerDao().getAllOnce().filter { it.novelId == extraId }.map { it.fingerprint }
             sql.execSQL("UPDATE import_ledger SET novelId = ? WHERE novelId = ?", arrayOf<Any>(keepId, extraId))
+            db.chapterUpdateDao().getAllOnce().filter { it.novelId == extraId }.forEach { lines += BackupLine(newChapter = it) }
             db.chapterUpdateDao().deleteByNovelId(extraId)
-            db.chapterDao().deleteByNovelId(extraId)
-            db.novelDao().deleteById(extraId)
-            true
+            // Out of the library, out of the history, and without a note that would put it into a backup.
+            db.novelDao().upsert(extra.copy(inLibrary = false, lastReadAt = 0L, lastReadChapterIndex = 0, lastReadParagraphIndex = 0, userNotes = ""))
+            JoinUndo(keep, extra, joined, newlyRead, lines, sessions, files)
         }
-        if (done) coverToDrop?.let { File(it).delete() }
-        return done
+    }
+
+    /** Takes [undo] back. What the reader did with the book since then stays. */
+    suspend fun undoJoin(db: VellumDatabase, undo: JoinUndo): Boolean = db.withTransaction {
+        val now = db.novelDao().getById(undo.keep.id) ?: return@withTransaction false
+        db.novelDao().getById(undo.extra.id) ?: return@withTransaction false
+        val before = undo.keep
+        val joined = undo.joined
+        val readOn = now.lastReadAt > joined.lastReadAt
+        db.novelDao().upsert(
+            now.copy(
+                author = if (now.author == joined.author) before.author else now.author,
+                synopsis = if (now.synopsis == joined.synopsis) before.synopsis else now.synopsis,
+                coverUrl = if (now.coverUrl == joined.coverUrl) before.coverUrl else now.coverUrl,
+                localCoverPath = if (now.localCoverPath == joined.localCoverPath) before.localCoverPath else now.localCoverPath,
+                tagsCsv = if (now.tagsCsv == joined.tagsCsv) before.tagsCsv else now.tagsCsv,
+                categoryId = if (now.categoryId == joined.categoryId) before.categoryId else now.categoryId,
+                lastReadChapterIndex = if (readOn) now.lastReadChapterIndex else before.lastReadChapterIndex,
+                lastReadParagraphIndex = if (readOn) now.lastReadParagraphIndex else before.lastReadParagraphIndex,
+                lastReadAt = if (readOn) now.lastReadAt else before.lastReadAt,
+                addedAt = before.addedAt,
+                rating = if (now.rating == joined.rating) before.rating else now.rating,
+                userNotes = if (now.userNotes == joined.userNotes) before.userNotes else now.userNotes
+            )
+        )
+        db.novelDao().upsert(undo.extra)
+        val sql = db.openHelper.writableDatabase
+        if (!readOn) undo.newlyRead.forEach {
+            sql.execSQL("UPDATE chapters SET isRead = 0 WHERE novelId = ? AND chapterIndex = ?", arrayOf<Any>(undo.keep.id, it))
+        }
+        undo.lines.firstNotNullOfOrNull { l -> l.rating?.takeIf { it.novelId == undo.extra.id } }?.let { theirs ->
+            saveRating(db, theirs)
+            val mine = undo.lines.firstNotNullOfOrNull { l -> l.rating?.takeIf { it.novelId == undo.keep.id } }
+            // An answer given since the clean up stays.
+            if (db.contentRatingDao().getById(undo.keep.id)?.userChoice == (mine?.userChoice ?: theirs.userChoice)) {
+                if (mine == null) db.contentRatingDao().deleteById(undo.keep.id) else saveRating(db, mine)
+            }
+        }
+        for (line in undo.lines) {
+            line.bookmark?.let { db.bookmarkDao().insert(it) }
+            line.highlight?.let { db.highlightDao().insert(it) }
+            line.rule?.let { db.replaceRuleDao().insert(it) }
+            line.newChapter?.let { db.chapterUpdateDao().insertAll(listOf(it)) }
+        }
+        undo.sessionIds.forEach { sql.execSQL("UPDATE reading_sessions SET novelId = ? WHERE id = ?", arrayOf<Any>(undo.extra.id, it)) }
+        undo.fingerprints.forEach { sql.execSQL("UPDATE import_ledger SET novelId = ? WHERE fingerprint = ?", arrayOf<Any>(undo.extra.id, it)) }
+        true
+    }
+
+    /** The undo is over: the hidden copies go for good. One that came back into the library stays. */
+    suspend fun forget(db: VellumDatabase, undo: CleanupUndo) {
+        for (join in undo.joins) {
+            val hidden = db.novelDao().getById(join.extra.id) ?: continue
+            if (hidden.inLibrary) continue
+            db.withTransaction {
+                db.chapterDao().deleteByNovelId(hidden.id)
+                db.novelDao().deleteById(hidden.id)
+            }
+            val cover = hidden.localCoverPath?.takeIf { it.isNotBlank() } ?: continue
+            if (db.novelDao().getAllOnce().none { it.localCoverPath == cover }) File(cover).delete()
+        }
+    }
+
+    private suspend fun saveRating(db: VellumDatabase, r: ContentRatingEntity) {
+        db.contentRatingDao().saveDetected(r.novelId, r.detected, r.confidence, r.reasons, r.rulesVersion, r.checkedAt)
+        db.contentRatingDao().saveUserChoice(listOf(r.novelId), r.userChoice)
+    }
+
+    // --- Books with nothing in them ---
+
+    /** Only books from files: an online novel without chapters may simply not have been opened yet. */
+    fun whyBroken(novel: NovelEntity, text: BookText?): Pair<String, Boolean>? {
+        if (novel.sourceId != "local") return null
+        if (text == null || text.chapters == 0) return "It has no chapters. The file may be damaged." to true
+        val empty = text.chapters - text.withText
+        return when {
+            text.withText == 0 -> "Its chapters are empty. The file may be locked, damaged or made of pictures." to true
+            text.chars < 600 -> "There is almost no text in it." to false
+            empty >= 3 && empty >= text.chapters / 10 -> "$empty of its ${text.chapters} chapters are empty. A better copy of the file would help." to false
+            else -> null
+        }
+    }
+
+    suspend fun findBroken(db: VellumDatabase, novels: List<NovelEntity>): List<BrokenBook> {
+        val texts = HashMap<String, BookText>()
+        // The word count is there without reading any text. Only books that look bad by it are read.
+        db.query(
+            SimpleSQLiteQuery("SELECT novelId, COUNT(*), SUM(wordCount > 0), SUM(wordCount) FROM chapters GROUP BY novelId")
+        ).use { c -> while (c.moveToNext()) texts[c.getString(0)] = BookText(c.getInt(1), c.getInt(2), c.getLong(3) * 5) }
+        return novels.mapNotNull { n ->
+            coroutineContext.ensureActive()
+            whyBroken(n, texts[n.id]) ?: return@mapNotNull null
+            val sql = SimpleSQLiteQuery(
+                "SELECT COUNT(*), SUM(size > 1), SUM(size) FROM (SELECT MAX(LENGTH(TRIM(cleanedContent)), LENGTH(TRIM(rawContent))) AS size FROM chapters WHERE novelId = ?)",
+                arrayOf<Any>(n.id)
+            )
+            val real = db.query(sql).use { c -> if (c.moveToFirst()) BookText(c.getInt(0), c.getInt(1), c.getLong(2)) else null }
+            whyBroken(n, real)?.let { (why, sure) -> BrokenBook(n, why, sure && n.lastReadAt == 0L && n.userNotes.isBlank()) }
+        }.sortedByDescending { it.sure }
+    }
+
+    suspend fun takeOut(db: VellumDatabase, novelId: String): NovelEntity? {
+        val novel = db.novelDao().getById(novelId)?.takeIf { it.inLibrary } ?: return null
+        db.novelDao().removeFromLibrary(listOf(novelId))
+        return novel
+    }
+
+    // --- Chapters in the wrong order ---
+
+    /** Only books from files. The order of an online novel is the site's. */
+    suspend fun findJumbled(db: VellumDatabase, novels: List<NovelEntity>): List<JumbledBook> = novels.mapNotNull { n ->
+        coroutineContext.ensureActive()
+        if (n.sourceId != "local") return@mapNotNull null
+        val titles = db.chapterDao().getChapterTitlesOnce(n.id).map { it.title }
+        if (ChapterOrder.fix(titles) == null) return@mapNotNull null
+        val ids = ChapterOrder.idsInOrder(db.chapterDao().getChapterRowsOnce(n.id)) ?: return@mapNotNull null
+        JumbledBook(n, ChapterOrder.describe(titles), ids)
+    }
+
+    /**
+     * Puts the chapters of a book in the order of [ids]. The place, bookmarks and highlights move with
+     * their chapter. Gives back the order there was before, which undoes it. Chapters not in [ids] go last.
+     */
+    suspend fun putInOrder(db: VellumDatabase, novelId: String, ids: List<String>): OrderUndo? = db.withTransaction {
+        val rows = db.chapterDao().getChapterRowsOnce(novelId)
+        val byId = rows.associateBy { it.id }
+        val order = ids.mapNotNull { byId[it] }.distinct().let { it + (rows - it.toSet()) }
+        val novel = db.novelDao().getById(novelId)
+        if (novel == null || order.isEmpty() || order == rows) return@withTransaction null
+        val newPlace = HashMap<Int, Int>()
+        order.forEachIndexed { i, row -> newPlace[row.chapterIndex] = rows[i].chapterIndex }
+
+        db.chapterDao().setPlacesAside(novelId)
+        val sql = db.openHelper.writableDatabase
+        for (row in order) sql.execSQL("UPDATE chapters SET chapterIndex = ? WHERE id = ?", arrayOf<Any>(newPlace.getValue(row.chapterIndex), row.id))
+        if (novel.lastReadAt > 0L || novel.lastReadChapterIndex > 0) {
+            db.novelDao().updateReadProgress(novelId, newPlace[novel.lastReadChapterIndex] ?: novel.lastReadChapterIndex, novel.lastReadParagraphIndex, novel.lastReadAt)
+        }
+        for (m in db.bookmarkDao().getAllOnce()) if (m.novelId == novelId) {
+            newPlace[m.chapterIndex]?.takeIf { it != m.chapterIndex }?.let { db.bookmarkDao().insert(m.copy(chapterIndex = it)) }
+        }
+        for (h in db.highlightDao().getAllOnce()) if (h.novelId == novelId) {
+            newPlace[h.chapterIndex]?.takeIf { it != h.chapterIndex }?.let { db.highlightDao().update(h.copy(chapterIndex = it)) }
+        }
+        OrderUndo(novelId, rows.map { it.id })
+    }
+
+    /** Undoes the newest step first. Returns how many things went back. */
+    suspend fun undo(db: VellumDatabase, undo: CleanupUndo): Int {
+        var n = 0
+        undo.orders.asReversed().forEach { if (putInOrder(db, it.novelId, it.ids) != null) n++ }
+        undo.takenOut.forEach { book ->
+            val now = db.novelDao().getById(book.id)
+            if (now != null && !now.inLibrary) {
+                db.novelDao().setLibraryState(book.id, true, book.categoryId, book.addedAt)
+                n++
+            }
+        }
+        undo.joins.asReversed().forEach { if (undoJoin(db, it)) n++ }
+        return n
     }
 
     // --- Files on the phone ---

@@ -12,6 +12,7 @@ import com.deathknell.vellumnovel.data.engine.BackupReader
 import com.deathknell.vellumnovel.data.engine.BackupSource
 import com.deathknell.vellumnovel.data.engine.BackupSummary
 import com.deathknell.vellumnovel.data.engine.LibraryBackupManager
+import com.deathknell.vellumnovel.data.engine.LibraryTidy
 import com.deathknell.vellumnovel.data.engine.RestoreMode
 import com.deathknell.vellumnovel.data.engine.RestoreResult
 import com.deathknell.vellumnovel.data.engine.SampleLibrarySeeder
@@ -89,6 +90,8 @@ class BackupRunner(
         val result = LibraryBackupManager.restore(db, context.filesDir, UriSource(context, ready.uri), ready.summary, mode) {
             _state.value = BackupState.Working(BackupStep.RESTORING, it)
         }
+        // A library from 1.x has not had the repairs this version did when it first started.
+        if (mode == RestoreMode.REPLACE && ready.summary.version < 2) LibraryTidy.tidyShelvesAndTitles(context, db)
         if (withSettings) preferences.importAll(result.settings)
         SampleLibrarySeeder.seedIfNeeded(db)
         _state.value = BackupState.Restored(result, mode)

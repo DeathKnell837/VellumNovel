@@ -24,9 +24,13 @@ class CareCenter(
     val state = CareState(context)
     val backups = BackupRunner(context, db, preferences, state, scope)
     val checks = ChapterChecks(context, db, preferences, library, state, scope)
-    val opener = BookOpener(context, db, preferences, importer, scope)
-    val storage = StorageCare(context, db, scope) { imports.state.value.isActive || opener.state.value is OpeningState.Working }
+    val opener = BookOpener(context, db, preferences, importer, imports, scope)
     val cleanup = CleanupRunner(context, db, scope)
+    val storage = StorageCare(
+        context, db, scope,
+        importRunning = { imports.state.value.isActive || opener.state.value is OpeningState.Working },
+        keepForUndo = { cleanup.undo.value?.hiddenIds.orEmpty() }
+    )
     private val scheduler = CareScheduler(context)
 
     /** Called once when the app starts. Follows the settings from then on. */
@@ -36,6 +40,8 @@ class CareCenter(
                 scheduler.chapterChecks(WorkPlans.chapterChecks(it))
             }
         }
+        checks.follow()
+        cleanup.dropOldUndo()
         if (state.notes.value.autoBackup) scheduler.autoBackup(WorkPlans.autoBackup(state.notes.value))
     }
 

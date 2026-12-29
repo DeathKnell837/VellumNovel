@@ -110,7 +110,8 @@ enum class UpdateCheckInterval(val displayName: String, val hours: Long) {
 data class UpdatePrefs(
     val interval: UpdateCheckInterval = UpdateCheckInterval.OFF,
     val wifiOnly: Boolean = true,
-    val notify: Boolean = true
+    val notify: Boolean = true,
+    val chargingOnly: Boolean = false
 )
 
 data class AppPreferences(
@@ -196,6 +197,7 @@ class PreferencesStore(private val context: Context) {
         val UPDATE_INTERVAL = stringPreferencesKey("update_interval")
         val UPDATE_WIFI_ONLY = booleanPreferencesKey("update_wifi_only")
         val UPDATE_NOTIFY = booleanPreferencesKey("update_notify")
+        val UPDATE_CHARGING = booleanPreferencesKey("update_charging_only")
         val AUTO_SHELVES = booleanPreferencesKey("auto_shelves")
         val LIBRARY_CHOICES = stringPreferencesKey("library_choices")
         val DONE_ONCE = stringSetPreferencesKey("done_once")
@@ -273,7 +275,8 @@ class PreferencesStore(private val context: Context) {
     private fun readUpdates(p: Preferences) = UpdatePrefs(
         interval = enumOr(p[Keys.UPDATE_INTERVAL], UpdateCheckInterval.OFF),
         wifiOnly = p[Keys.UPDATE_WIFI_ONLY] ?: true,
-        notify = p[Keys.UPDATE_NOTIFY] ?: true
+        notify = p[Keys.UPDATE_NOTIFY] ?: true,
+        chargingOnly = p[Keys.UPDATE_CHARGING] ?: false
     )
 
     private inline fun <reified T : Enum<T>> enumOr(name: String?, fallback: T): T =
@@ -308,6 +311,7 @@ class PreferencesStore(private val context: Context) {
         p[Keys.UPDATE_INTERVAL] = v.interval.name
         p[Keys.UPDATE_WIFI_ONLY] = v.wifiOnly
         p[Keys.UPDATE_NOTIFY] = v.notify
+        p[Keys.UPDATE_CHARGING] = v.chargingOnly
     }
 
     suspend fun setSourceOn(id: String, on: Boolean) = context.vellumDataStore.edit { p ->
