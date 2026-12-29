@@ -20,10 +20,11 @@ for v in 13-robolectric-9030017-i7 15-robolectric-12650502-i7; do
   mkdir -p "$repo/$v"
   for e in pom pom.sha512 jar jar.sha512; do
     f="$repo/$v/android-all-instrumented-$v.$e"
-    [ -s "$f" ] || curl -fsSL --connect-timeout 15 --max-time 180 --retry 6 --retry-all-errors --retry-delay 5 -o "$f" \
+    [ -s "$f" ] || curl -fsSL --connect-timeout 15 --speed-limit 200000 --speed-time 20 --retry 8 --retry-all-errors --retry-delay 5 -o "$f" \
       "https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/$v/android-all-instrumented-$v.$e" || rm -f "$f"
   done
 done
+[ "$(ls "$repo"/*/*.jar 2>/dev/null | wc -l)" = 2 ] && touch out/robolectric.ok
 run compile ./gradlew compileDebugKotlin compileDebugUnitTestKotlin --continue --stacktrace
 if [ $fail = 0 ]; then
   # Tests that hang would otherwise hide which one it was.
