@@ -79,6 +79,8 @@ So "Not NSFW" means that no explicit scene was found. It is not a promise that t
 
 ## Speed
 
-SPEED_LINE
+Measured on the build computer with books of 1500 chapters, about 9,500 letters each, read from the app's database and with the rests included: 25 ms a book for the first look, 566 ms for reading a clean book in full. For 200 such books that is 5 seconds and just under 2 minutes.
+
+Not measured on a phone. If a slow phone needs 10 to 15 times as long, the first look takes about a minute and the closer look 20 to 30 minutes, less when most books are shorter.
 
 The measuring scripts and texts are kept outside the repo.
