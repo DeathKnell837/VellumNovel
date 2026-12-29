@@ -61,4 +61,19 @@ class AutoFixEngineTest {
         assertTrue(res.cleanedText.contains("Hello world."))
         assertTrue(res.cleanedText.contains("Second line."))
     }
+
+    @Test
+    fun preservesLitRpgTablesBracketsAndAbbreviations() {
+        val html = """
+            <p>[System Notice: Quest Updated]</p>
+            <table><tr><th>Stat</th><th>Value</th></tr><tr><td>STR</td><td>42</td></tr></table>
+            <p>He reached Lv.12 in Ch.4 near No.7 gate &amp; cheered&#33;</p>
+        """.trimIndent()
+        val res = AutoFixEngine.cleanChapter(html, config = AutoFixConfig())
+        assertTrue(res.cleanedText.contains("[System Notice: Quest Updated]"))
+        assertTrue(res.cleanedText.contains("STR") && res.cleanedText.contains("42"))
+        assertTrue(res.cleanedText.contains("Lv.12"))
+        assertTrue(res.cleanedText.contains("Ch.4"))
+        assertTrue(res.cleanedText.contains("&"))
+    }
 }

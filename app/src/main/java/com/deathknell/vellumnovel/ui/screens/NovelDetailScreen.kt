@@ -2,9 +2,9 @@ package com.deathknell.vellumnovel.ui.screens
 
 import android.content.Intent
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,12 +23,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoFixHigh
@@ -41,17 +39,16 @@ import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.Headphones
-import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.RssFeed
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -61,13 +58,15 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -85,16 +84,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.deathknell.vellumnovel.AppContainer
 import com.deathknell.vellumnovel.data.engine.PosterShareGenerator
 import com.deathknell.vellumnovel.data.local.AppPreferences
 import com.deathknell.vellumnovel.data.local.ChapterEntity
-import com.deathknell.vellumnovel.data.local.CustomFeedEntity
-import com.deathknell.vellumnovel.data.sources.RssSerialSource
+import com.deathknell.vellumnovel.data.network.BrowserCheckRequiredException
+import com.deathknell.vellumnovel.data.sources.NovelReview
 import com.deathknell.vellumnovel.ui.components.NovelCover
 import com.deathknell.vellumnovel.ui.components.SourceBadge
+import com.deathknell.vellumnovel.ui.components.SourceBrowserDialog
 import com.deathknell.vellumnovel.ui.theme.rememberCoverAuraColor
 import kotlinx.coroutines.launch
 import java.io.File
@@ -110,6 +111,8 @@ fun NovelDetailScreen(
     onReadChapter: (Int) -> Unit,
     onLinkLocalEpub: () -> Unit,
     onSearchOpenSources: (String) -> Unit,
+    onSearchTag: (sourceId: String, tag: String) -> Unit,
+    onOpenSimilarNovel: (String) -> Unit,
     onMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -118,29 +121,72 @@ fun NovelDetailScreen(
     val chapters by container.database.chapterDao().observeChapters(novelId).collectAsStateWithLifecycle(initialValue = emptyList())
     val categories by container.database.categoryDao().observeAll().collectAsStateWithLifecycle(initialValue = emptyList())
     val downloads by container.libraryRepository.downloads.collectAsStateWithLifecycle()
+    val richStatsMap by container.libraryRepository.richStats.collectAsStateWithLifecycle()
     val prefs by container.preferencesStore.preferencesFlow.collectAsStateWithLifecycle(initialValue = AppPreferences())
-    val audioState by container.audioStreamController.state.collectAsStateWithLifecycle()
 
     var syncing by remember { mutableStateOf(false) }
     var expandSynopsis by remember { mutableStateOf(false) }
+    var activeTab by remember { mutableIntStateOf(0) } // 0=Chapters, 1=Reviews, 2=Similar
     var reverseChapters by remember { mutableStateOf(false) }
     var chapterFilter by remember { mutableStateOf(ChapterFilter.ALL) }
     var chapterSearch by remember { mutableStateOf("") }
     var showJumpDialog by remember { mutableStateOf(false) }
     var showNotesDialog by remember { mutableStateOf(false) }
     var showCategoryDialog by remember { mutableStateOf(false) }
-    var showAttachRssDialog by remember { mutableStateOf(false) }
     var autoFixing by remember { mutableStateOf(false) }
 
-    val downloadProgress = downloads[novelId]
+    // Reviews state
+    var reviews by remember { mutableStateOf<List<NovelReview>>(emptyList()) }
+    var reviewsPage by remember { mutableIntStateOf(1) }
+    var loadingReviews by remember { mutableStateOf(false) }
+    var reviewsError by remember { mutableStateOf<String?>(null) }
+    var reviewsLoadedOnce by remember { mutableStateOf(false) }
+    var revealedSpoilers by remember { mutableStateOf(setOf<String>()) }
 
-    // Fixed: key on novel?.sourceId so sync runs once novel arrives from Room (skip local & tracked!)
+    // Browser verification dialog
+    var browserTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var showBrowserDialog by remember { mutableStateOf(false) }
+
+    val downloadProgress = downloads[novelId]
+    val richStats = richStatsMap[novelId]
+
+    // Auto-sync remote metadata, stats, tags & chapters once novel arrives
     LaunchedEffect(novelId, novel?.sourceId) {
         val src = novel?.sourceId ?: return@LaunchedEffect
-        if (src !in setOf("local", "tracked") && chapters.isEmpty()) {
+        if (src !in setOf("local", "tracked") && (chapters.isEmpty() || richStats == null)) {
             syncing = true
             container.libraryRepository.syncNovelDetails(novelId)
             syncing = false
+        }
+    }
+
+    fun loadMoreReviews(reset: Boolean = false) {
+        val current = novel ?: return
+        val source = container.sourceRegistry.byId(current.sourceId) ?: return
+        if (!source.meta.supportsReviews || loadingReviews) return
+        val targetPage = if (reset) 1 else reviewsPage
+        loadingReviews = true
+        reviewsError = null
+        scope.launch {
+            try {
+                val items = source.loadReviews(current, targetPage)
+                reviews = (if (reset) items else reviews + items).distinctBy { it.id }
+                reviewsPage = targetPage + 1
+                reviewsLoadedOnce = true
+            } catch (bce: BrowserCheckRequiredException) {
+                browserTarget = bce.targetUrl to bce.sourceName
+                reviewsError = bce.message
+            } catch (e: Exception) {
+                reviewsError = e.message ?: "Could not load reviews"
+            } finally {
+                loadingReviews = false
+            }
+        }
+    }
+
+    LaunchedEffect(activeTab, novel?.sourceId) {
+        if (activeTab == 1 && !reviewsLoadedOnce && novel != null) {
+            loadMoreReviews(reset = true)
         }
     }
 
@@ -161,6 +207,7 @@ fun NovelDetailScreen(
         return
     }
 
+    val sourceObj = remember(currentNovel.sourceId) { container.sourceRegistry.byId(currentNovel.sourceId) }
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val coverModel = remember(currentNovel.localCoverPath, currentNovel.coverUrl) {
         when {
@@ -189,10 +236,11 @@ fun NovelDetailScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .imePadding(),
+            .imePadding()
+            .navigationBarsPadding(),
         contentPadding = PaddingValues(bottom = 84.dp)
     ) {
-        // Real Palette-extracted Cover Aura Hero Header (zero-blur Mali-G57 friendly!)
+        // Cover Aura Hero Header
         item {
             val bgBase = MaterialTheme.colorScheme.background
             Box(
@@ -208,7 +256,7 @@ fun NovelDetailScreen(
                         }
                     }
                     .statusBarsPadding()
-                    .padding(bottom = 16.dp)
+                    .padding(bottom = 12.dp)
             ) {
                 Column {
                     Row(
@@ -226,9 +274,21 @@ fun NovelDetailScreen(
                                         syncing = true
                                         val res = container.libraryRepository.syncNovelDetails(novelId)
                                         syncing = false
-                                        onMessage(if (res.isSuccess) "Synced latest chapters" else "Sync failed: ${res.exceptionOrNull()?.message}")
+                                        val err = res.exceptionOrNull()
+                                        if (err is BrowserCheckRequiredException) {
+                                            browserTarget = err.targetUrl to err.sourceName
+                                            showBrowserDialog = true
+                                        } else {
+                                            onMessage(if (res.isSuccess) "Synced details & chapters" else "Sync failed: ${err?.message}")
+                                        }
                                     }
                                 }) { Icon(Icons.Rounded.Refresh, contentDescription = "Sync chapters") }
+                            }
+                            if (currentNovel.sourceUrl.startsWith("http")) {
+                                IconButton(onClick = {
+                                    browserTarget = currentNovel.sourceUrl to (sourceObj?.meta?.displayName ?: "Web")
+                                    showBrowserDialog = true
+                                }) { Icon(Icons.Rounded.OpenInBrowser, contentDescription = "Open web page") }
                             }
                             IconButton(onClick = {
                                 scope.launch {
@@ -242,12 +302,12 @@ fun NovelDetailScreen(
                     }
 
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.Top
                     ) {
-                        NovelCover(novel = currentNovel, modifier = Modifier.width(112.dp).height(166.dp), cornerRadius = 14.dp)
+                        NovelCover(novel = currentNovel, modifier = Modifier.width(104.dp).height(156.dp), cornerRadius = 14.dp)
                         Spacer(Modifier.width(14.dp))
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 SourceBadge(currentNovel.sourceId)
                                 Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = RoundedCornerShape(6.dp)) {
@@ -256,24 +316,118 @@ fun NovelDetailScreen(
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
+                                        softWrap = false,
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                     )
                                 }
                             }
-                            Spacer(Modifier.height(8.dp))
-                            Text(currentNovel.title, style = MaterialTheme.typography.headlineSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                            Spacer(Modifier.height(4.dp))
-                            Text(currentNovel.author, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Spacer(Modifier.height(8.dp))
                             Text(
-                                text = "${chapters.size.coerceAtLeast(currentNovel.totalChapters)} chapters · ${chapters.count { it.isDownloaded }} offline" +
-                                    if (currentNovel.rating > 0f) " · ★${"%.1f".format(currentNovel.rating)}" else "",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                text = currentNovel.title,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
                             )
-                            if (currentNovel.autoFixApplied) {
-                                Spacer(Modifier.height(4.dp))
-                                Text("Auto-Fix Ready", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
+                            Text(
+                                text = currentNovel.author,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (currentNovel.rating > 0f) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Icon(Icons.Rounded.Star, contentDescription = null, tint = Color(0xFFFFC107), modifier = Modifier.size(16.dp))
+                                    Text(
+                                        text = "%.2f / 5".format(currentNovel.rating),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    if ((richStats?.ratingCount ?: 0) > 0) {
+                                        Text(
+                                            text = "(${formatCompact(richStats!!.ratingCount.toLong())})",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Primary Actions Row
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                if (currentNovel.isTrackedOnly) onLinkLocalEpub()
+                                else onReadChapter(currentNovel.lastReadChapterIndex.coerceIn(0, (chapters.size - 1).coerceAtLeast(0)))
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f).height(46.dp)
+                        ) {
+                            Icon(if (currentNovel.isTrackedOnly) Icons.Rounded.FolderOpen else Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                when {
+                                    currentNovel.isTrackedOnly -> "Link EPUB"
+                                    currentNovel.lastReadAt > 0L -> "Resume Ch. ${currentNovel.lastReadChapterIndex + 1}"
+                                    else -> "Start Reading"
+                                },
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                if (currentNovel.inLibrary) showCategoryDialog = true
+                                else scope.launch {
+                                    container.database.novelDao().setLibraryState(novelId, true, 1L, System.currentTimeMillis())
+                                    onMessage("Added to Library")
+                                }
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.height(46.dp)
+                        ) {
+                            Icon(
+                                if (currentNovel.inLibrary) Icons.Rounded.BookmarkAdded else Icons.Rounded.BookmarkAdd,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (currentNovel.inLibrary) "Saved" else "Library", maxLines = 1, softWrap = false)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Compact Stats Strip (non-zero cells only, up to 5)
+        item {
+            val statsCells = buildList {
+                if ((richStats?.views ?: 0L) > 0L) add("Views" to formatCompact(richStats!!.views))
+                if ((richStats?.followers ?: 0L) > 0L) add("Follows" to formatCompact(richStats!!.followers))
+                if ((richStats?.favorites ?: 0L) > 0L) add("Favs" to formatCompact(richStats!!.favorites))
+                if ((richStats?.wordCount ?: 0L) > 0L) add("Words" to formatCompact(richStats!!.wordCount))
+                val chTotal = maxOf(currentNovel.totalChapters, chapters.size)
+                if (chTotal > 0) add("Chapters" to "$chTotal")
+            }.take(5)
+            if (statsCells.isNotEmpty()) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        statsCells.forEach { (label, valText) ->
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                                Text(valText, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
+                                Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -281,42 +435,83 @@ fun NovelDetailScreen(
             }
         }
 
-        // Tracked QuickNovel Migration Action Card (1-tap Link EPUB / Open Sources / Attach RSS!)
+        // 2×2 4-Axis Score Card (Royal Road Story / Style / Grammar / Character)
+        if (!richStats?.advancedScores.isNullOrEmpty()) {
+            item {
+                val scores = richStats!!.advancedScores
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Detailed Scores", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        scores.chunked(2).forEach { pair ->
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                pair.forEach { (axis, score) ->
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text(axis, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text("%.1f".format(score), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                        }
+                                        LinearProgressIndicator(
+                                            progress = { (score / 5f).coerceIn(0f, 1f) },
+                                            modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp))
+                                        )
+                                    }
+                                }
+                                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Content Warnings Banner
+        if (!richStats?.contentWarnings.isNullOrEmpty()) {
+            item {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    richStats!!.contentWarnings.forEach { w ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.size(12.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(w, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onErrorContainer, maxLines = 1, softWrap = false)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Tracked-Only QuickNovel Link Banner
         if (currentNovel.isTrackedOnly) {
             item {
                 Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                    shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)
                 ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Migrated QuickNovel Entry", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Text(
-                            "Migrated from QuickNovel",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            "Reading progress saved. Link your local EPUB or search sources to read offline.",
+                            style = MaterialTheme.typography.bodySmall
                         )
-                        Text(
-                            "Progress preserved (Ch. ${currentNovel.lastReadChapterIndex + 1}/${currentNovel.totalChapters.coerceAtLeast(1)}). Link your EPUB or attach a legitimate source to keep reading:",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = onLinkLocalEpub, modifier = Modifier.fillMaxWidth()) {
-                                Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text("Link Local EPUB / TXT File")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = onLinkLocalEpub, modifier = Modifier.weight(1f)) {
+                                Text("Link EPUB", maxLines = 1, softWrap = false)
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                OutlinedButton(onClick = { onSearchOpenSources(currentNovel.title) }, modifier = Modifier.weight(1f)) {
-                                    Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Open Sources", maxLines = 1)
-                                }
-                                OutlinedButton(onClick = { showAttachRssDialog = true }, modifier = Modifier.weight(1f)) {
-                                    Icon(Icons.Rounded.RssFeed, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Attach RSS", maxLines = 1)
-                                }
+                            OutlinedButton(onClick = { onSearchOpenSources(currentNovel.title) }, modifier = Modifier.weight(1f)) {
+                                Text("Find Online", maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -324,83 +519,28 @@ fun NovelDetailScreen(
             }
         }
 
-        // Primary Read & Library Buttons
+        // 5-Action Utility Rail
         item {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Button(
-                    onClick = {
-                        when {
-                            currentNovel.isTrackedOnly -> onLinkLocalEpub()
-                            currentNovel.sourceId == "librivox" && chapters.firstOrNull()?.audioUrl != null -> {
-                                val ch = chapters.getOrNull(currentNovel.lastReadChapterIndex) ?: chapters.first()
-                                ch.audioUrl?.let { url -> container.audioStreamController.play(url, ch.title, ch.chapterIndex) }
-                            }
-                            else -> onReadChapter(currentNovel.lastReadChapterIndex.coerceAtLeast(0))
-                        }
-                    },
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.weight(1f).height(48.dp)
-                ) {
-                    Icon(
-                        when {
-                            currentNovel.isTrackedOnly -> Icons.Rounded.FolderOpen
-                            currentNovel.sourceId == "librivox" -> Icons.Rounded.Headphones
-                            else -> Icons.Rounded.PlayArrow
-                        },
-                        contentDescription = null
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        when {
-                            currentNovel.isTrackedOnly -> "Link EPUB"
-                            currentNovel.sourceId == "librivox" -> "Listen"
-                            currentNovel.lastReadAt > 0 -> "Continue Ch.${currentNovel.lastReadChapterIndex + 1}"
-                            else -> "Start Reading"
-                        },
-                        maxLines = 1
-                    )
-                }
-
-                OutlinedButton(
-                    onClick = {
-                        if (currentNovel.inLibrary) showCategoryDialog = true
-                        else scope.launch {
-                            container.database.novelDao().setLibraryState(novelId, true, 1L, System.currentTimeMillis())
-                            onMessage("Added to your Library")
-                        }
-                    },
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.height(48.dp)
-                ) {
-                    Icon(
-                        if (currentNovel.inLibrary) Icons.Rounded.BookmarkAdded else Icons.Rounded.BookmarkAdd,
-                        contentDescription = null,
-                        tint = if (currentNovel.inLibrary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(if (currentNovel.inLibrary) "Saved" else "Save")
-                }
-            }
-        }
-
-        // Secondary Action Bar
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
-                DetailActionChip(Icons.Rounded.Download, "Offline") {
-                    if (currentNovel.isTrackedOnly) onLinkLocalEpub()
-                    else container.appScope.launch {
-                        val res = container.libraryRepository.downloadNovelOffline(novelId, prefs.autoFixConfig)
-                        res.onSuccess { count -> onMessage("Saved $count chapters offline!") }
-                            .onFailure { onMessage("Download error: ${it.message}") }
-                    }
+                if (currentNovel.sourceId !in setOf("local", "tracked")) {
+                    val activeDl = downloadProgress?.isActive == true
+                    UtilityTile(
+                        icon = if (activeDl) Icons.Rounded.Close else if (currentNovel.downloadedChapters >= currentNovel.totalChapters && currentNovel.totalChapters > 0) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
+                        label = if (activeDl) "Cancel" else "Offline",
+                        onClick = {
+                            if (activeDl) {
+                                container.libraryRepository.cancelDownload(novelId)
+                            } else {
+                                container.libraryRepository.startDownload(container.appScope, novelId, prefs.autoFixConfig)
+                                onMessage("Queued offline download…")
+                            }
+                        }
+                    )
                 }
-                DetailActionChip(Icons.Rounded.FileDownload, "EPUB 3") {
+                UtilityTile(Icons.Rounded.FileDownload, "EPUB 3") {
                     scope.launch {
                         val res = container.libraryRepository.exportNovelToEpubFile(novelId)
                         res.onSuccess { file ->
@@ -410,150 +550,116 @@ fun NovelDetailScreen(
                                 putExtra(Intent.EXTRA_STREAM, uri)
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
-                            context.startActivity(Intent.createChooser(share, "Export ${currentNovel.title}.epub"))
-                        }.onFailure { onMessage(it.message ?: "Export failed") }
+                            context.startActivity(Intent.createChooser(share, "Export EPUB 3"))
+                        }.onFailure { onMessage("Export failed: ${it.message}") }
                     }
                 }
-                DetailActionChip(Icons.Rounded.AutoFixHigh, if (autoFixing) "Fixing…" else "Auto-Fix") {
+                UtilityTile(Icons.Rounded.AutoFixHigh, if (autoFixing) "Fixing…" else "Auto-Fix") {
                     if (!autoFixing) {
                         autoFixing = true
-                        container.appScope.launch {
+                        scope.launch {
                             val (chs, fixes) = container.libraryRepository.autoFixNovel(novelId, prefs.autoFixConfig)
                             autoFixing = false
-                            onMessage("Repaired $chs chapters ($fixes fixes)")
+                            onMessage("Auto-Fixed $chs chapters ($fixes fixes)")
                         }
                     }
                 }
-                DetailActionChip(Icons.Rounded.EditNote, "Notes") { showNotesDialog = true }
+                UtilityTile(Icons.Rounded.EditNote, "Notes") { showNotesDialog = true }
+                if (currentNovel.sourceUrl.startsWith("http")) {
+                    UtilityTile(Icons.Rounded.OpenInBrowser, "Web") {
+                        browserTarget = currentNovel.sourceUrl to (sourceObj?.meta?.displayName ?: "Web")
+                        showBrowserDialog = true
+                    }
+                }
             }
         }
 
-        // Dismissible Download Progress Banner
-        if (downloadProgress != null && (downloadProgress.isActive || downloadProgress.error != null)) {
+        // Download progress banner
+        if (downloadProgress != null) {
             item {
                 Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+                    color = if (downloadProgress.error != null) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
                 ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(
                                 downloadProgress.error ?: downloadProgress.label,
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MaterialTheme.typography.labelMedium,
                                 modifier = Modifier.weight(1f),
                                 maxLines = 2
                             )
-                            if (!downloadProgress.isActive) {
-                                IconButton(
-                                    onClick = { container.libraryRepository.dismissDownloadBanner(novelId) },
-                                    modifier = Modifier.size(28.dp)
-                                ) { Icon(Icons.Rounded.Close, contentDescription = "Dismiss", modifier = Modifier.size(16.dp)) }
+                            if (downloadProgress.isActive) {
+                                TextButton(onClick = { container.libraryRepository.cancelDownload(novelId) }) { Text("Cancel") }
+                            } else {
+                                IconButton(onClick = { container.libraryRepository.dismissDownloadBanner(novelId) }, modifier = Modifier.size(28.dp)) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Dismiss", modifier = Modifier.size(16.dp))
+                                }
                             }
                         }
-                        if (downloadProgress.isActive) {
-                            Spacer(Modifier.height(6.dp))
-                            val frac = if (downloadProgress.total > 0) downloadProgress.completed.toFloat() / downloadProgress.total else 0f
-                            if (frac > 0f) LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth().clip(CircleShape))
-                            else LinearProgressIndicator(modifier = Modifier.fillMaxWidth().clip(CircleShape))
-                        }
-                    }
-                }
-            }
-        }
-
-        // Interactive LibriVox Audio Stream Player Bar
-        val belongsToThisNovel = audioState.currentUrl.isNotBlank() && chapters.any { it.audioUrl == audioState.currentUrl }
-        if (currentNovel.sourceId == "librivox" && belongsToThisNovel) {
-            item {
-                Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                    shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Headphones, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                audioState.currentTitle.ifBlank { "Audiobook Player" },
-                                style = MaterialTheme.typography.titleSmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
+                        if (downloadProgress.isActive && downloadProgress.total > 0) {
+                            LinearProgressIndicator(
+                                progress = { (downloadProgress.completed.toFloat() / downloadProgress.total).coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth()
                             )
-                            AssistChip(
+                        }
+                        if (downloadProgress.browserCheckUrl != null) {
+                            Button(
                                 onClick = {
-                                    val next = when {
-                                        audioState.playbackSpeed < 1.2f -> 1.25f
-                                        audioState.playbackSpeed < 1.45f -> 1.5f
-                                        audioState.playbackSpeed < 1.9f -> 2.0f
-                                        else -> 1.0f
-                                    }
-                                    container.audioStreamController.setSpeed(next)
+                                    browserTarget = downloadProgress.browserCheckUrl to (downloadProgress.browserCheckSource ?: "Web")
+                                    showBrowserDialog = true
                                 },
-                                label = { Text("${"%.2g".format(audioState.playbackSpeed)}x") }
-                            )
-                            IconButton(onClick = { container.audioStreamController.togglePlayPause() }) {
-                                Icon(if (audioState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = "Play/Pause")
-                            }
-                            IconButton(onClick = { container.audioStreamController.stop() }) {
-                                Icon(Icons.Rounded.Stop, contentDescription = "Stop")
-                            }
-                        }
-                        audioState.error?.let {
-                            Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-                        }
-                        if (audioState.isBuffering) {
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                        } else if (audioState.durationMs > 0) {
-                            Slider(
-                                value = audioState.positionMs.toFloat().coerceIn(0f, audioState.durationMs.toFloat()),
-                                onValueChange = { container.audioStreamController.seekTo(it.toInt()) },
-                                valueRange = 0f..audioState.durationMs.toFloat()
-                            )
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(formatMs(audioState.positionMs), style = MaterialTheme.typography.labelSmall)
-                                Text(formatMs(audioState.durationMs), style = MaterialTheme.typography.labelSmall)
-                            }
+                                modifier = Modifier.height(34.dp)
+                            ) { Text("Verify in Browser", style = MaterialTheme.typography.labelSmall) }
                         }
                     }
                 }
             }
         }
 
-        // Synopsis & Tags
+        // Expandable Synopsis & Clickable Tags
         item {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .animateContentSize()
-                    .clickable { expandSynopsis = !expandSynopsis }
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).animateContentSize(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("Synopsis", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = currentNovel.synopsis.ifBlank { "Tap sync or Auto-Fix to fetch description and metadata." },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = if (expandSynopsis) Int.MAX_VALUE else 4,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (currentNovel.synopsis.length > 180) {
+                if (currentNovel.synopsis.isNotBlank()) {
                     Text(
-                        if (expandSynopsis) "Show less" else "Read more",
+                        text = currentNovel.synopsis,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = if (expandSynopsis) Int.MAX_VALUE else 4,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.clickable { expandSynopsis = !expandSynopsis }
+                    )
+                    Text(
+                        text = if (expandSynopsis) "Show less" else "Read more",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 2.dp)
+                        modifier = Modifier.clickable { expandSynopsis = !expandSynopsis }
                     )
                 }
                 if (currentNovel.tags.isNotEmpty()) {
-                    Spacer(Modifier.height(8.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         currentNovel.tags.forEach { tag ->
-                            Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = RoundedCornerShape(8.dp)) {
-                                Text(tag, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                            Surface(
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { onSearchTag(currentNovel.sourceId, tag) }
+                            ) {
+                                Text(
+                                    tag,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
                             }
                         }
                     }
@@ -561,155 +667,222 @@ fun NovelDetailScreen(
             }
         }
 
-        // Personal Notes card
-        if (currentNovel.userNotes.isNotBlank()) {
-            item {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clickable { showNotesDialog = true }
-                ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Text("Your Notes", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.height(4.dp))
-                        Text(currentNovel.userNotes, style = MaterialTheme.typography.bodyMedium)
-                    }
+        // Sticky Tabs: Chapters | Reviews | Similar
+        stickyHeader {
+            Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxWidth()) {
+                TabRow(selectedTabIndex = activeTab) {
+                    Tab(selected = activeTab == 0, onClick = { activeTab = 0 }, text = { Text("Chapters (${chapters.size})", maxLines = 1, softWrap = false) })
+                    Tab(selected = activeTab == 1, onClick = { activeTab = 1 }, text = { Text("Reviews", maxLines = 1, softWrap = false) })
+                    Tab(selected = activeTab == 2, onClick = { activeTab = 2 }, text = { Text("Similar (${richStats?.similarNovels?.size ?: 0})", maxLines = 1, softWrap = false) })
                 }
             }
         }
 
-        // Chapters Header + Search / Filter / Jump-to-# for 400-2,400+ chapter books!
-        item {
-            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Chapters (${displayChapters.size})", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                    if (syncing) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                    if (chapters.size >= 20) {
-                        TextButton(onClick = { showJumpDialog = true }) { Text("Jump #") }
-                    }
-                    IconButton(onClick = { reverseChapters = !reverseChapters }) {
-                        Icon(Icons.Rounded.SwapVert, contentDescription = "Reverse order")
+        when (activeTab) {
+            0 -> {
+                item {
+                    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            ChapterFilter.entries.forEach { f ->
+                                FilterChip(
+                                    selected = chapterFilter == f,
+                                    onClick = { chapterFilter = f },
+                                    label = { Text(f.label, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall) },
+                                    modifier = Modifier.height(32.dp)
+                                )
+                            }
+                            Spacer(Modifier.weight(1f))
+                            IconButton(onClick = { reverseChapters = !reverseChapters }, modifier = Modifier.size(34.dp)) {
+                                Icon(Icons.Rounded.SwapVert, contentDescription = "Reverse order", modifier = Modifier.size(18.dp))
+                            }
+                            IconButton(onClick = { showJumpDialog = true }, modifier = Modifier.size(34.dp)) {
+                                Icon(Icons.Rounded.Search, contentDescription = "Jump to chapter", modifier = Modifier.size(18.dp))
+                            }
+                        }
+                        if (syncing) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
                 }
-                if (chapters.size >= 12) {
-                    OutlinedTextField(
-                        value = chapterSearch,
-                        onValueChange = { chapterSearch = it },
-                        placeholder = { Text("Filter chapter title or number…") },
-                        singleLine = true,
-                        shape = CircleShape,
-                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                        trailingIcon = {
-                            if (chapterSearch.isNotEmpty()) IconButton(onClick = { chapterSearch = "" }) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Clear", modifier = Modifier.size(18.dp))
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
+                items(displayChapters, key = { it.id }) { ch ->
+                    ChapterRow(
+                        chapter = ch,
+                        onClick = { onReadChapter(ch.chapterIndex) }
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ChapterFilter.entries.forEach { f ->
-                            FilterChip(selected = chapterFilter == f, onClick = { chapterFilter = f }, label = { Text(f.label) }, shape = CircleShape)
+                }
+                if (displayChapters.isEmpty() && !syncing) {
+                    item {
+                        Text(
+                            if (currentNovel.isTrackedOnly) "Link a local EPUB or search online to populate chapters."
+                            else "No matching chapters.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(18.dp)
+                        )
+                    }
+                }
+            }
+            1 -> {
+                if (sourceObj?.meta?.supportsReviews != true) {
+                    item {
+                        Text(
+                            "Reader reviews are available for Scribble Hub, Royal Road, Inkitt, and Wattpad novels.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(18.dp)
+                        )
+                    }
+                } else {
+                    if (loadingReviews && reviews.isEmpty()) {
+                        item {
+                            Box(modifier = Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator()
+                            }
+                        }
+                    }
+                    if (reviewsError != null && reviews.isEmpty()) {
+                        item {
+                            Column(modifier = Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(reviewsError!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(onClick = { loadMoreReviews(reset = true) }) { Text("Retry") }
+                                    if (browserTarget != null) {
+                                        OutlinedButton(onClick = { showBrowserDialog = true }) { Text("Verify in Browser") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    items(reviews, key = { it.id }) { rev ->
+                        val isRevealed = rev.id in revealedSpoilers
+                        ReviewCard(
+                            review = rev,
+                            revealed = isRevealed,
+                            onReveal = { revealedSpoilers = revealedSpoilers + rev.id }
+                        )
+                    }
+                    if (reviews.isNotEmpty()) {
+                        item {
+                            OutlinedButton(
+                                onClick = { loadMoreReviews(reset = false) },
+                                enabled = !loadingReviews,
+                                modifier = Modifier.fillMaxWidth().padding(14.dp)
+                            ) {
+                                if (loadingReviews) CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                else Text("Load More Reviews")
+                            }
+                        }
+                    } else if (reviewsLoadedOnce && reviewsError == null) {
+                        item {
+                            Text(
+                                "No reviews posted yet for this novel.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+            else -> {
+                val similars = richStats?.similarNovels.orEmpty()
+                if (similars.isEmpty()) {
+                    item {
+                        Text(
+                            "No similar recommendations available from this source yet. Try refreshing details.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(18.dp)
+                        )
+                    }
+                } else {
+                    item {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            items(similars, key = { it.id }) { sim ->
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .width(126.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            scope.launch {
+                                                val saved = container.libraryRepository.cacheSearchResult(sim)
+                                                onOpenSimilarNovel(saved.id)
+                                            }
+                                        }
+                                ) {
+                                    Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        NovelCover(sim, modifier = Modifier.fillMaxWidth().height(160.dp), cornerRadius = 8.dp, compactThumbnail = true)
+                                        Text(sim.title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        if (sim.rating > 0f) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(Icons.Rounded.Star, contentDescription = null, tint = Color(0xFFFFC107), modifier = Modifier.size(11.dp))
+                                                Text(" %.1f".format(sim.rating), style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
         }
+    }
 
-        items(displayChapters, key = { it.id }) { chapter ->
-            ChapterListRow(
-                chapter = chapter,
-                isAudio = currentNovel.sourceId == "librivox" && !chapter.audioUrl.isNullOrBlank(),
-                isPlayingNow = audioState.currentUrl == chapter.audioUrl && audioState.isPlaying,
-                onClick = {
-                    if (currentNovel.sourceId == "librivox" && !chapter.audioUrl.isNullOrBlank()) {
-                        container.audioStreamController.play(chapter.audioUrl, chapter.title, chapter.chapterIndex) {
-                            val next = chapters.getOrNull(chapter.chapterIndex + 1)
-                            next?.audioUrl?.let { nextUrl -> container.audioStreamController.play(nextUrl, next.title, next.chapterIndex) }
-                        }
-                    } else {
-                        onReadChapter(chapter.chapterIndex)
-                    }
-                },
-                onLongClick = {
-                    scope.launch {
-                        container.database.chapterDao().markReadUpTo(novelId, chapter.chapterIndex)
-                        onMessage("Marked Ch. 1–${chapter.chapterIndex + 1} as read")
-                    }
+    if (showBrowserDialog && browserTarget != null) {
+        val (url, name) = browserTarget!!
+        SourceBrowserDialog(
+            url = url,
+            sourceName = name,
+            onRetry = {
+                showBrowserDialog = false
+                scope.launch {
+                    syncing = true
+                    container.libraryRepository.syncNovelDetails(novelId)
+                    syncing = false
                 }
-            )
-        }
+                if (activeTab == 1) loadMoreReviews(reset = true)
+            },
+            onDismiss = { showBrowserDialog = false }
+        )
     }
 
     if (showJumpDialog) {
         var num by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showJumpDialog = false },
-            title = { Text("Jump to Chapter (1–${chapters.size})") },
+            title = { Text("Jump to Chapter") },
             text = {
                 OutlinedTextField(
                     value = num,
-                    onValueChange = { num = it.filter(Char::isDigit) },
-                    label = { Text("Chapter number") },
+                    onValueChange = { num = it.filter { c -> c.isDigit() } },
+                    label = { Text("Chapter number (1–${chapters.size.coerceAtLeast(1)})") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
                 )
             },
             confirmButton = {
                 Button(onClick = {
-                    val idx = (num.toIntOrNull() ?: 1).coerceIn(1, chapters.size.coerceAtLeast(1)) - 1
+                    val idx = (num.toIntOrNull() ?: 1) - 1
                     showJumpDialog = false
-                    onReadChapter(idx)
-                }) { Text("Open") }
+                    onReadChapter(idx.coerceIn(0, (chapters.size - 1).coerceAtLeast(0)))
+                }) { Text("Go") }
             },
             dismissButton = { TextButton(onClick = { showJumpDialog = false }) { Text("Cancel") } }
         )
     }
 
-    if (showAttachRssDialog) {
-        val suggested = remember(currentNovel.sourceUrl) {
-            if (currentNovel.sourceUrl.contains("royalroad.com/fiction/")) RssSerialSource.normalizeFeedUrl(currentNovel.sourceUrl) else ""
-        }
-        AddCustomFeedDialog(
-            initialUrl = suggested,
-            initialType = "RSS",
-            onDismiss = { showAttachRssDialog = false },
-            onSave = { name, url, type, user, pass ->
-                val normalized = if (type == "RSS") RssSerialSource.normalizeFeedUrl(url) else url.trim()
-                scope.launch {
-                    container.database.customFeedDao().insert(
-                        CustomFeedEntity(name = name.ifBlank { currentNovel.title }, url = normalized, feedType = type, username = user, password = pass)
-                    )
-                    container.database.novelDao().upsert(
-                        currentNovel.copy(sourceId = if (type == "RSS") "rss_serial" else "opds", sourceUrl = normalized)
-                    )
-                    showAttachRssDialog = false
-                    syncing = true
-                    container.libraryRepository.syncNovelDetails(novelId)
-                    syncing = false
-                    onMessage("Attached $type feed and synced!")
-                }
-            }
-        )
-    }
-
     if (showNotesDialog) {
-        var noteText by remember(currentNovel.userNotes) { mutableStateOf(currentNovel.userNotes) }
+        var noteText by remember { mutableStateOf(currentNovel.userNotes) }
         AlertDialog(
             onDismissRequest = { showNotesDialog = false },
-            title = { Text("Novel Notes") },
+            title = { Text("Personal Notes") },
             text = {
-                OutlinedTextField(
-                    value = noteText,
-                    onValueChange = { noteText = it },
-                    placeholder = { Text("Arc summaries, characters, reminders…") },
-                    minLines = 4,
-                    maxLines = 8,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                OutlinedTextField(value = noteText, onValueChange = { noteText = it }, minLines = 4, maxLines = 8, modifier = Modifier.fillMaxWidth())
             },
             confirmButton = {
                 Button(onClick = {
@@ -727,21 +900,28 @@ fun NovelDetailScreen(
     if (showCategoryDialog) {
         AlertDialog(
             onDismissRequest = { showCategoryDialog = false },
-            title = { Text("Shelf & Library") },
+            title = { Text("Move to Shelf") },
             text = {
-                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     categories.forEach { cat ->
-                        Surface(
-                            color = if (cat.id == currentNovel.categoryId) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable {
-                                scope.launch {
-                                    container.database.novelDao().setLibraryState(novelId, true, cat.id, currentNovel.addedAt)
-                                    showCategoryDialog = false
-                                    onMessage("Moved to ${cat.name}")
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (cat.id == currentNovel.categoryId) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                                .clickable {
+                                    scope.launch {
+                                        container.database.novelDao().moveNovelsToCategory(listOf(novelId), cat.id)
+                                        showCategoryDialog = false
+                                        onMessage("Moved to ${cat.name}")
+                                    }
                                 }
-                            }
-                        ) { Text(cat.name, modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.titleSmall) }
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(cat.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                            if (cat.id == currentNovel.categoryId) Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                        }
                     }
                     TextButton(onClick = {
                         scope.launch {
@@ -752,77 +932,117 @@ fun NovelDetailScreen(
                     }) { Text("Remove from Library", color = MaterialTheme.colorScheme.error) }
                 }
             },
-            confirmButton = { TextButton(onClick = { showCategoryDialog = false }) { Text("Done") } }
+            confirmButton = { TextButton(onClick = { showCategoryDialog = false }) { Text("Close") } }
         )
     }
 }
 
 @Composable
-private fun DetailActionChip(icon: ImageVector, label: String, onClick: () -> Unit) {
+private fun UtilityTile(icon: ImageVector, label: String, onClick: () -> Unit) {
     Column(
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 6.dp)
+        verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-        Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = CircleShape, modifier = Modifier.size(46.dp)) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = label, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-            }
-        }
-        Spacer(Modifier.height(4.dp))
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        Icon(icon, contentDescription = label, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), maxLines = 1, softWrap = false)
     }
 }
 
 @Composable
-private fun ChapterListRow(
-    chapter: ChapterEntity,
-    isAudio: Boolean,
-    isPlayingNow: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit
-) {
+private fun ChapterRow(chapter: ChapterEntity, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = chapter.title,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyMedium,
                 color = if (chapter.isRead) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onBackground,
-                fontWeight = if (isPlayingNow) FontWeight.Bold else FontWeight.Normal,
+                fontWeight = if (chapter.isRead) FontWeight.Normal else FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            val metaParts = buildList {
-                if (isAudio && chapter.audioDurationSec > 0) add(formatMs(chapter.audioDurationSec * 1000))
-                if (chapter.wordCount > 0) add("${chapter.wordCount} words")
-                if (chapter.autoFixCount > 0) add("${chapter.autoFixCount} auto-fixed")
-            }
-            if (metaParts.isNotEmpty()) {
-                Text(metaParts.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (chapter.wordCount > 0) {
+                Text("${chapter.wordCount} words", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        if (isAudio) {
-            Icon(
-                if (isPlayingNow) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                contentDescription = "Stream",
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(22.dp)
-            )
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (chapter.isRead) Icon(Icons.Rounded.CheckCircle, contentDescription = "Read", tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(16.dp))
-                if (chapter.isDownloaded) Icon(Icons.Rounded.DownloadDone, contentDescription = "Offline", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+        if (chapter.isDownloaded) {
+            Spacer(Modifier.width(8.dp))
+            Icon(Icons.Rounded.DownloadDone, contentDescription = "Downloaded", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun ReviewCard(
+    review: NovelReview,
+    revealed: Boolean,
+    onReveal: () -> Unit
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp)
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(review.author, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (review.dateText.isNotBlank()) Text(review.dateText, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (review.rating5 > 0f) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Star, contentDescription = null, tint = Color(0xFFFFC107), modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(2.dp))
+                        Text("%.1f".format(review.rating5), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            if (review.title.isNotBlank()) {
+                Text(review.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            }
+            if (review.subScores.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    review.subScores.forEach { (k, v) ->
+                        Text("$k ${"%.1f".format(v)}", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+            // Mali-G57-safe Spoiler Veil (NO Modifier.blur() in LazyColumn!)
+            if (review.containsSpoilers && !revealed) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.94f),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = onReveal)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Visibility, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Contains Spoilers — Tap to Reveal", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            } else {
+                Text(review.body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
             }
         }
     }
 }
 
-private fun formatMs(ms: Int): String {
-    val totalSec = (ms / 1000).coerceAtLeast(0)
-    return "%d:%02d".format(totalSec / 60, totalSec % 60)
+private fun formatCompact(n: Long): String = when {
+    n >= 1_000_000L -> "%.1fM".format(n / 1_000_000f)
+    n >= 1_000L -> "%.1fK".format(n / 1_000f)
+    else -> "$n"
 }

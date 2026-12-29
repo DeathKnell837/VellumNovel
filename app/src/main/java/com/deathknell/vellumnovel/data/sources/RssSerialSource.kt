@@ -7,19 +7,25 @@ import com.deathknell.vellumnovel.data.network.ResilientHttpClient
 import org.jsoup.Jsoup
 import org.jsoup.parser.Parser
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 
 class RssSerialSource(
     private val httpClient: ResilientHttpClient,
     private val getFeeds: suspend () -> List<CustomFeedEntity>
 ) : NovelSource {
 
+    private val feedCache = ConcurrentHashMap<String, Pair<Long, String>>()
+
     override val meta = SourceMeta(
         id = "rss_serial",
         displayName = "Web Serial RSS",
         shortName = "RSS Serial",
-        badge = "RSS / RR",
-        description = "Subscribe to open RSS/Atom web-fiction feeds including Royal Road syndication URLs.",
-        healthCheckUrl = "https://www.royalroad.com/fiction/syndication/21220"
+        badge = "RSS",
+        description = "Subscribe to RSS/Atom web-fiction feeds (Royal Road, WordPress, Substack, Ghost) with full-article extraction.",
+        healthCheckUrl = "https://www.royalroad.com/fiction/syndication/21220",
+        accentColorHex = 0xFFBE185DL,
+        iconLabel = "RSS",
+        webUrl = "https://www.royalroad.com"
     )
 
     override suspend fun browse(page: Int): List<NovelEntity> {
@@ -27,7 +33,7 @@ class RssSerialSource(
         return feeds.mapNotNull { feed ->
             runCatching {
                 val normalized = normalizeFeedUrl(feed.url)
-                val xml = httpClient.getString(normalized, meta.id, feed.name)
+                val xml = fetchFeedXmlCached(normalized, feed.name)
                 val (novel, chapters) = parseSerialFeed(xml, normalized, feed.name)
                 novel.copy(totalChapters = chapters.size)
             }.getOrNull()
@@ -37,22 +43,23 @@ class RssSerialSource(
     override suspend fun search(query: String, page: Int): List<NovelEntity> {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return browse(page)
-        // If user pastes a Royal Road or RSS URL directly into Search, fetch it live!
         if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
             val normalized = normalizeFeedUrl(trimmed)
             return runCatching {
-                val xml = httpClient.getString(normalized, meta.id, meta.displayName)
+                val xml = fetchFeedXmlCached(normalized, meta.displayName, forceRefresh = true)
                 val (novel, chapters) = parseSerialFeed(xml, normalized, "Web Serial")
                 listOf(novel.copy(totalChapters = chapters.size))
             }.getOrDefault(emptyList())
         }
         val q = trimmed.lowercase()
-        return browse(page).filter { it.title.lowercase().contains(q) || it.synopsis.lowercase().contains(q) }
+        return browse(page).filter {
+            it.title.lowercase().contains(q) || it.synopsis.lowercase().contains(q) || it.tagsCsv.lowercase().contains(q)
+        }
     }
 
     override suspend fun loadDetails(novel: NovelEntity): RemoteNovelDetails {
         val feedUrl = normalizeFeedUrl(novel.sourceUrl)
-        val xml = httpClient.getString(feedUrl, meta.id, meta.displayName)
+        val xml = fetchFeedXmlCached(feedUrl, meta.displayName, forceRefresh = true)
         val (parsedNovel, chapters) = parseSerialFeed(xml, feedUrl, novel.title)
         return RemoteNovelDetails(
             novel = parsedNovel.copy(
@@ -76,12 +83,51 @@ class RssSerialSource(
 
     override suspend fun fetchChapterRaw(novel: NovelEntity, chapter: ChapterEntity): String {
         val feedUrl = normalizeFeedUrl(novel.sourceUrl)
-        val xml = httpClient.getString(feedUrl, meta.id, meta.displayName, maxRetries = 1)
-        val bodies = extractItemBodies(xml)
-        return bodies[chapter.sourceUrl]
-            ?: bodies.entries.firstOrNull { it.key.contains(chapter.title.take(18), ignoreCase = true) }?.value
-            ?: bodies.values.elementAtOrNull(chapter.chapterIndex)
-            ?: error("Chapter content not present in RSS feed.")
+        val xml = runCatching { fetchFeedXmlCached(feedUrl, meta.displayName) }.getOrNull()
+        val inlineBody = xml?.let {
+            val bodies = extractItemBodies(it)
+            val normTarget = normalizeItemLink(chapter.sourceUrl)
+            bodies.entries.firstOrNull { (k, _) -> normalizeItemLink(k) == normTarget }?.value
+                ?: bodies.entries.firstOrNull { it.key.contains(chapter.title.take(18), ignoreCase = true) }?.value
+        }.orEmpty()
+
+        val inlineText = if (inlineBody.isNotBlank()) Jsoup.parse(inlineBody).text().trim() else ""
+        val inlineWords = if (inlineText.isEmpty()) 0 else inlineText.split(Regex("\\s+")).size
+        val looksTruncated = inlineWords < 220 ||
+            TRUNCATION_MARKERS.any { inlineText.contains(it, ignoreCase = true) } ||
+            (inlineWords < 600 && inlineText.trimEnd().endsWith("..."))
+
+        if (!looksTruncated && inlineBody.isNotBlank()) return inlineBody
+
+        // Auto-fetch the full linked article when RSS is summary-only or chapter scrolled off a rolling feed
+        val articleUrl = chapter.sourceUrl.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+        if (articleUrl != null) {
+            val extracted = runCatching {
+                val pageHtml = httpClient.getString(articleUrl, meta.id, meta.displayName, maxRetries = 1)
+                WebArticleExtractor.extract(pageHtml, articleUrl)
+            }.getOrNull().orEmpty()
+            if (extracted.isNotBlank()) {
+                val extractedWords = Jsoup.parse(extracted).text().trim().split(Regex("\\s+")).size
+                if (inlineBody.isBlank() || extractedWords >= maxOf(150, (inlineWords * 1.5).toInt())) {
+                    return extracted
+                }
+            }
+        }
+        if (inlineBody.isNotBlank()) return inlineBody
+        error("Chapter content not present in RSS feed.")
+    }
+
+    private suspend fun fetchFeedXmlCached(url: String, label: String, forceRefresh: Boolean = false): String {
+        val now = System.currentTimeMillis()
+        if (!forceRefresh) {
+            val cached = feedCache[url]
+            if (cached != null && now - cached.first < CACHE_TTL_MS) {
+                return cached.second
+            }
+        }
+        val xml = httpClient.getString(url, meta.id, label, maxRetries = 1)
+        feedCache[url] = now to xml
+        return xml
     }
 
     fun parseSerialFeed(xml: String, feedUrl: String, fallbackName: String): Pair<NovelEntity, List<Pair<String, String>>> {
@@ -92,7 +138,18 @@ class RssSerialSource(
             ?.text()?.trim()?.takeIf { it.isNotEmpty() } ?: fallbackName
         val desc = (if (isAtom) doc.selectFirst("feed > subtitle") else doc.selectFirst("channel > description"))
             ?.text()?.let { Jsoup.parse(it).text().trim() }.orEmpty()
-        val cover = doc.selectFirst("channel > image > url")?.text()?.trim()
+        val cover = doc.selectFirst("channel > image > url")?.text()?.trim()?.takeIf { it.startsWith("http") }
+            ?: doc.selectFirst("feed > logo")?.text()?.trim()?.takeIf { it.startsWith("http") }
+            ?: doc.selectFirst("media|thumbnail, media\\:thumbnail")?.attr("url")?.trim()?.takeIf { it.startsWith("http") }
+        val author = (if (isAtom) {
+            doc.selectFirst("feed > author > name")?.text()
+                ?: doc.selectFirst("entry > author > name")?.text()
+        } else {
+            doc.selectFirst("item > dc|creator, item > dc\\:creator")?.text()
+                ?: doc.selectFirst("channel > managingEditor")?.text()
+                ?: doc.selectFirst("item > author")?.text()
+        })?.trim()?.takeIf { it.isNotBlank() }
+            ?: if (feedUrl.contains("royalroad.com")) "Royal Road Author" else "RSS Serial"
 
         val items = if (isAtom) {
             doc.select("entry").mapIndexed { idx, e ->
@@ -120,7 +177,7 @@ class RssSerialSource(
             sourceId = meta.id,
             externalId = key,
             title = title,
-            author = if (feedUrl.contains("royalroad.com")) "Royal Road Author" else "RSS Serial",
+            author = author,
             synopsis = desc.ifBlank { "Subscribed open web-serial RSS feed." },
             coverUrl = cover,
             tagsCsv = if (feedUrl.contains("royalroad.com")) "Web Serial,Royal Road,RSS" else "Web Serial,RSS",
@@ -155,7 +212,13 @@ class RssSerialSource(
         return map
     }
 
+    private fun normalizeItemLink(url: String): String =
+        url.trim().substringBefore('#').trimEnd('/').lowercase()
+
     companion object {
+        private const val CACHE_TTL_MS = 60_000L
+        private val TRUNCATION_MARKERS = listOf("[…]", "[...]", "continue reading", "read more", "appeared first on")
+
         /** Auto-normalizes Royal Road fiction pages to their official syndication RSS URL. */
         fun normalizeFeedUrl(raw: String): String {
             val trimmed = raw.trim()

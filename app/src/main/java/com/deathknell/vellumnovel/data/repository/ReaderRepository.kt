@@ -9,6 +9,7 @@ import com.deathknell.vellumnovel.data.local.HighlightNoteEntity
 import com.deathknell.vellumnovel.data.local.ReadingSessionEntity
 import com.deathknell.vellumnovel.data.local.VellumDatabase
 import com.deathknell.vellumnovel.data.sources.SourceRegistry
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -23,7 +24,8 @@ data class LoadedChapter(
 data class ChapterSearchHit(
     val chapterIndex: Int,
     val chapterTitle: String,
-    val snippet: String
+    val snippet: String,
+    val paragraphIndex: Int = 0
 )
 
 class ReaderRepository(
@@ -35,11 +37,39 @@ class ReaderRepository(
         chapterIndex: Int,
         config: AutoFixConfig
     ): Result<LoadedChapter> = withContext(Dispatchers.IO) {
-        runCatching {
+        try {
             val novel = db.novelDao().getById(novelId) ?: error("Novel not found")
             var chapter = db.chapterDao().getChapter(novelId, chapterIndex)
                 ?: db.chapterDao().getChaptersOnce(novelId).firstOrNull()
-                ?: error("No chapters available yet. Try downloading this book first.")
+
+            if (chapter == null && novel.sourceId !in setOf("local", "tracked")) {
+                val source = sources.byId(novel.sourceId)
+                if (source != null) {
+                    val details = source.loadDetails(novel)
+                    val now = System.currentTimeMillis()
+                    val entities = details.chapters.map { ref ->
+                        ChapterEntity(
+                            id = "${novelId}_ch_${ref.index}_${ref.sourceUrl.hashCode().toUInt()}",
+                            novelId = novelId,
+                            chapterIndex = ref.index,
+                            title = ref.title,
+                            sourceUrl = ref.sourceUrl,
+                            audioUrl = ref.audioUrl,
+                            audioDurationSec = ref.audioDurationSec,
+                            isDownloaded = false,
+                            updatedAt = now
+                        )
+                    }
+                    if (entities.isNotEmpty()) {
+                        db.chapterDao().upsertAll(entities)
+                        db.novelDao().refreshChapterCounts(novelId)
+                    }
+                    chapter = db.chapterDao().getChapter(novelId, chapterIndex)
+                        ?: db.chapterDao().getChaptersOnce(novelId).firstOrNull()
+                }
+            }
+
+            chapter ?: error("No chapters available yet. Try downloading this book first.")
 
             val rules = db.replaceRuleDao().getActiveForNovel(novelId)
             var raw = chapter.rawContent.ifBlank { chapter.cleanedContent }
@@ -48,6 +78,9 @@ class ReaderRepository(
                 val source = sources.byId(novel.sourceId) ?: error("Chapter content is empty.")
                 raw = source.fetchChapterRaw(novel, chapter)
                 val cleaned = AutoFixEngine.cleanChapter(raw, chapter.title, config, rules)
+                if (raw.isBlank() || cleaned.cleanedText.isBlank()) {
+                    error("Chapter text was empty — tap Retry or Open in Browser.")
+                }
                 chapter = chapter.copy(
                     rawContent = raw,
                     cleanedContent = cleaned.cleanedText,
@@ -58,17 +91,23 @@ class ReaderRepository(
                 )
                 db.chapterDao().upsert(chapter)
                 db.novelDao().refreshChapterCounts(novelId)
-                return@runCatching LoadedChapter(chapter, cleaned.cleanedText, cleaned.report, cleaned.wordCount)
+                return@withContext Result.success(LoadedChapter(chapter, cleaned.cleanedText, cleaned.report, cleaned.wordCount))
             }
 
             // Re-run AutoFix live with user's active settings so toggles reflect immediately!
             val result = AutoFixEngine.cleanChapter(raw, chapter.title, config, rules)
-            LoadedChapter(
-                chapter = chapter.copy(cleanedContent = result.cleanedText, wordCount = result.wordCount, autoFixCount = result.report.totalFixes),
-                displayText = result.cleanedText,
-                report = result.report,
-                wordCount = result.wordCount
+            Result.success(
+                LoadedChapter(
+                    chapter = chapter.copy(cleanedContent = result.cleanedText, wordCount = result.wordCount, autoFixCount = result.report.totalFixes),
+                    displayText = result.cleanedText,
+                    report = result.report,
+                    wordCount = result.wordCount
+                )
             )
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 
@@ -121,6 +160,8 @@ class ReaderRepository(
         val matches = db.chapterDao().searchInNovel(novelId, q)
         matches.map { ch ->
             val body = ch.displayContent
+            val paragraphs = body.split(Regex("\\n\\s*\\n+")).map { it.trim() }.filter { it.isNotEmpty() }
+            val pIdx = paragraphs.indexOfFirst { it.contains(q, ignoreCase = true) }.coerceAtLeast(0)
             val idx = body.indexOf(q, ignoreCase = true)
             val snippet = if (idx >= 0) {
                 val start = (idx - 45).coerceAtLeast(0)
@@ -129,7 +170,7 @@ class ReaderRepository(
             } else {
                 ch.title
             }
-            ChapterSearchHit(ch.chapterIndex, ch.title, snippet)
+            ChapterSearchHit(ch.chapterIndex, ch.title, snippet, pIdx)
         }
     }
 }

@@ -1,6 +1,7 @@
 package com.deathknell.vellumnovel.ui.screens
 
 import android.os.Build
+import android.webkit.CookieManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,11 +25,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.Cookie
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.FileUpload
-import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.HistoryEdu
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.RssFeed
@@ -72,9 +74,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun SettingsScreen(
     container: AppContainer,
+    onOpenImportHub: () -> Unit,
     onImportQuickNovelBackup: () -> Unit,
-    onImportFolder: () -> Unit,
-    onImportMultipleBooks: () -> Unit,
     onExportBackup: () -> Unit,
     onRestoreBackup: () -> Unit,
     onMessage: (String) -> Unit
@@ -104,7 +105,7 @@ fun SettingsScreen(
         item {
             Text("Settings", style = MaterialTheme.typography.displaySmall, maxLines = 1)
             Text(
-                "QuickNovel migration, themes, feeds, backups & storage",
+                "Migration, themes, reader defaults, feeds & storage",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -112,7 +113,7 @@ fun SettingsScreen(
             )
         }
 
-        // Prominent QuickNovel & Bulk Import Migration Hub
+        // Migration Hub
         item {
             Surface(color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -121,26 +122,19 @@ fun SettingsScreen(
                         Text("Migrate from QuickNovel / NeoQN", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
                     Text(
-                        "Transfer hundreds of novels, shelves, ratings, reading progress, notes & replace rules from QN_Backup_*.txt or neoQN_Backup_*.json — plus bulk-import Download/Epub/.",
+                        "One-tap scan of Download/Epub/ (250+ EPUBs) and QuickNovel/NeoQN backup reconciliation — shelves, ratings, progress & replace rules.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
-                    Button(onClick = onImportQuickNovelBackup, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Rounded.HistoryEdu, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Button(onClick = onOpenImportHub, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Import QuickNovel / NeoQN Backup")
+                        Text("Auto-Scan Phone & Import All", maxLines = 1, softWrap = false)
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedButton(onClick = onImportFolder, modifier = Modifier.weight(1f)) {
-                            Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("EPUB Folder", maxLines = 1)
-                        }
-                        OutlinedButton(onClick = onImportMultipleBooks, modifier = Modifier.weight(1f)) {
-                            Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Multi-File", maxLines = 1)
-                        }
+                    OutlinedButton(onClick = onImportQuickNovelBackup, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Rounded.HistoryEdu, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Import QN / NeoQN Backup Only", maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -182,6 +176,11 @@ fun SettingsScreen(
             Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Reader Defaults", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        "Default: Clean Sans · 14sp · 1.42x spacing · Scroll Mode",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ReaderFontOption.entries.forEach { f ->
                             FilterChip(
@@ -190,6 +189,9 @@ fun SettingsScreen(
                                 label = { Text(f.displayName) }
                             )
                         }
+                    }
+                    ToggleRow("Tap & Hold to Scroll", "Hold on chapter text in Scroll Mode to auto-scroll smoothly", prefs.holdToScroll) {
+                        scope.launch { container.preferencesStore.updateHoldToScroll(it) }
                     }
                     ToggleRow("Bionic Reading", "Bold leading word anchors for faster scanning", prefs.bionicReading) {
                         scope.launch { container.preferencesStore.updateBionicReading(it) }
@@ -286,6 +288,51 @@ fun SettingsScreen(
                         Spacer(Modifier.width(8.dp))
                         Text("Clear", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                runCatching {
+                                    CookieManager.getInstance().removeAllCookies(null)
+                                    CookieManager.getInstance().flush()
+                                }
+                                onMessage("Browser verification cookies cleared")
+                            }
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Rounded.Cookie, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Column {
+                                Text("Clear Browser Cookies", style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("Reset saved site verification sessions", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        Text("Reset", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                scope.launch {
+                                    container.database.novelDao().clearAllHistory()
+                                    onMessage("Reading history cleared")
+                                }
+                            }
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Rounded.History, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Column {
+                                Text("Clear Reading History", style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("Clear last-read timestamps only", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        Text("Clear", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    }
                 }
             }
         }
@@ -297,7 +344,7 @@ fun SettingsScreen(
                     Text("VellumNovel v${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Open-source, ad-free Material 3 novel & EPUB reader powered exclusively by legitimate open libraries (Standard Ebooks, Project Gutenberg, Wikisource, Internet Archive PD, LibriVox, OPDS & RSS web serials) plus your own local library & QuickNovel/NeoQN migrations.",
+                        "Ad-free Material 3 novel & EPUB reader powered by legitimate author-published web-novel platforms (Scribble Hub, Royal Road, Inkitt, Wattpad Free, RSS web serials, and OPDS 2.0/1.2) plus your own local library & QuickNovel/NeoQN bulk migration.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -325,13 +372,16 @@ fun SettingsScreen(
     feedToDelete?.let { feed ->
         AlertDialog(
             onDismissRequest = { feedToDelete = null },
-            title = { Text("Delete Feed?") },
-            text = { Text("Remove \"${feed.name}\" from your custom OPDS/RSS feeds?") },
+            title = { Text("Remove Feed?") },
+            text = { Text("Stop syncing \"${feed.name}\"? Books already saved offline remain in your library.") },
             confirmButton = {
                 Button(onClick = {
-                    scope.launch { container.database.customFeedDao().delete(feed) }
-                    feedToDelete = null
-                }) { Text("Delete") }
+                    scope.launch {
+                        container.database.customFeedDao().delete(feed)
+                        feedToDelete = null
+                        onMessage("Feed removed")
+                    }
+                }) { Text("Remove") }
             },
             dismissButton = { TextButton(onClick = { feedToDelete = null }) { Text("Cancel") } }
         )

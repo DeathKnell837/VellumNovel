@@ -16,7 +16,7 @@ class LibraryBackupManagerTest {
     fun snapshotEncodesAndDecodesFaithfully() {
         val snapshot = VellumBackupSnapshot(
             novels = listOf(
-                NovelEntity(id = "n1", sourceId = "gutenberg", externalId = "1342", title = "Pride and Prejudice", inLibrary = true)
+                NovelEntity(id = "n1", sourceId = "scribblehub", externalId = "1342", title = "Lantern Shop Chronicles", inLibrary = true)
             ),
             categories = listOf(CategoryEntity(id = 1, name = "Reading", isSystem = true)),
             bookmarks = listOf(BookmarkEntity(novelId = "n1", chapterIndex = 2, paragraphIndex = 4, label = "Ch 3", excerpt = "Excerpt")),
@@ -26,7 +26,7 @@ class LibraryBackupManagerTest {
         val encoded = LibraryBackupManager.encodeSnapshot(snapshot)
         val decoded = LibraryBackupManager.decodeSnapshot(encoded)
         assertEquals(1, decoded.novels.size)
-        assertEquals("Pride and Prejudice", decoded.novels[0].title)
+        assertEquals("Lantern Shop Chronicles", decoded.novels[0].title)
         assertEquals(1, decoded.bookmarks.size)
         assertEquals(1, decoded.replaceRules.size)
         assertEquals(1, decoded.customFeeds.size)

@@ -58,17 +58,18 @@ data class AppPreferences(
     val dynamicColor: Boolean = false,
     val coverAuraEnabled: Boolean = true,
     val libraryLayout: LibraryLayoutMode = LibraryLayoutMode.LIST,
-    val readerFont: ReaderFontOption = ReaderFontOption.SERIF,
-    val fontSizeSp: Float = 18f,
-    val lineHeightMultiplier: Float = 1.62f,
-    val paragraphSpacingDp: Float = 14f,
-    val horizontalMarginDp: Float = 22f,
+    val readerFont: ReaderFontOption = ReaderFontOption.SANS,
+    val fontSizeSp: Float = 14f,
+    val lineHeightMultiplier: Float = 1.42f,
+    val paragraphSpacingDp: Float = 10f,
+    val horizontalMarginDp: Float = 18f,
     val textAlign: ReaderTextAlign = ReaderTextAlign.LEFT,
     val pagedMode: Boolean = false,
+    val holdToScroll: Boolean = true,
     val bionicReading: Boolean = false,
     val volumeKeyPaging: Boolean = true,
     val keepScreenOn: Boolean = false,
-    val autoScrollSpeed: Float = 44f,
+    val autoScrollSpeed: Float = 64f,
     val readerThemeOverride: String = "FOLLOW_APP",
     val autoFixConfig: AutoFixConfig = AutoFixConfig(),
     val ttsSpeed: Float = 1.0f,
@@ -91,6 +92,7 @@ class PreferencesStore(private val context: Context) {
         val HORIZONTAL_MARGIN = floatPreferencesKey("horizontal_margin")
         val TEXT_ALIGN = stringPreferencesKey("text_align")
         val PAGED_MODE = booleanPreferencesKey("paged_mode")
+        val HOLD_TO_SCROLL = booleanPreferencesKey("hold_to_scroll")
         val BIONIC_READING = booleanPreferencesKey("bionic_reading")
         val VOLUME_KEY_PAGING = booleanPreferencesKey("volume_key_paging")
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
@@ -120,18 +122,19 @@ class PreferencesStore(private val context: Context) {
             libraryLayout = p[Keys.LIBRARY_LAYOUT]?.let { runCatching { LibraryLayoutMode.valueOf(it) }.getOrNull() }
                 ?: LibraryLayoutMode.LIST,
             readerFont = p[Keys.READER_FONT]?.let { runCatching { ReaderFontOption.valueOf(it) }.getOrNull() }
-                ?: ReaderFontOption.SERIF,
-            fontSizeSp = (p[Keys.FONT_SIZE_SP] ?: 18f).coerceIn(13f, 30f),
-            lineHeightMultiplier = (p[Keys.LINE_HEIGHT] ?: 1.62f).coerceIn(1.25f, 2.3f),
-            paragraphSpacingDp = (p[Keys.PARAGRAPH_SPACING] ?: 14f).coerceIn(4f, 32f),
-            horizontalMarginDp = (p[Keys.HORIZONTAL_MARGIN] ?: 22f).coerceIn(10f, 44f),
+                ?: ReaderFontOption.SANS,
+            fontSizeSp = (p[Keys.FONT_SIZE_SP] ?: 14f).coerceIn(11f, 30f),
+            lineHeightMultiplier = (p[Keys.LINE_HEIGHT] ?: 1.42f).coerceIn(1.15f, 2.2f),
+            paragraphSpacingDp = (p[Keys.PARAGRAPH_SPACING] ?: 10f).coerceIn(2f, 32f),
+            horizontalMarginDp = (p[Keys.HORIZONTAL_MARGIN] ?: 18f).coerceIn(6f, 42f),
             textAlign = p[Keys.TEXT_ALIGN]?.let { runCatching { ReaderTextAlign.valueOf(it) }.getOrNull() }
                 ?: ReaderTextAlign.LEFT,
             pagedMode = p[Keys.PAGED_MODE] ?: false,
+            holdToScroll = p[Keys.HOLD_TO_SCROLL] ?: true,
             bionicReading = p[Keys.BIONIC_READING] ?: false,
             volumeKeyPaging = p[Keys.VOLUME_KEY_PAGING] ?: true,
             keepScreenOn = p[Keys.KEEP_SCREEN_ON] ?: false,
-            autoScrollSpeed = (p[Keys.AUTO_SCROLL_SPEED] ?: 44f).coerceIn(12f, 200f),
+            autoScrollSpeed = (p[Keys.AUTO_SCROLL_SPEED] ?: 64f).coerceIn(15f, 220f),
             readerThemeOverride = p[Keys.READER_THEME_OVERRIDE] ?: "FOLLOW_APP",
             autoFixConfig = AutoFixConfig(
                 autoFixEnabled = p[Keys.AUTO_FIX_ENABLED] ?: true,
@@ -155,16 +158,17 @@ class PreferencesStore(private val context: Context) {
     suspend fun updateCoverAura(enabled: Boolean) = context.vellumDataStore.edit { it[Keys.COVER_AURA] = enabled }
     suspend fun updateLibraryLayout(layout: LibraryLayoutMode) = context.vellumDataStore.edit { it[Keys.LIBRARY_LAYOUT] = layout.name }
     suspend fun updateReaderFont(font: ReaderFontOption) = context.vellumDataStore.edit { it[Keys.READER_FONT] = font.name }
-    suspend fun updateFontSize(sizeSp: Float) = context.vellumDataStore.edit { it[Keys.FONT_SIZE_SP] = sizeSp.coerceIn(13f, 30f) }
-    suspend fun updateLineHeight(mult: Float) = context.vellumDataStore.edit { it[Keys.LINE_HEIGHT] = mult.coerceIn(1.25f, 2.3f) }
-    suspend fun updateParagraphSpacing(dp: Float) = context.vellumDataStore.edit { it[Keys.PARAGRAPH_SPACING] = dp.coerceIn(4f, 32f) }
-    suspend fun updateHorizontalMargin(dp: Float) = context.vellumDataStore.edit { it[Keys.HORIZONTAL_MARGIN] = dp.coerceIn(10f, 44f) }
+    suspend fun updateFontSize(sizeSp: Float) = context.vellumDataStore.edit { it[Keys.FONT_SIZE_SP] = sizeSp.coerceIn(11f, 30f) }
+    suspend fun updateLineHeight(mult: Float) = context.vellumDataStore.edit { it[Keys.LINE_HEIGHT] = mult.coerceIn(1.15f, 2.2f) }
+    suspend fun updateParagraphSpacing(dp: Float) = context.vellumDataStore.edit { it[Keys.PARAGRAPH_SPACING] = dp.coerceIn(2f, 32f) }
+    suspend fun updateHorizontalMargin(dp: Float) = context.vellumDataStore.edit { it[Keys.HORIZONTAL_MARGIN] = dp.coerceIn(6f, 42f) }
     suspend fun updateTextAlign(align: ReaderTextAlign) = context.vellumDataStore.edit { it[Keys.TEXT_ALIGN] = align.name }
     suspend fun updatePagedMode(enabled: Boolean) = context.vellumDataStore.edit { it[Keys.PAGED_MODE] = enabled }
+    suspend fun updateHoldToScroll(enabled: Boolean) = context.vellumDataStore.edit { it[Keys.HOLD_TO_SCROLL] = enabled }
     suspend fun updateBionicReading(enabled: Boolean) = context.vellumDataStore.edit { it[Keys.BIONIC_READING] = enabled }
     suspend fun updateVolumeKeyPaging(enabled: Boolean) = context.vellumDataStore.edit { it[Keys.VOLUME_KEY_PAGING] = enabled }
     suspend fun updateKeepScreenOn(enabled: Boolean) = context.vellumDataStore.edit { it[Keys.KEEP_SCREEN_ON] = enabled }
-    suspend fun updateAutoScrollSpeed(speed: Float) = context.vellumDataStore.edit { it[Keys.AUTO_SCROLL_SPEED] = speed.coerceIn(12f, 200f) }
+    suspend fun updateAutoScrollSpeed(speed: Float) = context.vellumDataStore.edit { it[Keys.AUTO_SCROLL_SPEED] = speed.coerceIn(15f, 220f) }
     suspend fun updateReaderThemeOverride(theme: String) = context.vellumDataStore.edit { it[Keys.READER_THEME_OVERRIDE] = theme }
     suspend fun updateTtsSpeed(speed: Float) = context.vellumDataStore.edit { it[Keys.TTS_SPEED] = speed.coerceIn(0.5f, 2.5f) }
     suspend fun updateTtsPitch(pitch: Float) = context.vellumDataStore.edit { it[Keys.TTS_PITCH] = pitch.coerceIn(0.5f, 1.8f) }

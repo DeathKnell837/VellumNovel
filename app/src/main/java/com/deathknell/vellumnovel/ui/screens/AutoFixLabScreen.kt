@@ -1,7 +1,9 @@
 package com.deathknell.vellumnovel.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -24,11 +26,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Merge
 import androidx.compose.material.icons.rounded.NetworkCheck
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -52,6 +60,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -61,51 +70,82 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.deathknell.vellumnovel.AppContainer
 import com.deathknell.vellumnovel.data.engine.AutoFixEngine
+import com.deathknell.vellumnovel.data.engine.AutoFixReport
 import com.deathknell.vellumnovel.data.engine.AutoFixResult
+import com.deathknell.vellumnovel.data.engine.FullCleanupReport
+import com.deathknell.vellumnovel.data.engine.LibraryCleanupEngine
 import com.deathknell.vellumnovel.data.local.AppPreferences
 import com.deathknell.vellumnovel.data.local.ReplaceRuleEntity
 import com.deathknell.vellumnovel.ui.components.HealthDot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.time.LocalDate
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AutoFixLabScreen(
     container: AppContainer,
+    hasAllFilesAccess: Boolean,
+    onRequestAllFilesAccess: () -> Unit,
     onMessage: (String) -> Unit
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val prefs by container.preferencesStore.preferencesFlow.collectAsStateWithLifecycle(initialValue = AppPreferences())
     val rules by container.database.replaceRuleDao().observeAll().collectAsStateWithLifecycle(initialValue = emptyList())
     val healthList by container.database.sourceHealthDao().observeAll().collectAsStateWithLifecycle(initialValue = emptyList())
     val dailyTotals by container.database.readingSessionDao().observeDailyTotals().collectAsStateWithLifecycle(initialValue = emptyList())
+    val allActiveDates by container.database.readingSessionDao().observeAllActiveDates().collectAsStateWithLifecycle(initialValue = emptyList())
     val totalSec by container.database.readingSessionDao().observeTotalSeconds().collectAsStateWithLifecycle(initialValue = 0L)
     val totalWords by container.database.readingSessionDao().observeTotalWords().collectAsStateWithLifecycle(initialValue = 0L)
     val totalChapters by container.database.readingSessionDao().observeTotalChapters().collectAsStateWithLifecycle(initialValue = 0L)
 
     var sampleInput by remember { mutableStateOf(AutoFixEngine.DEMO_BROKEN_SAMPLE) }
     var showAfter by remember { mutableStateOf(true) }
-    var previewResult by remember { mutableStateOf(AutoFixResult("", com.deathknell.vellumnovel.data.engine.AutoFixReport(), 0)) }
+    var previewResult by remember { mutableStateOf(AutoFixResult("", AutoFixReport(), 0)) }
     var runningBatchFix by remember { mutableStateOf(false) }
     var checkingHealth by remember { mutableStateOf(false) }
     var showAddRuleDialog by remember { mutableStateOf(false) }
 
-    // Off-main-thread live playground cleaning
+    // Auto-Fix Everything Cleanup state
+    var scanningCleanup by remember { mutableStateOf(false) }
+    var cleanupReport by remember { mutableStateOf<FullCleanupReport?>(null) }
+    var selectedReadFilePaths by remember { mutableStateOf(setOf<String>()) }
+    var alsoRemoveFromLibrary by remember { mutableStateOf(false) }
+    var showConfirmDeleteRead by remember { mutableStateOf(false) }
+    var showConfirmDeleteDupFiles by remember { mutableStateOf(false) }
+    var cleaningBusy by remember { mutableStateOf(false) }
+
+    fun runCleanupScan() {
+        if (scanningCleanup) return
+        scanningCleanup = true
+        scope.launch {
+            val report = LibraryCleanupEngine.scanAll(
+                context = context,
+                db = container.database,
+                hasStorageAccessOverride = if (hasAllFilesAccess) true else null
+            )
+            cleanupReport = report
+            selectedReadFilePaths = report.readDownloadFiles.map { it.file.absolutePath }.toSet()
+            scanningCleanup = false
+        }
+    }
+
     LaunchedEffect(sampleInput, prefs.autoFixConfig, rules) {
         previewResult = withContext(Dispatchers.Default) {
             AutoFixEngine.cleanChapter(sampleInput, "Chapter 1: The Lantern in the Rain", prefs.autoFixConfig, rules)
         }
     }
 
-    // Streak stays alive if user read today OR yesterday!
-    val streakDays = remember(dailyTotals) {
-        val activeDates = dailyTotals.map { it.dateIso }.toSet()
+    // Unlimited streak from observeAllActiveDates()
+    val streakDays = remember(allActiveDates) {
+        val activeSet = allActiveDates.toSet()
         val today = LocalDate.now()
-        var d = if (today.toString() in activeDates) today else today.minusDays(1)
+        var d = if (today.toString() in activeSet) today else today.minusDays(1)
         var streak = 0
-        while (d.toString() in activeDates) {
+        while (d.toString() in activeSet) {
             streak++
             d = d.minusDays(1)
         }
@@ -125,14 +165,204 @@ fun AutoFixLabScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Text("Auto-Fix Lab", style = MaterialTheme.typography.displaySmall, maxLines = 1)
+            Text("Auto-Fix Hub", style = MaterialTheme.typography.displaySmall, maxLines = 1)
             Text(
-                "Repair broken text, aliases, source health & reading stats",
+                "Repair text, remove duplicates & clean read downloads",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+
+        // AUTO-FIX EVERYTHING CARD: Duplicates + Read Downloads Cleaner
+        item {
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.36f),
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Rounded.CleaningServices, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text("Duplicates & Downloads Cleanup", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    }
+                    Text(
+                        "Find & merge duplicate novels inside your library (preserving progress, bookmarks & highlights), delete duplicate EPUB files, and clear already-read novels from Download/.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Button(
+                        onClick = { runCleanupScan() },
+                        enabled = !scanningCleanup && !cleaningBusy,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (scanningCleanup) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(if (scanningCleanup) "Scanning Library & Download Folder…" else "Scan Library & Download Folder", maxLines = 1, softWrap = false)
+                    }
+
+                    cleanupReport?.let { report ->
+                        // Summary row
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            StatTile("Lib Dupes", "${report.totalDuplicateLibraryCount}")
+                            StatTile("File Dupes", "${report.duplicateDownloadFiles.sumOf { it.duplicateFiles.size }}")
+                            StatTile("Read Files", "${report.readDownloadFiles.size}")
+                            StatTile("Reclaimable", formatMb(report.totalReclaimableBytes))
+                        }
+
+                        // 1. Library duplicate merger
+                        if (report.duplicateGroups.isNotEmpty()) {
+                            Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Icon(Icons.Rounded.Merge, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                        Text("${report.totalDuplicateLibraryCount} Duplicate Library Entries", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    }
+                                    report.duplicateGroups.take(4).forEach { grp ->
+                                        Text(
+                                            "• Keep \"${grp.keep.title}\" (remove ${grp.duplicates.size} — ${grp.reason})",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Button(
+                                        onClick = {
+                                            cleaningBusy = true
+                                            scope.launch {
+                                                val removed = LibraryCleanupEngine.mergeAndRemoveLibraryDuplicates(container.database, report.duplicateGroups)
+                                                cleaningBusy = false
+                                                onMessage("Merged & removed $removed duplicate novels!")
+                                                runCleanupScan()
+                                            }
+                                        },
+                                        enabled = !cleaningBusy,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text("Merge & Remove Duplicates", maxLines = 1, softWrap = false)
+                                    }
+                                }
+                            }
+                        }
+
+                        // 2. Duplicate EPUB files in Download/
+                        if (report.duplicateDownloadFiles.isNotEmpty()) {
+                            val dupFileCount = report.duplicateDownloadFiles.sumOf { it.duplicateFiles.size }
+                            Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        "$dupFileCount Duplicate Files in Download/ (${formatMb(report.totalDuplicateFileBytes)})",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    report.duplicateDownloadFiles.take(4).forEach { grp ->
+                                        Text(
+                                            "• Keep ${grp.keepFile.name} · delete ${grp.duplicateFiles.size} copy",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    OutlinedButton(
+                                        onClick = { showConfirmDeleteDupFiles = true },
+                                        enabled = !cleaningBusy,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Icon(Icons.Rounded.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Delete Duplicate Files (${formatMb(report.totalDuplicateFileBytes)})", maxLines = 1, softWrap = false)
+                                    }
+                                }
+                            }
+                        }
+
+                        // 3. Already-read novels in Download folder
+                        if (!report.hasStorageAccess) {
+                            OutlinedButton(onClick = onRequestAllFilesAccess, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                Icon(Icons.Rounded.Security, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Grant Storage Access to Scan Download Folder", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        } else if (report.readDownloadFiles.isNotEmpty()) {
+                            Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text(
+                                            "Already-Read in Downloads (${report.readDownloadFiles.size})",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        TextButton(onClick = {
+                                            selectedReadFilePaths = if (selectedReadFilePaths.size == report.readDownloadFiles.size) emptySet()
+                                            else report.readDownloadFiles.map { it.file.absolutePath }.toSet()
+                                        }) {
+                                            Text(if (selectedReadFilePaths.size == report.readDownloadFiles.size) "None" else "Select All")
+                                        }
+                                    }
+                                    report.readDownloadFiles.forEach { item ->
+                                        val path = item.file.absolutePath
+                                        val checked = path in selectedReadFilePaths
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    selectedReadFilePaths = if (checked) selectedReadFilePaths - path else selectedReadFilePaths + path
+                                                }
+                                                .padding(vertical = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Checkbox(
+                                                checked = checked,
+                                                onCheckedChange = { c ->
+                                                    selectedReadFilePaths = if (c) selectedReadFilePaths + path else selectedReadFilePaths - path
+                                                }
+                                            )
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(item.matchedTitle, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                Text("${item.displayPath} · ${formatMb(item.sizeBytes)} · ${item.reason}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                        }
+                                    }
+                                    ToggleRow(
+                                        title = "Also remove from VellumNovel library",
+                                        subtitle = "Leave off to keep reading history & notes",
+                                        checked = alsoRemoveFromLibrary,
+                                        onCheckedChange = { alsoRemoveFromLibrary = it }
+                                    )
+                                    val chosenBytes = report.readDownloadFiles.filter { it.file.absolutePath in selectedReadFilePaths }.sumOf { it.sizeBytes }
+                                    Button(
+                                        onClick = { showConfirmDeleteRead = true },
+                                        enabled = selectedReadFilePaths.isNotEmpty() && !cleaningBusy,
+                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Icon(Icons.Rounded.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Delete ${selectedReadFilePaths.size} Read Files (${formatMb(chosenBytes)})", maxLines = 1, softWrap = false)
+                                    }
+                                }
+                            }
+                        } else if (report.duplicateGroups.isEmpty() && report.duplicateDownloadFiles.isEmpty()) {
+                            Text(
+                                "Everything looks clean! No duplicates or finished EPUBs found in Downloads.",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         // Reading Analytics Card
@@ -226,7 +456,7 @@ fun AutoFixLabScreen(
                         OutlinedTextField(value = sampleInput, onValueChange = { sampleInput = it }, minLines = 6, maxLines = 10, modifier = Modifier.fillMaxWidth())
                     } else {
                         Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-                            Text(previewResult.cleanedText, fontFamily = FontFamily.Serif, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(14.dp))
+                            Text(previewResult.cleanedText, fontFamily = FontFamily.SansSerif, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(14.dp))
                         }
                     }
                     Button(
@@ -248,7 +478,7 @@ fun AutoFixLabScreen(
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
                             Spacer(Modifier.width(8.dp))
                         }
-                        Text(if (runningBatchFix) "Repairing Library…" else "Run Auto-Fix Across Entire Library")
+                        Text(if (runningBatchFix) "Repairing Library…" else "Run Text Auto-Fix Across Library")
                     }
                 }
             }
@@ -267,10 +497,10 @@ fun AutoFixLabScreen(
                     ToggleRow("Fix Mojibake & Zero-Width Chars", "UTF-8 quote/dash recovery", cfg.fixMojibake, cfg.autoFixEnabled) { v ->
                         scope.launch { container.preferencesStore.updateAutoFixConfig { it.copy(fixMojibake = v) } }
                     }
-                    ToggleRow("Strip Boilerplate", "Gutenberg headers, footers & nav links", cfg.stripBoilerplate, cfg.autoFixEnabled) { v ->
+                    ToggleRow("Strip Boilerplate", "Web headers, footers & nav links", cfg.stripBoilerplate, cfg.autoFixEnabled) { v ->
                         scope.launch { container.preferencesStore.updateAutoFixConfig { it.copy(stripBoilerplate = v) } }
                     }
-                    ToggleRow("Unwrap Hard Line Breaks", "Reflow 72-column text into paragraphs", cfg.unwrapHardLines, cfg.autoFixEnabled) { v ->
+                    ToggleRow("Unwrap Hard Line Breaks", "Reflow wrapped text into paragraphs (keeps LitRPG tables)", cfg.unwrapHardLines, cfg.autoFixEnabled) { v ->
                         scope.launch { container.preferencesStore.updateAutoFixConfig { it.copy(unwrapHardLines = v) } }
                     }
                     ToggleRow("Smart Typography", "Em-dashes, ellipses & punctuation spacing", cfg.polishTypography, cfg.autoFixEnabled) { v ->
@@ -289,7 +519,7 @@ fun AutoFixLabScreen(
             }
         }
 
-        // Custom Replace / Alias Rules Header
+        // Custom Replace / Alias Rules
         item {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Replace & Alias Rules (${rules.size})", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -374,6 +604,64 @@ fun AutoFixLabScreen(
         }
     }
 
+    if (showConfirmDeleteDupFiles && cleanupReport != null) {
+        val dupFiles = cleanupReport!!.duplicateDownloadFiles.flatMap { it.duplicateFiles }
+        AlertDialog(
+            onDismissRequest = { showConfirmDeleteDupFiles = false },
+            title = { Text("Delete ${dupFiles.size} Duplicate Files?") },
+            text = { Text("This permanently deletes ${dupFiles.size} exact duplicate EPUB/book copies from storage (${formatMb(cleanupReport!!.totalDuplicateFileBytes)} freed). One original copy of each file is kept.") },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
+                    onClick = {
+                        showConfirmDeleteDupFiles = false
+                        cleaningBusy = true
+                        scope.launch {
+                            val (deleted, bytes) = LibraryCleanupEngine.deleteDownloadFiles(dupFiles)
+                            cleaningBusy = false
+                            onMessage("Deleted $deleted duplicate files (${formatMb(bytes)} freed)")
+                            runCleanupScan()
+                        }
+                    }
+                ) { Text("Delete Copies") }
+            },
+            dismissButton = { TextButton(onClick = { showConfirmDeleteDupFiles = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (showConfirmDeleteRead && cleanupReport != null) {
+        val chosen = cleanupReport!!.readDownloadFiles.filter { it.file.absolutePath in selectedReadFilePaths }
+        val chosenFiles = chosen.map { it.file }
+        val chosenIds = if (alsoRemoveFromLibrary) chosen.map { it.matchedNovelId }.toSet() else emptySet()
+        val chosenBytes = chosen.sumOf { it.sizeBytes }
+        AlertDialog(
+            onDismissRequest = { showConfirmDeleteRead = false },
+            title = { Text("Delete ${chosen.size} Read Downloads?") },
+            text = {
+                Text(
+                    "This deletes ${chosen.size} already-read EPUB files from your Download folder (${formatMb(chosenBytes)} freed)." +
+                        if (alsoRemoveFromLibrary) " They will also be removed from your VellumNovel library." else " Your VellumNovel library entries & history stay safe."
+                )
+            },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
+                    onClick = {
+                        showConfirmDeleteRead = false
+                        cleaningBusy = true
+                        scope.launch {
+                            val (deleted, bytes) = LibraryCleanupEngine.deleteDownloadFiles(chosenFiles, container.database, chosenIds)
+                            cleaningBusy = false
+                            onMessage("Deleted $deleted read files (${formatMb(bytes)} freed)")
+                            runCleanupScan()
+                        }
+                    }
+                ) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { showConfirmDeleteRead = false }) { Text("Cancel") } }
+        )
+    }
+
     if (showAddRuleDialog) {
         var label by remember { mutableStateOf("") }
         var pattern by remember { mutableStateOf("") }
@@ -440,7 +728,13 @@ fun AutoFixLabScreen(
 @Composable
 private fun StatTile(label: String, value: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
     }
+}
+
+private fun formatMb(bytes: Long): String = when {
+    bytes >= 1024L * 1024L -> "%.1f MB".format(bytes / (1024f * 1024f))
+    bytes >= 1024L -> "%.0f KB".format(bytes / 1024f)
+    else -> "$bytes B"
 }

@@ -38,9 +38,12 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,6 +55,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -59,6 +63,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.deathknell.vellumnovel.AppContainer
+import com.deathknell.vellumnovel.data.local.AppPreferences
+import com.deathknell.vellumnovel.ui.components.BulkImportSheet
 import com.deathknell.vellumnovel.ui.screens.AutoFixLabScreen
 import com.deathknell.vellumnovel.ui.screens.DiscoverScreen
 import com.deathknell.vellumnovel.ui.screens.LibraryScreen
@@ -81,7 +87,9 @@ private val bottomTabs = listOf(
 @Composable
 fun VellumNavGraph(
     container: AppContainer,
-    onImportSingleBook: () -> Unit,
+    hasAllFilesAccess: Boolean,
+    pendingSharedUrlTick: Int,
+    onRequestAllFilesAccess: () -> Unit,
     onImportMultipleBooks: () -> Unit,
     onImportFolder: () -> Unit,
     onImportQuickNovelBackup: () -> Unit,
@@ -92,6 +100,9 @@ fun VellumNavGraph(
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val prefs by container.preferencesStore.preferencesFlow.collectAsStateWithLifecycle(initialValue = AppPreferences())
+
+    var showImportHub by remember { mutableStateOf(false) }
 
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route ?: "library"
@@ -104,7 +115,17 @@ fun VellumNavGraph(
         }
     }
 
-    // Root Surface guarantees LocalContentColor = onBackground and eliminates dark window bleed on light themes!
+    // Auto-route ACTION_SEND shared novel URLs directly to Discover
+    LaunchedEffect(pendingSharedUrlTick) {
+        if (!container.sessionState.pendingSharedUrl.isNullOrBlank()) {
+            navController.navigate("discover") {
+                popUpTo("library") { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
+
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background,
@@ -129,10 +150,7 @@ fun VellumNavGraph(
                                 restoreState = true
                             }
                         },
-                        onImportSingleBook = onImportSingleBook,
-                        onImportMultipleBooks = onImportMultipleBooks,
-                        onImportFolder = onImportFolder,
-                        onImportQuickNovelBackup = onImportQuickNovelBackup,
+                        onOpenImportHub = { showImportHub = true },
                         onMessage = showMessage
                     )
                 }
@@ -140,7 +158,7 @@ fun VellumNavGraph(
                     DiscoverScreen(
                         container = container,
                         onOpenNovel = { id -> navController.navigate("detail/${Uri.encode(id)}") },
-                        onImportLocalBook = onImportSingleBook,
+                        onOpenImportHub = { showImportHub = true },
                         onMessage = showMessage
                     )
                 }
@@ -155,15 +173,16 @@ fun VellumNavGraph(
                 composable("autofix") {
                     AutoFixLabScreen(
                         container = container,
+                        hasAllFilesAccess = hasAllFilesAccess,
+                        onRequestAllFilesAccess = onRequestAllFilesAccess,
                         onMessage = showMessage
                     )
                 }
                 composable("settings") {
                     SettingsScreen(
                         container = container,
+                        onOpenImportHub = { showImportHub = true },
                         onImportQuickNovelBackup = onImportQuickNovelBackup,
-                        onImportFolder = onImportFolder,
-                        onImportMultipleBooks = onImportMultipleBooks,
                         onExportBackup = onExportBackup,
                         onRestoreBackup = onRestoreBackup,
                         onMessage = showMessage
@@ -185,12 +204,28 @@ fun VellumNavGraph(
                         onSearchOpenSources = { title ->
                             container.sessionState.discoverQuery = title
                             container.sessionState.discoverFederated = true
+                            container.sessionState.discoverSourceId = ""
                             container.sessionState.pendingLinkTargetNovelId = novelId
                             navController.navigate("discover") {
                                 popUpTo("library") { saveState = true }
                                 launchSingleTop = true
                                 restoreState = true
                             }
+                        },
+                        onSearchTag = { sourceId, tag ->
+                            val isWeb = sourceId in setOf("scribblehub", "royalroad", "inkitt", "wattpad")
+                            container.sessionState.discoverSourceId = if (isWeb) sourceId else ""
+                            container.sessionState.discoverFederated = true
+                            container.sessionState.discoverQuery = tag
+                            container.sessionState.discoverResults = emptyList()
+                            navController.navigate("discover") {
+                                popUpTo("library") { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
+                        onOpenSimilarNovel = { simId ->
+                            navController.navigate("detail/${Uri.encode(simId)}")
                         },
                         onMessage = showMessage
                     )
@@ -214,7 +249,7 @@ fun VellumNavGraph(
                 }
             }
 
-            // 360dp-safe Morphing Active Capsule Floating Bottom Pill (clears Infinix HOT 40i 3-button nav!)
+            // 360dp-safe Morphing Active Capsule Floating Bottom Pill
             AnimatedVisibility(
                 visible = showBottomBar,
                 enter = fadeIn(),
@@ -303,5 +338,19 @@ fun VellumNavGraph(
                     .padding(bottom = if (showBottomBar) 82.dp else 18.dp, start = 12.dp, end = 12.dp)
             )
         }
+    }
+
+    if (showImportHub) {
+        BulkImportSheet(
+            hasAllFilesAccess = hasAllFilesAccess,
+            autoFixConfig = prefs.autoFixConfig,
+            coordinator = container.bulkImportCoordinator,
+            onRequestAllFilesAccess = onRequestAllFilesAccess,
+            onPickSafFolder = onImportFolder,
+            onPickMultiFiles = onImportMultipleBooks,
+            onPickBackupFile = onImportQuickNovelBackup,
+            onDismiss = { showImportHub = false },
+            onMessage = showMessage
+        )
     }
 }

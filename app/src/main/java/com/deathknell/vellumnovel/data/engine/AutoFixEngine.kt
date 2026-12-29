@@ -79,22 +79,29 @@ object AutoFixEngine {
     )
 
     private val ZERO_WIDTH_REGEX = Regex("[\u200B-\u200D\u2060\uFEFF]")
-    private val HTML_DETECT_REGEX = Regex("<\\s*(p|div|br|html|body|h[1-6]|section|article|blockquote|span|table|script|style)\\b[^>]*>", RegexOption.IGNORE_CASE)
+    private val HTML_DETECT_REGEX = Regex(
+        "<\\s*(p|div|br|html|body|h[1-6]|section|article|blockquote|span|table|script|style|i|em|b|strong|hr|ul|ol|li|pre)\\b[^>]*>|&(amp|lt|gt|quot|apos|nbsp|mdash|ndash|hellip|rsquo|lsquo|rdquo|ldquo|#\\d+|#x[0-9a-fA-F]+);",
+        RegexOption.IGNORE_CASE
+    )
+    private val PARA_SPLIT_REGEX = Regex("\\n\\s*\\n+")
+    private val NON_ALNUM_REGEX = Regex("[^a-z0-9\\s]")
+    private val WHITESPACE_COLLAPSE_REGEX = Regex("\\s+")
+    private val BLOCK_TAGS = setOf(
+        "p", "div", "section", "article", "h1", "h2", "h3", "h4", "h5", "h6",
+        "blockquote", "ul", "ol", "li", "hr", "table", "thead", "tbody", "tfoot", "tr", "pre"
+    )
 
     private val GUTENBERG_START_REGEX = Regex("\\*{2,}\\s*START OF (THE|THIS) PROJECT GUTENBERG EBOOK.*?\\*{2,}", RegexOption.IGNORE_CASE)
     private val GUTENBERG_END_REGEX = Regex("\\*{2,}\\s*END OF (THE|THIS) PROJECT GUTENBERG EBOOK.*?\\*{2,}", RegexOption.IGNORE_CASE)
 
     private val BOILERPLATE_LINE_PATTERNS = listOf(
-        Regex("^\\s*\\[?\\s*(previous|next)\\s+chapter\\b.*\\b(next\\s+chapter|table of contents|toc|index)?\\s*\\]?\\s*$", RegexOption.IGNORE_CASE),
+        Regex("^\\s*\\[?\\s*previous\\s+chapter\\s*([|\\-·•/]+\\s*(table of contents|toc|index|next\\s+chapter)\\s*)+\\]?\\s*$", RegexOption.IGNORE_CASE),
+        Regex("^\\s*\\[?\\s*(table of contents|toc|index)\\s*[|\\-·•/]+\\s*next\\s+chapter\\s*\\]?\\s*$", RegexOption.IGNORE_CASE),
         Regex("^\\s*(←|<-|«)\\s*prev(ious)?.*next\\s*(→|->|»)\\s*$", RegexOption.IGNORE_CASE),
         Regex("^\\s*produced by .+ online distributed proofreading.*$", RegexOption.IGNORE_CASE),
         Regex("^\\s*transcriber'?s? note\\s*:.*$", RegexOption.IGNORE_CASE),
         Regex("^\\s*end of the project gutenberg.*$", RegexOption.IGNORE_CASE),
-        Regex("^\\s*sponsored by .*$", RegexOption.IGNORE_CASE),
-        Regex("^\\s*support the author on patreon.*$", RegexOption.IGNORE_CASE),
-        Regex("^\\s*this chapter was updated.*$", RegexOption.IGNORE_CASE),
-        Regex("^\\s*click here to read.*$", RegexOption.IGNORE_CASE),
-        Regex("^\\s*edit\\s*$", RegexOption.IGNORE_CASE)
+        Regex("^\\s*click here to read.*$", RegexOption.IGNORE_CASE)
     )
 
     private val SCENE_BREAK_REGEX = Regex("^\\s*([*#=~—–\\-•·]\\s*){3,}\\s*$")
@@ -103,7 +110,10 @@ object AutoFixEngine {
     private val TRIPLE_DOT_REGEX = Regex("\\.{3,}")
     private val MISSING_SPACE_AFTER_PUNCT = Regex("([.!?])([A-Z][a-z])")
     private val MULTI_BLANK_LINES = Regex("\\n{3,}")
-    private val NON_ABBR_EXCLUSION = setOf("Mr.", "Mrs.", "Ms.", "Dr.", "Prof.", "St.", "Sr.", "Jr.", "Ph.D.", "U.S.", "U.K.", "e.g.", "i.e.")
+    private val NON_ABBR_EXCLUSION = setOf(
+        "Mr.", "Mrs.", "Ms.", "Dr.", "Prof.", "St.", "Sr.", "Jr.", "Ph.D.", "U.S.", "U.K.",
+        "e.g.", "i.e.", "Lv.", "Lvl.", "No.", "Ch.", "Vol.", "Ep.", "Hp.", "Mp."
+    )
 
     fun cleanChapter(
         rawText: String,
@@ -129,7 +139,7 @@ object AutoFixEngine {
         var ruleCount = 0
         var htmlCount = 0
 
-        // Stage 1: HTML-to-clean-text extraction
+        // Stage 1: HTML-to-clean-text extraction (also decodes standalone HTML entities!)
         if (HTML_DETECT_REGEX.containsMatchIn(text)) {
             val beforeLen = text.length
             text = extractHtmlToText(text)
@@ -141,19 +151,22 @@ object AutoFixEngine {
 
         // Stage 2: Mojibake & zero-width stealth character healer
         if (config.fixMojibake) {
-            val zwMatches = ZERO_WIDTH_REGEX.findAll(text).count()
-            if (zwMatches > 0) {
-                text = ZERO_WIDTH_REGEX.replace(text, "")
-                mojibakeCount += zwMatches
+            var zwCount = 0
+            text = ZERO_WIDTH_REGEX.replace(text) {
+                zwCount++
+                ""
             }
+            mojibakeCount += zwCount
             for ((garbled, fixed) in MOJIBAKE_MAP) {
                 if (text.contains(garbled)) {
-                    val occurrences = text.windowed(garbled.length).count { it == garbled }
+                    var idx = text.indexOf(garbled)
+                    while (idx >= 0) {
+                        mojibakeCount++
+                        idx = text.indexOf(garbled, idx + garbled.length)
+                    }
                     text = text.replace(garbled, fixed)
-                    mojibakeCount += occurrences.coerceAtLeast(1)
                 }
             }
-            // Stray replacement char cleanup when isolated around spaces/words
             if (text.contains('\uFFFD')) {
                 val c = text.count { it == '\uFFFD' }
                 text = text.replace("\uFFFD", "")
@@ -185,7 +198,7 @@ object AutoFixEngine {
             text = filteredLines.joinToString("\n")
         }
 
-        // Stage 4: Hard line-wrap reconstructor
+        // Stage 4: Hard line-wrap reconstructor (preserves LitRPG [bracket] & table lines!)
         if (config.unwrapHardLines) {
             val (unwrapped, joined) = unwrapHardWrappedText(text)
             text = unwrapped
@@ -199,7 +212,7 @@ object AutoFixEngine {
             typographyCount += fixes
         }
 
-        // Stage 6: Remove duplicate chapter title at top of chapter body
+        // Stage 6: Remove duplicate chapter title at top of chapter body (word-boundary safe)
         if (config.removeDuplicateTitle && chapterTitle.isNotBlank()) {
             val (deduped, removed) = removeDuplicateHeading(text, chapterTitle)
             text = deduped
@@ -210,25 +223,19 @@ object AutoFixEngine {
         if (config.applyReplaceRules && rules.isNotEmpty()) {
             for (rule in rules.filter { it.enabled && it.pattern.isNotEmpty() }) {
                 try {
-                    if (rule.isRegex) {
-                        val opts = if (rule.ignoreCase) setOf(RegexOption.IGNORE_CASE) else emptySet()
-                        val regex = Regex(rule.pattern, opts)
-                        val count = regex.findAll(text).count()
-                        if (count > 0) {
-                            text = regex.replace(text, rule.replacement)
-                            ruleCount += count
-                        }
-                    } else {
-                        val regex = Regex(
-                            Regex.escape(rule.pattern),
-                            if (rule.ignoreCase) setOf(RegexOption.IGNORE_CASE) else emptySet()
-                        )
-                        val count = regex.findAll(text).count()
-                        if (count > 0) {
-                            text = regex.replace(text, Regex.escapeReplacement(rule.replacement))
-                            ruleCount += count
+                    val opts = if (rule.ignoreCase) setOf(RegexOption.IGNORE_CASE) else emptySet()
+                    val regex = if (rule.isRegex) Regex(rule.pattern, opts) else Regex(Regex.escape(rule.pattern), opts)
+                    var count = 0
+                    text = regex.replace(text) { m ->
+                        count++
+                        if (rule.isRegex) {
+                            runCatching { m.groupValues.foldIndexed(rule.replacement) { i, acc, g -> if (i == 0) acc else acc.replace("$$i", g) } }
+                                .getOrDefault(rule.replacement)
+                        } else {
+                            rule.replacement
                         }
                     }
+                    ruleCount += count
                 } catch (_: Exception) {
                     // Never crash on an invalid user regex
                 }
@@ -251,47 +258,59 @@ object AutoFixEngine {
 
     fun extractHtmlToText(html: String): String {
         val doc: Document = Jsoup.parse(html)
-        // Strip non-content elements and Wikisource/Gutenberg navigation chrome
         doc.select(
             "script, style, nav, footer, header, noscript, iframe, svg, form, button, " +
                 ".mw-editsection, .ws-noexport, .gen_header, .headertemplate, .footertemplate, " +
                 ".noprint, .toc, .navbox, .chapter-nav, .post-navigation, .sharedaddy, .ad, .ads"
         ).remove()
 
-        doc.select("br").append("\n")
+        // Mark explicit <br> breaks with sentinel so el.text() preserves LitRPG multi-line status boxes!
+        val brToken = "\uE000"
+        doc.select("br").append(brToken)
         val body = doc.body()
         val blocks = mutableListOf<String>()
+
+        fun normalizeInline(s: String): String =
+            s.replace('\u00A0', ' ')
+                .replace(brToken, "\n")
+                .lines()
+                .joinToString("\n") { it.trim() }
+                .trim()
 
         fun emitElement(el: Element) {
             val tag = el.tagName().lowercase()
             when (tag) {
+                "table" -> {
+                    val rows = el.select("tr").mapNotNull { tr ->
+                        val cells = tr.select("th, td").map { normalizeInline(it.text()) }.filter { it.isNotEmpty() }
+                        if (cells.isEmpty()) null else cells.joinToString(" | ")
+                    }
+                    if (rows.isNotEmpty()) {
+                        blocks.add(rows.joinToString("\n"))
+                    }
+                }
                 "p", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "li", "pre" -> {
-                    val content = el.text().replace('\u00A0', ' ').trim()
+                    val content = if (tag == "pre") {
+                        el.wholeText().replace('\u00A0', ' ').replace(brToken, "\n").trimEnd()
+                    } else {
+                        normalizeInline(el.text())
+                    }
                     if (content.isNotEmpty()) {
                         blocks.add(if (tag == "li") "• $content" else content)
                     }
                 }
                 "hr" -> blocks.add("* * *")
-                "div", "section", "article", "main", "body", "center", "span", "ul", "ol", "table", "tbody", "tr", "td" -> {
-                    val hasBlockChildren = el.children().any {
-                        it.tagName().lowercase() in setOf(
-                            "p", "div", "section", "article", "h1", "h2", "h3", "h4", "h5", "h6",
-                            "blockquote", "ul", "ol", "li", "hr", "table", "pre"
-                        )
-                    }
+                "div", "section", "article", "main", "body", "center", "span", "ul", "ol", "thead", "tbody", "tfoot", "tr", "td", "th" -> {
+                    val hasBlockChildren = el.children().any { it.tagName().lowercase() in BLOCK_TAGS }
                     if (!hasBlockChildren) {
-                        val content = el.wholeText()
-                            .replace('\u00A0', ' ')
-                            .lines()
-                            .joinToString("\n") { it.trim() }
-                            .trim()
+                        val content = normalizeInline(el.wholeText())
                         if (content.isNotEmpty()) blocks.add(content)
                     } else {
                         for (child in el.childNodes()) {
                             when (child) {
                                 is Element -> emitElement(child)
                                 is TextNode -> {
-                                    val t = child.text().trim()
+                                    val t = normalizeInline(child.text())
                                     if (t.isNotEmpty()) blocks.add(t)
                                 }
                             }
@@ -299,7 +318,7 @@ object AutoFixEngine {
                     }
                 }
                 else -> {
-                    val t = el.text().trim()
+                    val t = normalizeInline(el.text())
                     if (t.isNotEmpty()) blocks.add(t)
                 }
             }
@@ -307,28 +326,34 @@ object AutoFixEngine {
 
         emitElement(body)
         return if (blocks.isEmpty()) {
-            doc.body().text().trim()
+            normalizeInline(doc.body().text())
         } else {
             blocks.joinToString("\n\n")
         }
     }
 
     private fun unwrapHardWrappedText(text: String): Pair<String, Int> {
-        val rawParagraphs = text.split(Regex("\\n\\s*\\n+"))
+        val rawParagraphs = text.split(PARA_SPLIT_REGEX)
         var joinedCount = 0
         val resultParagraphs = rawParagraphs.map { block ->
             val lines = block.lines().map { it.trimEnd() }.filter { it.isNotBlank() }
             if (lines.size <= 1) {
                 return@map lines.joinToString("") { it.trim() }
             }
-            // Detect whether this block is hard-wrapped prose (most non-last lines ~45-95 chars)
+            // Keep LitRPG status boxes / tables / bracket lists intact!
+            val looksStructuredBox = lines.any { l ->
+                val t = l.trim()
+                t.contains(" | ") || (t.startsWith("[") && (t.endsWith("]") || t.contains(":")))
+            }
+            if (looksStructuredBox) {
+                return@map lines.joinToString("\n") { it.trim() }
+            }
             val nonLastLines = lines.dropLast(1)
             val avgLen = nonLastLines.map { it.trim().length }.average()
             val looksHardWrapped = avgLen in 42.0..105.0 &&
                 nonLastLines.count { it.trim().length >= 38 } >= (nonLastLines.size * 0.55)
 
             if (!looksHardWrapped) {
-                // Keep poetry / dialogue lists / structured lines intact
                 return@map lines.joinToString("\n") { it.trim() }
             }
 
@@ -341,11 +366,10 @@ object AutoFixEngine {
                 }
                 val prev = lines[i - 1].trim()
                 val isSceneBreak = SCENE_BREAK_REGEX.matches(line) || SCENE_BREAK_REGEX.matches(prev)
-                val isDialogueStart = line.startsWith("\"") || line.startsWith("“") || line.startsWith("—")
                 val prevShortEnded = prev.length < 44 && (prev.endsWith(".") || prev.endsWith("!") || prev.endsWith("?") || prev.endsWith("”") || prev.endsWith("\""))
                 val isIndented = lines[i].startsWith("  ") || lines[i].startsWith("\t")
 
-                if (isSceneBreak || prevShortEnded || (isDialogueStart && prevShortEnded) || isIndented) {
+                if (isSceneBreak || prevShortEnded || isIndented) {
                     builder.append("\n\n").append(line)
                 } else {
                     if (prev.endsWith("-") && !prev.endsWith("--") && prev.length >= 2 && prev[prev.length - 2].isLetter() && line.firstOrNull()?.isLowerCase() == true) {
@@ -366,25 +390,11 @@ object AutoFixEngine {
         var fixes = 0
         var out = text
 
-        val multiSpaces = MULTI_SPACE_REGEX.findAll(out).count()
-        if (multiSpaces > 0) {
-            out = MULTI_SPACE_REGEX.replace(out, " ")
-            fixes += multiSpaces
-        }
+        out = MULTI_SPACE_REGEX.replace(out) { fixes++; " " }
+        out = DOUBLE_HYPHEN_REGEX.replace(out) { fixes++; "—" }
+        out = TRIPLE_DOT_REGEX.replace(out) { fixes++; "…" }
 
-        val dashes = DOUBLE_HYPHEN_REGEX.findAll(out).count()
-        if (dashes > 0) {
-            out = DOUBLE_HYPHEN_REGEX.replace(out, "—")
-            fixes += dashes
-        }
-
-        val ellipses = TRIPLE_DOT_REGEX.findAll(out).count()
-        if (ellipses > 0) {
-            out = TRIPLE_DOT_REGEX.replace(out, "…")
-            fixes += ellipses
-        }
-
-        // Repair missing space after sentence-ending punctuation (sparing URLs, decimals, and common abbreviations)
+        // Repair missing space after sentence-ending punctuation (sparing URLs, decimals, and common/LitRPG abbreviations)
         val sb = StringBuilder()
         var lastIndex = 0
         for (match in MISSING_SPACE_AFTER_PUNCT.findAll(out)) {
@@ -394,7 +404,8 @@ object AutoFixEngine {
             while (tokenStart > 0 && !out[tokenStart - 1].isWhitespace()) tokenStart--
             val tokenPrefix = out.substring(tokenStart, start + 1)
             val isUrlOrDomain = tokenPrefix.contains("://") || tokenPrefix.contains("www.") || tokenPrefix.endsWith("e.g.", ignoreCase = true) || tokenPrefix.endsWith("i.e.", ignoreCase = true)
-            val isAbbr = NON_ABBR_EXCLUSION.any { tokenPrefix.endsWith(it, ignoreCase = true) }
+            val cleanToken = tokenPrefix.trimStart('"', '“', '\'', '‘', '(', '[')
+            val isAbbr = NON_ABBR_EXCLUSION.any { cleanToken.equals(it, ignoreCase = true) }
             sb.append(out.substring(lastIndex, start))
             if (!isUrlOrDomain && !isAbbr) {
                 sb.append(match.groupValues[1]).append(' ').append(match.groupValues[2])
@@ -407,21 +418,21 @@ object AutoFixEngine {
         if (lastIndex < out.length) {
             sb.append(out.substring(lastIndex))
         }
-        out = sb.toString()
-
-        // Trim trailing whitespace on every line
-        val lines = out.lines().map { it.trimEnd() }
-        out = lines.joinToString("\n")
+        out = sb.toString().lines().joinToString("\n") { it.trimEnd() }
         return out to fixes
     }
 
     private fun removeDuplicateHeading(text: String, chapterTitle: String): Pair<String, Int> {
         val normTitle = normalizeHeading(chapterTitle)
         if (normTitle.isEmpty()) return text to 0
-        val paragraphs = text.split(Regex("\\n\\s*\\n+")).toMutableList()
+        val paragraphs = text.split(PARA_SPLIT_REGEX).toMutableList()
         if (paragraphs.size <= 1) return text to 0
         val firstNorm = normalizeHeading(paragraphs[0])
-        if (firstNorm == normTitle || (firstNorm.length <= normTitle.length + 8 && firstNorm.startsWith(normTitle))) {
+        val isExactMatch = firstNorm == normTitle
+        val isWordBoundaryMatch = normTitle.length >= 4 &&
+            firstNorm.length <= normTitle.length + 8 &&
+            (firstNorm.startsWith("$normTitle ") || firstNorm.endsWith(" $normTitle"))
+        if (isExactMatch || isWordBoundaryMatch) {
             paragraphs.removeAt(0)
             return paragraphs.joinToString("\n\n") to 1
         }
@@ -429,14 +440,21 @@ object AutoFixEngine {
     }
 
     private fun normalizeHeading(s: String): String =
-        s.lowercase()
-            .replace(Regex("[^a-z0-9\\s]"), "")
-            .replace(Regex("\\s+"), " ")
-            .trim()
+        WHITESPACE_COLLAPSE_REGEX.replace(NON_ALNUM_REGEX.replace(s.lowercase(), ""), " ").trim()
 
     fun countWords(text: String): Int {
-        if (text.isBlank()) return 0
-        return text.trim().split(Regex("\\s+")).count { it.isNotBlank() }
+        var count = 0
+        var inWord = false
+        for (i in text.indices) {
+            val ws = text[i].isWhitespace()
+            if (!ws && !inWord) {
+                count++
+                inWord = true
+            } else if (ws) {
+                inWord = false
+            }
+        }
+        return count
     }
 
     const val DEMO_BROKEN_SAMPLE: String = """*** START OF THE PROJECT GUTENBERG EBOOK DEMO SAMPLE ***

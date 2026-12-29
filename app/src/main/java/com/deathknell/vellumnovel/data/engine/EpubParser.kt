@@ -51,6 +51,7 @@ object EpubParser {
     ): ParsedEpub {
         ZipFile(epubFile).use { zip ->
             val entryIndex = linkedMapOf<String, ZipEntry>()
+            val entryIndexLower = HashMap<String, ZipEntry>()
             val enum = zip.entries()
             while (enum.hasMoreElements()) {
                 val entry = enum.nextElement()
@@ -58,12 +59,11 @@ object EpubParser {
                 val norm = entry.name.replace('\\', '/').trimStart('/')
                 if (norm.contains("../") || norm.startsWith("..") || norm == "..") continue
                 entryIndex[norm] = entry
+                entryIndexLower.putIfAbsent(norm.lowercase(), entry)
             }
 
             fun readEntryBytes(path: String, maxBytes: Int): ByteArray? {
-                val entry = entryIndex[path]
-                    ?: entryIndex.entries.firstOrNull { it.key.equals(path, ignoreCase = true) }?.value
-                    ?: return null
+                val entry = entryIndex[path] ?: entryIndexLower[path.lowercase()] ?: return null
                 return zip.getInputStream(entry).use { stream ->
                     readCapped(stream, maxBytes)
                 }
@@ -72,11 +72,7 @@ object EpubParser {
             return parseFromAccessor(
                 entryNames = entryIndex.keys,
                 readBytes = ::readEntryBytes,
-                entrySize = { path ->
-                    entryIndex[path]?.size
-                        ?: entryIndex.entries.firstOrNull { it.key.equals(path, ignoreCase = true) }?.value?.size
-                        ?: 0L
-                },
+                entrySize = { path -> (entryIndex[path] ?: entryIndexLower[path.lowercase()])?.size ?: 0L },
                 defaultTitle = defaultTitle,
                 config = config,
                 rules = rules
@@ -95,25 +91,29 @@ object EpubParser {
             FileOutputStream(tmp).use { out -> inputStream.copyTo(out, bufferSize = 32 * 1024) }
             parseFile(tmp, defaultTitle, config, rules)
         } catch (_: Exception) {
-            // Fallback for synthetic non-seekable streams if ZipFile fails
             val entries = linkedMapOf<String, ByteArray>()
-            ZipInputStream(inputStream).use { zis ->
-                var entry = zis.nextEntry
-                while (entry != null) {
-                    if (!entry.isDirectory) {
-                        val norm = entry.name.replace('\\', '/').trimStart('/')
-                        if (!norm.contains("..")) {
-                            entries[norm] = readCapped(zis, MAX_CHAPTER_BYTES)
+            val entriesLower = HashMap<String, ByteArray>()
+            tmp.inputStream().use { fis ->
+                ZipInputStream(fis).use { zis ->
+                    var entry = zis.nextEntry
+                    while (entry != null) {
+                        if (!entry.isDirectory) {
+                            val norm = entry.name.replace('\\', '/').trimStart('/')
+                            if (!norm.contains("..")) {
+                                val bytes = readCapped(zis, MAX_CHAPTER_BYTES)
+                                entries[norm] = bytes
+                                entriesLower.putIfAbsent(norm.lowercase(), bytes)
+                            }
                         }
+                        zis.closeEntry()
+                        entry = zis.nextEntry
                     }
-                    zis.closeEntry()
-                    entry = zis.nextEntry
                 }
             }
             parseFromAccessor(
                 entryNames = entries.keys,
-                readBytes = { p, _ -> entries[p] ?: entries.entries.firstOrNull { it.key.equals(p, ignoreCase = true) }?.value },
-                entrySize = { p -> (entries[p]?.size ?: 0).toLong() },
+                readBytes = { p, _ -> entries[p] ?: entriesLower[p.lowercase()] },
+                entrySize = { p -> ((entries[p] ?: entriesLower[p.lowercase()])?.size ?: 0).toLong() },
                 defaultTitle = defaultTitle,
                 config = config,
                 rules = rules
@@ -392,9 +392,11 @@ object EpubParser {
         return parts.joinToString("/")
     }
 
+    private val DIGITS_REGEX = Regex("\\d+")
+
     private fun decodeHref(href: String): String =
-        runCatching { java.net.URLDecoder.decode(href, "UTF-8") }.getOrDefault(href)
+        runCatching { java.net.URLDecoder.decode(href.replace("+", "%2B"), "UTF-8") }.getOrDefault(href)
 
     private fun naturalSortKey(path: String): String =
-        Regex("\\d+").replace(path.lowercase()) { it.value.padStart(10, '0') }
+        DIGITS_REGEX.replace(path.lowercase()) { it.value.padStart(10, '0') }
 }

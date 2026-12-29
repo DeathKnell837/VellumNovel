@@ -119,16 +119,6 @@ fun NovelCover(
                     .padding(5.dp),
                 horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                if (novel.sourceId == "librivox") {
-                    Surface(color = Color.Black.copy(alpha = 0.68f), shape = CircleShape) {
-                        Icon(
-                            imageVector = Icons.Rounded.Headphones,
-                            contentDescription = "Audiobook",
-                            tint = Color(0xFFE8B86D),
-                            modifier = Modifier.padding(3.dp).size(12.dp)
-                        )
-                    }
-                }
                 if (novel.unreadChapters > 0 && novel.totalChapters > 0) {
                     val label = if (novel.unreadChapters > 999) "999+" else "${novel.unreadChapters}"
                     Surface(color = MaterialTheme.colorScheme.primary, shape = RoundedCornerShape(6.dp)) {
@@ -204,11 +194,10 @@ private fun CoverFallbackArt(title: String, author: String, compact: Boolean) {
 fun SourceBadge(sourceId: String, modifier: Modifier = Modifier) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val (label, darkTint, lightTint) = when (sourceId) {
-        "gutenberg" -> Triple("Gutenberg", Color(0xFFE8B86D), Color(0xFF734B12))
-        "standard_ebooks" -> Triple("Standard", Color(0xFF7EC8A7), Color(0xFF1F6346))
-        "internet_archive" -> Triple("Archive PD", Color(0xFF9CB6D9), Color(0xFF284B7A))
-        "wikisource" -> Triple("Wikisource", Color(0xFFD1A4E8), Color(0xFF5D2F7A))
-        "librivox" -> Triple("LibriVox", Color(0xFFF29E74), Color(0xFF8C3A16))
+        "scribblehub" -> Triple("Scribble Hub", Color(0xFF63B3ED), Color(0xFF1A4B8C))
+        "royalroad" -> Triple("Royal Road", Color(0xFF81A1F8), Color(0xFF1E3A8A))
+        "inkitt" -> Triple("Inkitt", Color(0xFF68D391), Color(0xFF1B5E3A))
+        "wattpad" -> Triple("Wattpad", Color(0xFFFF9E64), Color(0xFF9C3D00))
         "opds" -> Triple("OPDS", Color(0xFF72C6D9), Color(0xFF155E70))
         "rss_serial" -> Triple("RSS Serial", Color(0xFFEA8A9E), Color(0xFF8A243C))
         "local" -> Triple("Local", Color(0xFFB4C58D), Color(0xFF42541C))

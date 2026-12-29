@@ -46,14 +46,14 @@ import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
-import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.HistoryEdu
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.ViewComfy
 import androidx.compose.material3.AlertDialog
@@ -65,7 +65,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -85,7 +84,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -99,6 +97,7 @@ import com.deathknell.vellumnovel.data.local.NovelEntity
 import com.deathknell.vellumnovel.ui.components.EmptyStatePanel
 import com.deathknell.vellumnovel.ui.components.NovelCover
 import com.deathknell.vellumnovel.ui.components.SourceBadge
+import com.deathknell.vellumnovel.ui.components.SourceBrowserDialog
 import com.deathknell.vellumnovel.ui.components.pressScale
 import com.deathknell.vellumnovel.ui.theme.rememberCoverAuraColor
 import kotlinx.coroutines.launch
@@ -118,10 +117,7 @@ fun LibraryScreen(
     onOpenNovel: (String) -> Unit,
     onResumeReading: (String, Int) -> Unit,
     onGoDiscover: () -> Unit,
-    onImportSingleBook: () -> Unit,
-    onImportMultipleBooks: () -> Unit,
-    onImportFolder: () -> Unit,
-    onImportQuickNovelBackup: () -> Unit,
+    onOpenImportHub: () -> Unit,
     onMessage: (String) -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -130,17 +126,18 @@ fun LibraryScreen(
     val categories by container.database.categoryDao().observeAll().collectAsStateWithLifecycle(initialValue = emptyList())
     val prefs by container.preferencesStore.preferencesFlow.collectAsStateWithLifecycle(initialValue = AppPreferences())
     val importState by container.bulkImportCoordinator.state.collectAsStateWithLifecycle()
+    val downloads by container.libraryRepository.downloads.collectAsStateWithLifecycle()
 
     var selectedShelfKey by remember { mutableStateOf(container.sessionState.selectedShelfKey) }
     var searchQuery by remember { mutableStateOf(container.sessionState.librarySearchQuery) }
     var sortIndex by remember { mutableIntStateOf(container.sessionState.librarySortIndex) }
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(setOf<String>()) }
-    var showImportSheet by remember { mutableStateOf(false) }
     var showNewCategoryDialog by remember { mutableStateOf(false) }
     var showMoveCategoryDialog by remember { mutableStateOf(false) }
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
     var editingCategory by remember { mutableStateOf<CategoryEntity?>(null) }
+    var browserTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     val sortMode = LibrarySort.entries.getOrElse(sortIndex) { LibrarySort.RECENT }
     val multiSelectActive = selectedIds.isNotEmpty()
@@ -153,7 +150,6 @@ fun LibraryScreen(
         }
     }
 
-    // O(N) precomputed shelf counts (never re-scan 500 books per chip!)
     val categoryCounts = remember(libraryNovels) {
         libraryNovels.groupingBy { it.categoryId }.eachCount()
     }
@@ -174,7 +170,10 @@ fun LibraryScreen(
                 selectedShelfKey.startsWith("CAT:") -> novel.categoryId == selectedShelfKey.removePrefix("CAT:").toLongOrNull()
                 else -> true
             }
-            val qOk = q.isEmpty() || novel.title.lowercase().contains(q) || novel.author.lowercase().contains(q)
+            val qOk = q.isEmpty() ||
+                novel.title.lowercase().contains(q) ||
+                novel.author.lowercase().contains(q) ||
+                novel.tagsCsv.lowercase().contains(q)
             shelfOk && qOk
         }
         when (sortMode) {
@@ -194,7 +193,6 @@ fun LibraryScreen(
             .background(MaterialTheme.colorScheme.background)
             .imePadding()
     ) {
-        // Multi-Select Bulk Action Bar OR QuickNovel-inspired Search Pill Top Bar (fits 360dp cleanly!)
         if (multiSelectActive) {
             Surface(
                 color = MaterialTheme.colorScheme.primaryContainer,
@@ -205,20 +203,53 @@ fun LibraryScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                        .padding(horizontal = 4.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = { selectedIds = emptySet() }) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Clear selection")
+                    IconButton(onClick = { selectedIds = emptySet() }, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Clear selection", modifier = Modifier.size(20.dp))
                     }
                     Text(
-                        text = "${selectedIds.size} selected",
+                        text = "${selectedIds.size}",
                         style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f),
                         maxLines = 1
                     )
-                    IconButton(onClick = { showMoveCategoryDialog = true }) {
-                        Icon(Icons.AutoMirrored.Rounded.DriveFileMove, contentDescription = "Move shelf")
+                    IconButton(onClick = {
+                        selectedIds = if (selectedIds.size == filteredNovels.size) emptySet()
+                        else filteredNovels.map { it.id }.toSet()
+                    }, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.Rounded.SelectAll, contentDescription = "Select all", modifier = Modifier.size(20.dp))
+                    }
+                    IconButton(onClick = {
+                        val ids = selectedIds.toList()
+                        val onlineIds = libraryNovels.filter { it.id in ids && it.sourceId !in setOf("local", "tracked") }.map { it.id }
+                        selectedIds = emptySet()
+                        onlineIds.forEach { id -> container.libraryRepository.startDownload(container.appScope, id, prefs.autoFixConfig) }
+                        onMessage(if (onlineIds.isNotEmpty()) "Queued ${onlineIds.size} downloads" else "No online novels selected")
+                    }, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.Rounded.Download, contentDescription = "Batch download", modifier = Modifier.size(20.dp))
+                    }
+                    IconButton(onClick = {
+                        val ids = selectedIds.toList()
+                        selectedIds = emptySet()
+                        scope.launch {
+                            val now = System.currentTimeMillis()
+                            for (id in ids) {
+                                val n = container.database.novelDao().getById(id) ?: continue
+                                if (n.totalChapters > 0) {
+                                    container.database.chapterDao().markReadUpTo(id, n.totalChapters - 1)
+                                    container.database.novelDao().updateReadProgress(id, n.totalChapters - 1, 0, now)
+                                }
+                            }
+                            onMessage("Marked ${ids.size} as read")
+                        }
+                    }, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.Rounded.DoneAll, contentDescription = "Mark all read", modifier = Modifier.size(20.dp))
+                    }
+                    IconButton(onClick = { showMoveCategoryDialog = true }, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.AutoMirrored.Rounded.DriveFileMove, contentDescription = "Move shelf", modifier = Modifier.size(20.dp))
                     }
                     IconButton(onClick = {
                         val ids = selectedIds.toList()
@@ -228,11 +259,11 @@ fun LibraryScreen(
                             for (id in ids) fixes += container.libraryRepository.autoFixNovel(id, prefs.autoFixConfig).second
                             onMessage("Auto-Fixed ${ids.size} ${if (ids.size == 1) "book" else "books"} ($fixes fixes)")
                         }
-                    }) {
-                        Icon(Icons.Rounded.AutoFixHigh, contentDescription = "Auto-fix selected")
+                    }, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.Rounded.AutoFixHigh, contentDescription = "Auto-fix selected", modifier = Modifier.size(20.dp))
                     }
-                    IconButton(onClick = { showDeleteConfirmDialog = true }) {
-                        Icon(Icons.Rounded.Delete, contentDescription = "Remove selected", tint = MaterialTheme.colorScheme.error)
+                    IconButton(onClick = { showDeleteConfirmDialog = true }, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.Rounded.Delete, contentDescription = "Remove selected", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
                     }
                 }
             }
@@ -292,7 +323,7 @@ fun LibraryScreen(
                             Icon(Icons.Rounded.Close, contentDescription = "Clear", modifier = Modifier.size(18.dp))
                         }
                     }
-                    IconButton(onClick = { showImportSheet = true }, modifier = Modifier.size(40.dp)) {
+                    IconButton(onClick = onOpenImportHub, modifier = Modifier.size(40.dp)) {
                         Icon(Icons.Rounded.Add, contentDescription = "Import or Migrate QuickNovel", tint = MaterialTheme.colorScheme.primary)
                     }
                     Box {
@@ -377,6 +408,57 @@ fun LibraryScreen(
             }
         }
 
+        // Active / Failed Download Queue Banner
+        val activeOrErrorDl = downloads.values.firstOrNull { it.isActive || it.error != null }
+        AnimatedVisibility(visible = activeOrErrorDl != null) {
+            activeOrErrorDl?.let { dl ->
+                Surface(
+                    color = if (dl.error != null) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            val activeCount = downloads.values.count { it.isActive }
+                            Text(
+                                text = when {
+                                    dl.error != null -> dl.error
+                                    activeCount > 1 -> "${dl.label} (+${activeCount - 1} more)"
+                                    else -> dl.label
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (dl.isActive) {
+                                TextButton(onClick = { container.libraryRepository.cancelDownload(dl.novelId) }) { Text("Cancel") }
+                            } else {
+                                if (dl.browserCheckUrl != null) {
+                                    TextButton(onClick = {
+                                        browserTarget = dl.browserCheckUrl to (dl.browserCheckSource ?: "Web")
+                                    }) { Text("Verify") }
+                                } else {
+                                    TextButton(onClick = {
+                                        container.libraryRepository.startDownload(container.appScope, dl.novelId, prefs.autoFixConfig)
+                                    }) { Text("Retry") }
+                                }
+                                IconButton(onClick = { container.libraryRepository.dismissDownloadBanner(dl.novelId) }, modifier = Modifier.size(26.dp)) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Dismiss", modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                        if (dl.isActive && dl.total > 0) {
+                            LinearProgressIndicator(
+                                progress = { (dl.completed.toFloat() / dl.total).coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth().clip(CircleShape)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // QuickNovel-aligned Shelf Chips: All, Downloads, Reading, Plan to Read, On Hold, Completed, Dropped, Needs EPUB, + Custom
         LazyRow(
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
@@ -444,7 +526,7 @@ fun LibraryScreen(
                 subtitle = if (isFiltering) {
                     "Try clearing your search or switching back to All."
                 } else {
-                    "Migrate your QuickNovel library, bulk import an EPUB folder, or explore free public-domain catalogs."
+                    "Auto-scan Download/Epub/ (250+ EPUBs), migrate QuickNovel backups, or explore Scribble Hub & Royal Road."
                 },
                 action = {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -456,7 +538,7 @@ fun LibraryScreen(
                                 container.sessionState.selectedShelfKey = "ALL"
                             }) { Text("Clear Filters") }
                         } else {
-                            Button(onClick = { showImportSheet = true }) { Text("Migrate / Import") }
+                            Button(onClick = onOpenImportHub) { Text("Auto-Scan / Import") }
                             TextButton(onClick = onGoDiscover) { Text("Discover") }
                         }
                     }
@@ -503,12 +585,8 @@ fun LibraryScreen(
                             } else if (novel.isTrackedOnly) {
                                 onOpenNovel(novel.id)
                             } else {
-                                container.appScope.launch {
-                                    onMessage("Downloading ${novel.title}…")
-                                    val res = container.libraryRepository.downloadNovelOffline(novel.id, prefs.autoFixConfig)
-                                    res.onSuccess { c -> onMessage("Saved $c chapters offline") }
-                                        .onFailure { onMessage("Download failed: ${it.message}") }
-                                }
+                                container.libraryRepository.startDownload(container.appScope, novel.id, prefs.autoFixConfig)
+                                onMessage("Queued ${novel.title}…")
                             }
                         }
                     )
@@ -567,51 +645,20 @@ fun LibraryScreen(
         }
     }
 
-    if (showImportSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showImportSheet = false },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .navigationBarsPadding()
-                    .padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text("Import & Migrate Library", style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    "Bring your entire QuickNovel / NeoQN collection and local EPUB folders into VellumNovel.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                ImportOptionTile(
-                    icon = Icons.Rounded.HistoryEdu,
-                    title = "Migrate QuickNovel / NeoQN Backup",
-                    subtitle = "Select QN_Backup_*.txt or neoQN_Backup_*.json — imports shelves, progress, ratings, notes & replace rules",
-                    onClick = { showImportSheet = false; onImportQuickNovelBackup() }
-                )
-                ImportOptionTile(
-                    icon = Icons.Rounded.FolderOpen,
-                    title = "Bulk Import EPUB Folder",
-                    subtitle = "Pick Download/Epub or your Books folder (Android 11+ blocks top-level Downloads)",
-                    onClick = { showImportSheet = false; onImportFolder() }
-                )
-                ImportOptionTile(
-                    icon = Icons.Rounded.FileUpload,
-                    title = "Pick Multiple Files",
-                    subtitle = "Multi-select .epub, .txt, .fb2, or backup files from anywhere including Downloads/",
-                    onClick = { showImportSheet = false; onImportMultipleBooks() }
-                )
-                ImportOptionTile(
-                    icon = Icons.AutoMirrored.Rounded.MenuBook,
-                    title = "Import Single Book",
-                    subtitle = "Open one EPUB, TXT, MD, HTML, or FB2 file",
-                    onClick = { showImportSheet = false; onImportSingleBook() }
-                )
-            }
-        }
+    if (browserTarget != null) {
+        val (url, name) = browserTarget!!
+        val retryNovelId = downloads.values.firstOrNull { it.browserCheckUrl == url }?.novelId
+        SourceBrowserDialog(
+            url = url,
+            sourceName = name,
+            onRetry = {
+                browserTarget = null
+                if (retryNovelId != null) {
+                    container.libraryRepository.startDownload(container.appScope, retryNovelId, prefs.autoFixConfig)
+                }
+            },
+            onDismiss = { browserTarget = null }
+        )
     }
 
     if (showNewCategoryDialog) {
@@ -651,6 +698,7 @@ fun LibraryScreen(
             dismissButton = {
                 TextButton(onClick = {
                     scope.launch {
+                        container.database.novelDao().reassignCategory(cat.id, 1L)
                         container.database.categoryDao().delete(cat)
                         if (selectedShelfKey == "CAT:${cat.id}") selectedShelfKey = "ALL"
                     }
@@ -708,28 +756,6 @@ fun LibraryScreen(
             },
             dismissButton = { TextButton(onClick = { showDeleteConfirmDialog = false }) { Text("Cancel") } }
         )
-    }
-}
-
-@Composable
-private fun ImportOptionTile(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(16.dp),
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick)
-    ) {
-        Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.size(42.dp)) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(22.dp))
-                }
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
-            }
-        }
     }
 }
 

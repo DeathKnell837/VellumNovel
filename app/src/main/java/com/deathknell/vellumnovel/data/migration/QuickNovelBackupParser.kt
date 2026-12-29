@@ -75,11 +75,16 @@ object QuickNovelBackupParser {
     )
 
     fun detectFileKind(headText: String): DetectedFileKind {
-        val trimmed = headText.trimStart().trimStart('\uFEFF')
+        val trimmed = headText.trimStart('\uFEFF').trimStart()
         if (!trimmed.startsWith("{")) return DetectedFileKind.PLAIN_BOOK
         return when {
-            trimmed.contains("\"datastore\"") && (trimmed.contains("\"_String\"") || trimmed.contains("\"_Int\"")) ->
-                DetectedFileKind.QUICKNOVEL_BACKUP
+            trimmed.contains("\"datastore\"") && (
+                trimmed.contains("\"_String\"") ||
+                    trimmed.contains("\"_Int\"") ||
+                    trimmed.contains("\"_Bool\"") ||
+                    trimmed.contains("\"_Long\"") ||
+                    trimmed.contains("\"_Float\"")
+                ) -> DetectedFileKind.QUICKNOVEL_BACKUP
             trimmed.contains("\"novels\"") && trimmed.contains("\"version\"") ->
                 DetectedFileKind.VELLUM_BACKUP
             trimmed.contains("\"novels\"") && trimmed.contains("\"bookmarkType\"") ->
@@ -274,12 +279,6 @@ object QuickNovelBackupParser {
 
         // Step 5: Assemble final entries with reading progress, BitSet read chapters, notes & replace rules
         val entries = byId.values.filter { it.title.isNotBlank() }.map { n ->
-            val offset = dsStrings["downloads_offset/${n.qnId}"]?.let(::parseUnwrappedInt) ?: 0
-            val visualPos = dsStrings["reader_epub_visual_position/${n.qnId}"]?.let(::parseUnwrappedInt)
-            val titlePos = dsStrings["reader_epub_position/${n.title}"]?.let(::parseUnwrappedInt)
-            val lastReadChapterIndex = (visualPos ?: titlePos?.let { it + offset } ?: 0).coerceAtLeast(0)
-            val lastChapterTitle = dsStrings["reader_epub_position_chapter/${n.title}"]?.let(::parseUnwrappedString)
-
             val readSet = mutableSetOf<Int>()
             // Decode QuickNovel 3.9.x reader_epub_read_biset (upstream spelling without 't')
             dsStrings["reader_epub_read_biset/${n.qnId}"]?.let(::parseUnwrappedString)?.let { b64 ->
@@ -287,7 +286,19 @@ object QuickNovelBackupParser {
             }
             readIndicesByTitle[n.title]?.let { readSet.addAll(it) }
 
-            val lastReadAtMs = maxOf(lastReadMsByTitle[n.title] ?: 0L, if (lastReadChapterIndex > 0) n.cachedTimeMs else 0L)
+            val offset = dsStrings["downloads_offset/${n.qnId}"]?.let(::parseUnwrappedInt) ?: 0
+            val visualPos = dsStrings["reader_epub_visual_position/${n.qnId}"]?.let(::parseUnwrappedInt)
+            val titlePos = dsStrings["reader_epub_position/${n.title}"]?.let(::parseUnwrappedInt)
+            val maxRead = readSet.maxOrNull()
+            val lastReadChapterIndex = when {
+                visualPos != null && visualPos > 0 -> visualPos
+                titlePos != null && (titlePos + offset) > 0 -> titlePos + offset
+                maxRead != null && maxRead > 0 -> maxRead
+                else -> (visualPos ?: titlePos?.let { it + offset } ?: 0)
+            }.coerceAtLeast(0)
+            val lastChapterTitle = dsStrings["reader_epub_position_chapter/${n.title}"]?.let(::parseUnwrappedString)
+
+            val lastReadAtMs = maxOf(lastReadMsByTitle[n.title] ?: 0L, if (lastReadChapterIndex > 0 || readSet.isNotEmpty()) n.cachedTimeMs else 0L)
 
             val userNote = dsStrings["RESULT_USER_NOTE/${n.qnId}"]?.let { raw ->
                 parseUnwrappedJsonElement(raw)?.let { it as? JsonObject }?.get("note")?.jsonPrimitive?.content.orEmpty()
@@ -331,7 +342,8 @@ object QuickNovelBackupParser {
 
     fun decodeBitSetBase64(base64: String): Set<Int> {
         return runCatching {
-            val bytes = Base64.getDecoder().decode(base64.trim())
+            // MimeDecoder handles embedded \n/\r inserted by Android Base64.DEFAULT every 76 chars (>456 chapters!)
+            val bytes = Base64.getMimeDecoder().decode(base64.trim())
             val out = mutableSetOf<Int>()
             for (byteIdx in bytes.indices) {
                 val b = bytes[byteIdx].toInt() and 0xFF

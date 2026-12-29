@@ -18,20 +18,18 @@ class SourceRegistry(
     val httpClient: ResilientHttpClient,
     private val customFeedDao: CustomFeedDao
 ) {
-    val gutenberg = GutenbergSource(httpClient)
-    val standardEbooks = StandardEbooksSource(httpClient)
-    val internetArchive = InternetArchiveSource(httpClient)
-    val wikisource = WikisourceSource(httpClient)
-    val librivox = LibriVoxSource(httpClient)
-    val opds = OpdsSource(httpClient) { customFeedDao.getEnabledOnce() }
+    val scribbleHub = ScribbleHubSource(httpClient)
+    val royalRoad = RoyalRoadSource(httpClient)
+    val inkitt = InkittSource(httpClient)
+    val wattpad = WattpadSource(httpClient)
     val rssSerial = RssSerialSource(httpClient) { customFeedDao.getEnabledOnce() }
+    val opds = OpdsSource(httpClient) { customFeedDao.getEnabledOnce() }
 
     val allSources: List<NovelSource> = listOf(
-        standardEbooks,
-        gutenberg,
-        wikisource,
-        internetArchive,
-        librivox,
+        scribbleHub,
+        royalRoad,
+        inkitt,
+        wattpad,
         rssSerial,
         opds
     )

@@ -210,12 +210,18 @@ data class RecentChapterUpdate(
     val novelId: String,
     val novelTitle: String,
     val coverUrl: String?,
+    val localCoverPath: String?,
     val sourceId: String,
     val chapterIndex: Int,
     val chapterTitle: String,
     val isDownloaded: Boolean,
     val isRead: Boolean,
     val updatedAt: Long
+)
+
+data class ChapterTitleRef(
+    val chapterIndex: Int,
+    val title: String
 )
 
 data class DailyReadingTotal(

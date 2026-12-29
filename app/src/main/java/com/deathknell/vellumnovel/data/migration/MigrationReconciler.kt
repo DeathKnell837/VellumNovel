@@ -15,20 +15,21 @@ data class ReconciliationResult(
 
 object MigrationReconciler {
 
-    /**
-     * Imports a parsed QuickNovel/NeoQN backup and reconciles every entry against
-     * existing local EPUB/TXT books using 4-tier ranked title/filename matching.
-     * Preserves reading progress, ratings, categories, user notes, and word replacements.
-     */
+    private val BRACKET_TAG_REGEX = Regex("\\[[^\\]]*]")
+    private val PAREN_TAG_REGEX = Regex("\\((?:complete|completed|epub|v\\d+|vol\\.?\\s*\\d+|ch\\.?\\s*[\\d-]+|quicknovel)\\)", RegexOption.IGNORE_CASE)
+    private val NON_LETTER_DIGIT_REGEX = Regex("[^\\p{L}\\p{N}\\s]")
+    private val LEADING_ARTICLE_REGEX = Regex("^(the|a|an)\\s+")
+    private val WHITESPACE_REGEX = Regex("\\s+")
+
     suspend fun reconcileBackup(db: VellumDatabase, backup: ParsedQuickNovelBackup): ReconciliationResult {
         var categoriesCreated = 0
         var mergedCount = 0
         var trackedCount = 0
-        var rulesImported = 0
+        val newRules = mutableListOf<ReplaceRuleEntity>()
 
-        // 1. Ensure system & custom NeoQN categories exist, map qnCategoryId -> Room categoryId
         val existingCats = db.categoryDao().getAllOnce().toMutableList()
         val qnCatToRoomId = mutableMapOf<Int, Long>()
+        val qnCatNames = backup.categories.associate { it.id to it.name }
         for (qCat in backup.categories) {
             val match = existingCats.firstOrNull { it.name.equals(qCat.name, ignoreCase = true) }
                 ?: existingCats.firstOrNull { it.name.replace('-', ' ').equals(qCat.name.replace('-', ' '), ignoreCase = true) }
@@ -52,12 +53,12 @@ object MigrationReconciler {
                 3 -> "Completed"
                 4 -> "On Hold"
                 2 -> "Dropped"
-                else -> "Reading"
+                else -> qnCatNames[readTypeId]?.takeIf { it.isNotBlank() } ?: "Reading"
             }
         }
 
         val existingRules = db.replaceRuleDao().getAllOnce()
-        val existingRuleKeys = existingRules.map { "${it.novelId}|${it.pattern}|${it.replacement}" }.toSet().toMutableSet()
+        val existingRuleKeys = existingRules.map { "${it.novelId}|${it.pattern}|${it.replacement}" }.toMutableSet()
 
         for (entry in backup.novels) {
             val targetCatId = qnCatToRoomId[entry.readTypeId] ?: 1L
@@ -66,15 +67,20 @@ object MigrationReconciler {
             val novelId: String
             if (bestMatch != null) {
                 novelId = bestMatch.id
-                val chapters = db.chapterDao().getChaptersOnce(novelId)
-                // Align chapter index by title first when chapters exist, else clamp numeric index
+                // Lightweight projection: avoids loading megabytes of chapter content blobs!
+                val chapters = db.chapterDao().getChapterTitlesOnce(novelId)
                 val alignedIdx = when {
                     chapters.isEmpty() -> entry.lastReadChapterIndex
                     !entry.lastChapterTitle.isNullOrBlank() -> {
                         val targetNorm = normalizeTitle(entry.lastChapterTitle)
-                        chapters.firstOrNull { normalizeTitle(it.title) == targetNorm }?.chapterIndex
-                            ?: chapters.firstOrNull { normalizeTitle(it.title).contains(targetNorm) || targetNorm.contains(normalizeTitle(it.title)) }?.chapterIndex
-                            ?: entry.lastReadChapterIndex.coerceIn(0, chapters.lastIndex)
+                        val exact = chapters.firstOrNull { targetNorm.isNotEmpty() && normalizeTitle(it.title) == targetNorm }?.chapterIndex
+                        val substr = if (exact == null && targetNorm.length >= 4) {
+                            chapters.firstOrNull { ch ->
+                                val cNorm = normalizeTitle(ch.title)
+                                cNorm.length >= 4 && (cNorm == targetNorm || cNorm.startsWith("$targetNorm ") || targetNorm.startsWith("$cNorm "))
+                            }?.chapterIndex
+                        } else null
+                        exact ?: substr ?: entry.lastReadChapterIndex.coerceIn(0, chapters.lastIndex)
                     }
                     else -> entry.lastReadChapterIndex.coerceIn(0, chapters.lastIndex)
                 }
@@ -102,15 +108,14 @@ object MigrationReconciler {
                 db.withTransaction {
                     db.novelDao().upsert(merged)
                     if (chapters.isNotEmpty()) {
-                        val toMark = mutableSetOf<Int>()
+                        if (entry.lastReadAtMs > 0L || alignedIdx > 0) {
+                            db.chapterDao().markReadUpTo(novelId, alignedIdx)
+                        }
                         if (entry.readChapterIndices.isNotEmpty()) {
-                            toMark.addAll(entry.readChapterIndices.filter { it in 0..chapters.lastIndex })
-                        }
-                        if (alignedIdx > 0) {
-                            (0 until alignedIdx).forEach { toMark.add(it) }
-                        }
-                        toMark.chunked(250).forEach { chunk ->
-                            db.chapterDao().markReadIndices(novelId, chunk)
+                            val sparse = entry.readChapterIndices.filter { it in 0..chapters.lastIndex && it > alignedIdx }
+                            sparse.chunked(250).forEach { chunk ->
+                                db.chapterDao().markReadIndices(novelId, chunk)
+                            }
                         }
                     }
                 }
@@ -118,7 +123,6 @@ object MigrationReconciler {
                 if (pos >= 0) allNovels[pos] = merged
                 mergedCount++
             } else {
-                // Preserve unsupported third-party scraping entry as a Tracked QuickNovel card
                 val extId = "qn_${entry.qnId}"
                 novelId = "tracked_$extId"
                 val tagList = (entry.tags + listOf("QuickNovel", "Tracked", "Provider:${entry.apiName}")).distinct().take(10)
@@ -152,11 +156,10 @@ object MigrationReconciler {
                 trackedCount++
             }
 
-            // Import NeoQN per-novel word replacement rules
             for ((find, replace) in entry.wordReplacements) {
                 val k = "$novelId|$find|$replace"
                 if (find.isNotBlank() && existingRuleKeys.add(k)) {
-                    db.replaceRuleDao().insert(
+                    newRules.add(
                         ReplaceRuleEntity(
                             novelId = novelId,
                             pattern = find,
@@ -167,25 +170,19 @@ object MigrationReconciler {
                             label = "QN: $find"
                         )
                     )
-                    rulesImported++
                 }
             }
         }
 
-        return ReconciliationResult(mergedCount, trackedCount, rulesImported, categoriesCreated)
+        if (newRules.isNotEmpty()) {
+            db.replaceRuleDao().insertAll(newRules)
+        }
+        return ReconciliationResult(mergedCount, trackedCount, newRules.size, categoriesCreated)
     }
 
-    /**
-     * 4-tier matching:
-     * 1. Exact QuickNovel sanitizeFilename match (1.00)
-     * 2. Exact normalized (title, author) (0.98)
-     * 3. Exact normalized title-only (0.90)
-     * 4. Token Jaccard / prefix match (>= 0.88)
-     */
     fun findBestNovelMatch(entry: QuickNovelEntry, candidates: List<NovelEntity>): NovelEntity? {
-        // Exact same tracked ID first (idempotent re-import)
-        val exactTracked = candidates.firstOrNull { it.sourceId == "tracked" && it.externalId == "qn_${entry.qnId}" }
-        if (exactTracked != null) return exactTracked
+        val exactId = candidates.firstOrNull { it.externalId == "qn_${entry.qnId}" }
+        if (exactId != null) return exactId
 
         val qSanitized = QuickNovelBackupParser.sanitizeFilename(entry.title).lowercase()
         val qNormTitle = normalizeTitle(entry.title)
@@ -204,17 +201,43 @@ object MigrationReconciler {
         return if (bestScore >= 0.88f) best else null
     }
 
+    fun findMatchingTrackedNovel(
+        title: String,
+        author: String,
+        fileName: String,
+        trackedNovels: List<NovelEntity>
+    ): NovelEntity? {
+        if (trackedNovels.isEmpty()) return null
+        val fileBase = fileName.substringBeforeLast('.')
+        val candidatesToCheck = listOf(title, fileBase).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val normAuthor = normalizeAuthor(author)
+
+        var best: NovelEntity? = null
+        var bestScore = 0f
+        for (queryTitle in candidatesToCheck) {
+            val qSanitized = QuickNovelBackupParser.sanitizeFilename(queryTitle).lowercase()
+            val qNormTitle = normalizeTitle(queryTitle)
+            for (tracked in trackedNovels) {
+                val score = matchScore(qSanitized, qNormTitle, normAuthor, tracked)
+                if (score > bestScore) {
+                    bestScore = score
+                    best = tracked
+                }
+            }
+        }
+        return if (bestScore >= 0.88f) best else null
+    }
+
     fun matchScore(qSanitized: String, qNormTitle: String, qNormAuthor: String, candidate: NovelEntity): Float {
         val cSanitized = QuickNovelBackupParser.sanitizeFilename(candidate.title).lowercase()
-        if (qSanitized.isNotEmpty() && qSanitized == cSanitized) return 1.00f
+        if (qSanitized.length >= 2 && qSanitized == cSanitized) return 1.00f
 
         val cNormTitle = normalizeTitle(candidate.title)
         val cNormAuthor = normalizeAuthor(candidate.author)
-        if (qNormTitle.isNotEmpty() && qNormTitle == cNormTitle) {
+        if (qNormTitle.length >= 2 && qNormTitle == cNormTitle) {
             return if (qNormAuthor.isNotEmpty() && qNormAuthor == cNormAuthor) 0.98f else 0.90f
         }
 
-        // Token Jaccard for truncated FAT32/SAF light novel filenames
         val qTokens = qNormTitle.split(' ').filter { it.length >= 2 }.toSet()
         val cTokens = cNormTitle.split(' ').filter { it.length >= 2 }.toSet()
         if (qTokens.size >= 2 && cTokens.size >= 2) {
@@ -227,15 +250,15 @@ object MigrationReconciler {
     }
 
     fun normalizeTitle(raw: String): String = raw.lowercase()
-        .replace(Regex("\\[[^\\]]*]"), " ")
-        .replace(Regex("\\((?:complete|completed|epub|v\\d+|vol\\.?\\s*\\d+|ch\\.?\\s*[\\d-]+|quicknovel)\\)", RegexOption.IGNORE_CASE), " ")
-        .replace(Regex("[^a-z0-9\\s]"), " ")
-        .replace(Regex("^(the|a|an)\\s+"), "")
-        .replace(Regex("\\s+"), " ")
+        .replace(BRACKET_TAG_REGEX, " ")
+        .replace(PAREN_TAG_REGEX, " ")
+        .replace(NON_LETTER_DIGIT_REGEX, " ")
+        .replace(LEADING_ARTICLE_REGEX, "")
+        .replace(WHITESPACE_REGEX, " ")
         .trim()
 
     private fun normalizeAuthor(raw: String): String {
-        val cleaned = raw.lowercase().replace(Regex("[^a-z0-9\\s]"), " ").replace(Regex("\\s+"), " ").trim()
+        val cleaned = raw.lowercase().replace(NON_LETTER_DIGIT_REGEX, " ").replace(WHITESPACE_REGEX, " ").trim()
         return if (cleaned in setOf("unknown author", "unknown", "local import", "classic author")) "" else cleaned
     }
 }

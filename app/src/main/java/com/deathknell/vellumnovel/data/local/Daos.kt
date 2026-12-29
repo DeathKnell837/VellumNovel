@@ -62,6 +62,18 @@ interface NovelDao {
     @Query("UPDATE novels SET inLibrary = 0 WHERE id IN (:novelIds)")
     suspend fun removeFromLibrary(novelIds: List<String>)
 
+    @Query("SELECT * FROM novels WHERE lastReadAt > 0 ORDER BY lastReadAt DESC LIMIT :limit")
+    fun observeReadingHistory(limit: Int = 60): Flow<List<NovelEntity>>
+
+    @Query("UPDATE novels SET lastReadAt = 0 WHERE id = :novelId")
+    suspend fun clearNovelHistory(novelId: String)
+
+    @Query("UPDATE novels SET lastReadAt = 0")
+    suspend fun clearAllHistory()
+
+    @Query("UPDATE novels SET categoryId = :toCategoryId WHERE categoryId = :fromCategoryId")
+    suspend fun reassignCategory(fromCategoryId: Long, toCategoryId: Long)
+
     @Query("DELETE FROM novels WHERE id = :novelId")
     suspend fun deleteById(novelId: String)
 
@@ -80,6 +92,12 @@ interface ChapterDao {
     @Query("SELECT * FROM chapters WHERE novelId = :novelId ORDER BY chapterIndex ASC")
     suspend fun getChaptersOnce(novelId: String): List<ChapterEntity>
 
+    @Query("SELECT chapterIndex, title FROM chapters WHERE novelId = :novelId ORDER BY chapterIndex ASC")
+    suspend fun getChapterTitlesOnce(novelId: String): List<ChapterTitleRef>
+
+    @Query("SELECT COUNT(*) FROM chapters WHERE novelId = :novelId")
+    suspend fun countForNovel(novelId: String): Int
+
     @Query("SELECT * FROM chapters WHERE novelId = :novelId AND chapterIndex = :index LIMIT 1")
     suspend fun getChapter(novelId: String, index: Int): ChapterEntity?
 
@@ -89,16 +107,16 @@ interface ChapterDao {
     @Query("SELECT * FROM chapters WHERE isDownloaded = 1")
     suspend fun getAllDownloaded(): List<ChapterEntity>
 
-    @Query("SELECT * FROM chapters WHERE novelId = :novelId AND (cleanedContent LIKE '%' || :query || '%' OR rawContent LIKE '%' || :query || '%' OR title LIKE '%' || :query || '%') ORDER BY chapterIndex ASC")
+    @Query("SELECT * FROM chapters WHERE novelId = :novelId AND (cleanedContent LIKE '%' || :query || '%' OR title LIKE '%' || :query || '%') ORDER BY chapterIndex ASC")
     suspend fun searchInNovel(novelId: String, query: String): List<ChapterEntity>
 
     @Query(
         """
-        SELECT c.id AS chapterId, c.novelId, n.title AS novelTitle, n.coverUrl, n.sourceId,
+        SELECT c.id AS chapterId, c.novelId, n.title AS novelTitle, n.coverUrl, n.localCoverPath, n.sourceId,
                c.chapterIndex, c.title AS chapterTitle, c.isDownloaded, c.isRead, c.updatedAt
         FROM chapters c
         INNER JOIN novels n ON n.id = c.novelId
-        WHERE n.inLibrary = 1
+        WHERE n.inLibrary = 1 AND n.sourceId NOT IN ('local', 'tracked')
         ORDER BY c.updatedAt DESC
         LIMIT :limit
         """
@@ -171,6 +189,9 @@ interface BookmarkDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(bookmarks: List<BookmarkEntity>)
 
+    @Query("UPDATE bookmarks SET novelId = :toId WHERE novelId = :fromId")
+    suspend fun migrateNovelId(fromId: String, toId: String)
+
     @Delete
     suspend fun delete(bookmark: BookmarkEntity)
 }
@@ -188,6 +209,9 @@ interface HighlightDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(highlights: List<HighlightNoteEntity>)
+
+    @Query("UPDATE highlights SET novelId = :toId WHERE novelId = :fromId")
+    suspend fun migrateNovelId(fromId: String, toId: String)
 
     @Update
     suspend fun update(highlight: HighlightNoteEntity)
@@ -213,6 +237,9 @@ interface ReplaceRuleDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(rules: List<ReplaceRuleEntity>)
 
+    @Query("UPDATE replace_rules SET novelId = :toId WHERE novelId = :fromId")
+    suspend fun migrateNovelId(fromId: String, toId: String)
+
     @Update
     suspend fun update(rule: ReplaceRuleEntity)
 
@@ -230,6 +257,9 @@ interface ReadingSessionDao {
 
     @Query("SELECT dateIso, COALESCE(SUM(durationSeconds), 0) AS totalSeconds, COALESCE(SUM(wordsRead), 0) AS totalWords FROM reading_sessions GROUP BY dateIso ORDER BY dateIso DESC LIMIT 30")
     fun observeDailyTotals(): Flow<List<DailyReadingTotal>>
+
+    @Query("SELECT DISTINCT dateIso FROM reading_sessions ORDER BY dateIso DESC")
+    fun observeAllActiveDates(): Flow<List<String>>
 
     @Query("SELECT COALESCE(SUM(durationSeconds), 0) FROM reading_sessions")
     fun observeTotalSeconds(): Flow<Long>
@@ -308,6 +338,9 @@ interface ImportLedgerDao {
 
     @Upsert
     suspend fun upsert(entry: ImportLedgerEntity)
+
+    @Query("DELETE FROM import_ledger WHERE novelId = :novelId")
+    suspend fun deleteByNovelId(novelId: String)
 
     @Query("DELETE FROM import_ledger")
     suspend fun clearAll()

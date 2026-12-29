@@ -1,101 +1,214 @@
 package com.deathknell.vellumnovel
 
+import com.deathknell.vellumnovel.data.local.NovelEntity
 import com.deathknell.vellumnovel.data.network.ResilientHttpClient
-import com.deathknell.vellumnovel.data.sources.GutenbergSource
-import com.deathknell.vellumnovel.data.sources.InternetArchiveSource
-import com.deathknell.vellumnovel.data.sources.LibriVoxSource
-import com.deathknell.vellumnovel.data.sources.RssSerialSource
-import com.deathknell.vellumnovel.data.sources.StandardEbooksSource
-import com.deathknell.vellumnovel.data.sources.WikisourceSource
+import com.deathknell.vellumnovel.data.sources.InkittSource
+import com.deathknell.vellumnovel.data.sources.OpdsSource
+import com.deathknell.vellumnovel.data.sources.RoyalRoadSource
+import com.deathknell.vellumnovel.data.sources.ScribbleHubSource
+import com.deathknell.vellumnovel.data.sources.WattpadSource
+import com.deathknell.vellumnovel.data.sources.WebArticleExtractor
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SourceParsersTest {
 
-    private val client = ResilientHttpClient()
+    private val client = ResilientHttpClient(sourceHealthDao = null)
 
     @Test
-    fun parsesGutenbergOpdsFeed() {
-        val xml = """<?xml version="1.0" encoding="utf-8"?>
-            <feed xmlns="http://www.w3.org/2005/Atom">
-              <entry>
-                <id>https://www.gutenberg.org/ebooks/1342.opds</id>
-                <title>Pride and Prejudice</title>
-                <link rel="subsection" href="/ebooks/1342.opds"/>
-                <content>Jane Austen</content>
-              </entry>
-            </feed>"""
-        val items = GutenbergSource(client).parseOpdsFeed(xml)
+    fun scribbleHubGenreIdsMatchVerifiedIds() {
+        val sh = ScribbleHubSource(client)
+        val byName = sh.meta.genreTags.associate { it.label to it.value }
+        assertEquals("907", byName["Martial Arts"])
+        assertEquals("909", byName["Mystery"])
+        assertEquals("910", byName["Psychological"])
+        assertEquals("912", byName["Sci-Fi"])
+        assertEquals("914", byName["Slice of Life"])
+        assertEquals("1180", byName["LitRPG"])
+        assertEquals("37", byName["Isekai"])
+    }
+
+    @Test
+    fun scribbleHubParsesCardsDetailsTocReviewsAndChapter() {
+        val sh = ScribbleHubSource(client)
+        val searchHtml = """
+            <div class="search_main_box">
+                <div class="search_img"><img src="https://cdn.scribblehub.com/cover.jpg"/></div>
+                <div class="search_title"><a href="https://www.scribblehub.com/series/12345/my-isekai-shop/">My Isekai Shop</a></div>
+                <span class="search_ratings">(4.7)</span>
+                <span class="nl_stat">Chapters: 120</span>
+                <span class="search_genre"><a class="fic_genre">Isekai</a><a class="fic_genre">LitRPG</a></span>
+                <div class="search_body">A cozy magical shopkeeper adventure. more >></div>
+            </div>
+        """.trimIndent()
+        val cards = sh.parseSeriesCardsHtml(searchHtml)
+        assertEquals(1, cards.size)
+        assertEquals("12345", cards[0].externalId)
+        assertEquals("My Isekai Shop", cards[0].title)
+        assertEquals(4.7f, cards[0].rating, 0.01f)
+        assertEquals(120, cards[0].totalChapters)
+        assertTrue(cards[0].tags.contains("LitRPG"))
+
+        val detailHtml = """
+            <div class="fic_title">My Isekai Shop</div>
+            <span class="auth_name_fic">AuthorOne</span>
+            <div class="wi_fic_desc">Great story<br/>Line two.</div>
+            <span class="wi_fic_genre"><a class="fic_genre">Fantasy</a></span>
+            <span class="wi_fic_showtags"><a class="stag">Cozy</a></span>
+            <span id="ratefic_user"><span><span>4.8</span><span>(350 ratings)</span></span></span>
+            <span class="st_item">12.5K Views</span>
+            <span class="st_item">1.2K Readers</span>
+            <ul><li><i class="status"></i> Completed</li></ul>
+            <div class="wi_fic_similar"><a href="https://www.scribblehub.com/series/999/other/">Other Book</a></div>
+        """.trimIndent()
+        val (enriched, stats) = sh.parseSeriesDetailHtml(detailHtml, cards[0])
+        assertEquals("AuthorOne", enriched.author)
+        assertEquals("Completed", enriched.status)
+        assertTrue(enriched.tags.contains("Cozy"))
+        assertEquals(12500L, stats.views)
+        assertEquals(1200L, stats.followers)
+        assertEquals(1, stats.similarNovels.size)
+
+        val tocHtml = """
+            <div class="toc_w" order="2"><a class="toc_a" href="https://www.scribblehub.com/read/12345-my-isekai-shop/chapter/2/">Ch 2</a></div>
+            <div class="toc_w" order="1"><a class="toc_a" href="https://www.scribblehub.com/read/12345-my-isekai-shop/chapter/1/">Ch 1</a></div>
+        """.trimIndent()
+        val toc = sh.parseTocHtml(tocHtml)
+        assertEquals(2, toc.size)
+        assertEquals("Ch 1", toc[0].title)
+        assertEquals("Ch 2", toc[1].title)
+
+        val revHtml = """
+            <div class="review_box" id="review-1">
+                <a class="rev_author">Alice</a>
+                <span class="rev_score">4.5</span>
+                <div class="review_comment"><div class="spoiler">Secret twist</div>Loved every chapter so far!</div>
+            </div>
+        """.trimIndent()
+        val revs = sh.parseReviewsHtml(revHtml)
+        assertEquals(1, revs.size)
+        assertEquals("Alice", revs[0].author)
+        assertTrue(revs[0].containsSpoilers)
+
+        val chHtml = """<div class="chp_raw"><p>Chapter body.</p></div><div class="wi_authornotes">Thanks!</div>"""
+        val chOut = sh.parseChapterHtml(chHtml)
+        assertTrue(chOut.contains("Chapter body."))
+        assertTrue(chOut.contains("Author's Note"))
+    }
+
+    @Test
+    fun royalRoadParsesListDetails4AxisScoresWarningsFreeChaptersAndReviews() {
+        val rr = RoyalRoadSource(client)
+        val listJson = """
+            {"paginate":{"total":50,"perPage":20,"page":1},"data":[
+                {"id":21220,"title":"Mother of Learning","description":"<p>Time loop mage.</p>","averageRating":4.82,"status":"COMPLETED","authorInfo":{"username":"nobody103"},"tags":[{"name":"Fantasy","type":"Genre"},{"name":"Time Loop","type":"Tag"},{"name":"Gore","type":"Warning"}]}
+            ]}
+        """.trimIndent()
+        val list = rr.parseListJson(listJson, requestedPage = 1)
+        assertEquals(1, list.size)
+        assertEquals("Mother of Learning", list[0].title)
+        assertFalse(list[0].tags.contains("Gore"))
+        assertTrue(rr.parseListJson(listJson, requestedPage = 3).isEmpty())
+
+        val detailJson = """
+            {
+              "id":21220,"slug":"mother-of-learning","title":"Mother of Learning",
+              "description":"<p>Best loop.</p>","averageRating":4.82,"status":"COMPLETED",
+              "authorInfo":{"username":"nobody103"},
+              "tags":[{"name":"Fantasy","type":"Genre"},{"name":"Violence","type":"Warning"}],
+              "advancedScores":{"storyScore":4.9,"styleScore":4.6,"grammarScore":9.0,"characterScore":4.7},
+              "advancedStats":{"totalViews":1000000,"followers":50000,"favorites":25000,"ratings":4000,"wordCount":800000},
+              "chapters":[
+                {"id":1,"title":"Ch 1","order":1,"visible":true,"isEarlyAccess":false},
+                {"id":2,"title":"Stub","order":2,"visible":false},
+                {"id":3,"title":"Patreon","order":3,"visible":true,"isEarlyAccess":true}
+              ]
+            }
+        """.trimIndent()
+        val details = rr.parseDetailJson(detailJson, null, NovelEntity(id = "rr_21220", sourceId = "royalroad", externalId = "21220", title = "MoL"))
+        assertEquals(1, details.chapters.size)
+        assertEquals("Ch 1", details.chapters[0].title)
+        assertEquals(listOf("Violence"), details.richStats?.contentWarnings)
+        val grammar = details.richStats?.advancedScores?.firstOrNull { it.first == "Grammar" }?.second
+        assertEquals(4.5f, grammar ?: 0f, 0.01f)
+
+        val revJson = """{"data":[{"id":"r1","title":"Masterpiece","content":"<div class='spoiler-new'>Huge reveal</div> Amazing","overallScore":10,"user":{"userName":"Bob"},"reviewDate":"2026-01-01T00:00:00Z","advancedScores":{"storyScore":10,"styleScore":9,"grammarScore":9,"characterScore":10}}]}"""
+        val revs = rr.parseReviewsJson(revJson)
+        assertEquals(1, revs.size)
+        assertTrue(revs[0].containsSpoilers)
+        assertEquals(5.0f, revs[0].rating5, 0.01f)
+
+        val chJson = """{"preAuthorsNote":"Hi!","content":"<p>Main story</p>","postAuthorsNote":"Bye!"}"""
+        val ch = rr.parseChapterJson(chJson)
+        assertTrue(ch.contains("Hi!") && ch.contains("Main story") && ch.contains("Bye!"))
+    }
+
+    @Test
+    fun wattpadFiltersOutPaywalledStories() {
+        val wp = WattpadSource(client)
+        val json = """
+            {"stories":[
+                {"id":"1","title":"Free Tale","description":"Nice","user":{"name":"A"},"numParts":10,"readCount":500,"voteCount":30,"tags":["fantasy"],"completed":true,"isPaywalled":false},
+                {"id":"2","title":"Paid Tale","description":"No","user":{"name":"B"},"numParts":10,"isPaywalled":true}
+            ]}
+        """.trimIndent()
+        val parsed = wp.parseStoriesJson(json)
+        assertEquals(1, parsed.size)
+        assertEquals("Free Tale", parsed[0].title)
+    }
+
+    @Test
+    fun webArticleExtractorPrunesNoiseAndKeepsProse() {
+        val html = """
+            <html><body>
+              <nav>Menu Home About</nav>
+              <article class="chapter-content">
+                <p>The storm broke over the tower as Elena drew her silver blade and waited for the signal.</p>
+                <p>Down below, lanterns flared one by one across the rain-slick courtyard until the whole wall glowed.</p>
+                <div class="sharedaddy">Share on X</div>
+              </article>
+              <footer>Copyright</footer>
+            </body></html>
+        """.trimIndent()
+        val extracted = WebArticleExtractor.extract(html)
+        assertTrue(extracted.contains("storm broke"))
+        assertFalse(extracted.contains("Menu Home"))
+        assertFalse(extracted.contains("Share on X"))
+    }
+
+    @Test
+    fun inkittParsesStoryCard() {
+        val ik = InkittSource(client)
+        val html = """
+            <div data-test-id="story-card" data-story-id="98765" data-title="Starfall Mage" data-cover-url="https://img.inkitt.com/cover.jpg" data-summary="Magic tale">
+                <a href="/stories/fantasy/98765">Starfall Mage</a>
+                <img src="https://img.inkitt.com/cover.jpg" alt="cover"/>
+            </div>
+        """.trimIndent()
+        val list = ik.parseCardsHtml(html)
+        assertEquals(1, list.size)
+        assertEquals("98765", list[0].externalId)
+        assertEquals("Starfall Mage", list[0].title)
+    }
+
+    @Test
+    fun opdsParsesOpds2JsonFeed() {
+        val opds = OpdsSource(client) { emptyList() }
+        val json = """
+            {
+              "publications": [
+                {
+                  "metadata": {"title": "Skyward Arc", "author": {"name": "K. Writer"}},
+                  "links": [{"rel": "http://opds-spec.org/acquisition", "type": "application/epub+zip", "href": "https://example.org/sky.epub"}]
+                }
+              ]
+            }
+        """.trimIndent()
+        val items = opds.parseOpds2Json(json, "https://example.org/opds.json", feedName = "MyOPDS")
         assertEquals(1, items.size)
-        assertEquals("1342", items[0].externalId)
-        assertEquals("Pride and Prejudice", items[0].title)
-        assertTrue(items[0].coverUrl!!.contains("pg1342.cover.medium.jpg"))
-    }
-
-    @Test
-    fun parsesStandardEbooksAtomAndCatalogHtml() {
-        val atom = """<feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">
-            <entry>
-              <id>https://standardebooks.org/ebooks/jane-austen/emma</id>
-              <title>Emma</title>
-              <author><name>Jane Austen</name></author>
-              <media:thumbnail url="https://standardebooks.org/cover.jpg"/>
-              <link rel="enclosure" type="application/epub+zip" href="https://standardebooks.org/emma.epub"/>
-            </entry>
-        </feed>"""
-        val atomItems = StandardEbooksSource(client).parseAtomReleases(atom)
-        assertEquals(1, atomItems.size)
-        assertEquals("Emma", atomItems[0].title)
-        assertEquals("https://standardebooks.org/emma.epub", atomItems[0].epubUrl)
-
-        val html = """<ol class="ebooks-list grid">
-            <li typeof="schema:Book" about="/ebooks/arthur-conan-doyle/his-last-bow">
-              <img src="/images/covers/bow.jpg"/>
-              <p><a href="/ebooks/arthur-conan-doyle/his-last-bow"><span property="schema:name">His Last Bow</span></a></p>
-              <p class="author"><span property="schema:name">Arthur Conan Doyle</span></p>
-            </li></ol>"""
-        val htmlItems = StandardEbooksSource(client).parseCatalogHtml(html)
-        assertEquals(1, htmlItems.size)
-        assertEquals("His Last Bow", htmlItems[0].title)
-        assertEquals("Arthur Conan Doyle", htmlItems[0].author)
-    }
-
-    @Test
-    fun wikisourceSortsChaptersNaturally() {
-        val titles = listOf(
-            "Pride and Prejudice/Chapter 10",
-            "Pride and Prejudice/Chapter 2",
-            "Pride and Prejudice/Chapter 1"
-        )
-        val sorted = titles.sortedWith(compareBy { WikisourceSource.chapterNaturalSortKey(it) })
-        assertEquals(
-            listOf("Pride and Prejudice/Chapter 1", "Pride and Prejudice/Chapter 2", "Pride and Prejudice/Chapter 10"),
-            sorted
-        )
-    }
-
-    @Test
-    fun archivePicksImagesEpubFirst() {
-        val json = """{"result":[{"name":"book.txt"},{"name":"book.epub"},{"name":"book-images.epub"}]}"""
-        val picked = InternetArchiveSource(client).pickBestFilename(json, preferEpub = true)
-        assertEquals("book-images.epub", picked)
-    }
-
-    @Test
-    fun librivoxParsesAudioSectionsAndGutenbergCover() {
-        val json = """{"books":[{"id":"47","title":"Count of Monte Cristo","description":"<i>Adventure</i>","url_text_source":"https://www.gutenberg.org/ebooks/1184","authors":[{"first_name":"Alexandre","last_name":"Dumas"}],"sections":[{"title":"Chapter 1","listen_url":"https://archive.org/ch1.mp3","playtime":"1200"}]}]}"""
-        val (books, sections) = LibriVoxSource(client).parseBooksJson(json)
-        assertEquals(1, books.size)
-        assertEquals("Alexandre Dumas", books[0].author)
-        assertTrue(books[0].coverUrl!!.contains("pg1184"))
-        assertEquals(1, sections["47"]?.size)
-        assertEquals("https://archive.org/ch1.mp3", sections["47"]?.first()?.audioUrl)
-    }
-
-    @Test
-    fun normalizesRoyalRoadUrlToOfficialSyndicationFeed() {
-        val normalized = RssSerialSource.normalizeFeedUrl("https://www.royalroad.com/fiction/21220/mother-of-learning")
-        assertEquals("https://www.royalroad.com/fiction/syndication/21220", normalized)
+        assertEquals("Skyward Arc", items[0].title)
+        assertEquals("https://example.org/sky.epub", items[0].epubUrl)
     }
 }

@@ -32,12 +32,16 @@ class AppSessionState {
     var librarySearchQuery: String = ""
     var librarySortIndex: Int = 0
 
-    var discoverSourceId: String = "standard_ebooks"
+    var discoverSourceId: String = "" // "" = QuickNovel-style Source Hub Grid
     var discoverFederated: Boolean = false
     var discoverQuery: String = ""
+    var discoverOrderBy: String? = null
+    var discoverTag: String? = null
+    var discoverListView: Boolean = true
     var discoverResults: List<NovelEntity> = emptyList()
     var discoverPage: Int = 1
     var pendingLinkTargetNovelId: String? = null
+    var pendingSharedUrl: String? = null
 }
 
 class AppContainer(application: Application) {

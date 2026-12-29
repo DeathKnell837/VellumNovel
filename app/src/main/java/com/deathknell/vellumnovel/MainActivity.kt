@@ -1,9 +1,14 @@
 package com.deathknell.vellumnovel
 
+import android.Manifest
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.DocumentsContract
+import android.provider.Settings
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -12,11 +17,14 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.deathknell.vellumnovel.data.engine.LibraryBackupManager
 import com.deathknell.vellumnovel.data.local.AppPreferences
+import com.deathknell.vellumnovel.data.migration.DirectStorageScanner
 import com.deathknell.vellumnovel.ui.navigation.VellumNavGraph
 import com.deathknell.vellumnovel.ui.theme.VellumNovelTheme
 import kotlinx.coroutines.Dispatchers
@@ -30,9 +38,15 @@ class MainActivity : ComponentActivity() {
     private val container by lazy { (application as VellumApplication).container }
     private var prefsReady = false
     private var pendingLinkNovelId: String? = null
+    private val hasAllFilesAccessState = mutableStateOf(false)
+    private val sharedUrlTickState = mutableIntStateOf(0)
 
-    private val importSingleBookLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) handleImportUri(uri)
+    private val readStorageLegacyLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        hasAllFilesAccessState.value = granted || DirectStorageScanner.hasAllFilesPermission(this)
+    }
+
+    private val allFilesSettingsLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        hasAllFilesAccessState.value = DirectStorageScanner.hasAllFilesPermission(this)
     }
 
     private val importMultiBookLauncher = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
@@ -99,16 +113,17 @@ class MainActivity : ComponentActivity() {
         splash.setKeepOnScreenCondition { !prefsReady }
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        hasAllFilesAccessState.value = DirectStorageScanner.hasAllFilesPermission(this)
 
-        if (savedInstanceState == null && intent?.action == Intent.ACTION_VIEW) {
-            intent.data?.let { handleImportUri(it) }
+        if (savedInstanceState == null) {
+            handleIncomingIntent(intent)
         }
 
         setContent {
             val prefs by container.preferencesStore.preferencesFlow.collectAsStateWithLifecycle(initialValue = AppPreferences())
+            val importState by container.bulkImportCoordinator.state.collectAsStateWithLifecycle()
             if (prefs.isLoaded) prefsReady = true
 
-            // Keep status & 3-button navigation bar icons high-contrast for BOTH dark and light/sepia/e-ink themes!
             LaunchedEffect(prefs.themeMode.isDark) {
                 val style = if (prefs.themeMode.isDark) {
                     SystemBarStyle.dark(Color.TRANSPARENT)
@@ -118,17 +133,26 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
 
+            // Keep screen awake during 250-EPUB bulk imports so OS doesn't throttle IO
+            LaunchedEffect(importState.isActive) {
+                if (importState.isActive) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+
             VellumNovelTheme(themeMode = prefs.themeMode, dynamicColor = prefs.dynamicColor) {
                 VellumNavGraph(
                     container = container,
-                    onImportSingleBook = {
-                        importSingleBookLauncher.launch(arrayOf("application/epub+zip", "text/plain", "text/html", "text/markdown", "*/*"))
-                    },
+                    hasAllFilesAccess = hasAllFilesAccessState.value,
+                    pendingSharedUrlTick = sharedUrlTickState.intValue,
+                    onRequestAllFilesAccess = { requestAllFilesAccess() },
                     onImportMultipleBooks = {
                         importMultiBookLauncher.launch(arrayOf("application/epub+zip", "text/plain", "application/json", "*/*"))
                     },
                     onImportFolder = {
-                        importFolderLauncher.launch(null)
+                        val hintUri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Download/Epub")
+                        } else null
+                        importFolderLauncher.launch(hintUri)
                     },
                     onImportQuickNovelBackup = {
                         importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
@@ -148,10 +172,42 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        hasAllFilesAccessState.value = DirectStorageScanner.hasAllFilesPermission(this)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.action == Intent.ACTION_VIEW) {
-            intent.data?.let { handleImportUri(it) }
+        handleIncomingIntent(intent)
+    }
+
+    private fun handleIncomingIntent(intent: Intent?) {
+        when (intent?.action) {
+            Intent.ACTION_VIEW -> intent.data?.let { handleImportUri(it) }
+            Intent.ACTION_SEND -> {
+                val text = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+                val url = Regex("https?://\\S+").find(text)?.value
+                if (!url.isNullOrBlank()) {
+                    container.sessionState.pendingSharedUrl = url
+                    sharedUrlTickState.intValue++
+                    toast("Opening shared novel link…")
+                }
+            }
+        }
+    }
+
+    private fun requestAllFilesAccess() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
+                data = Uri.parse("package:$packageName")
+            }
+            runCatching { allFilesSettingsLauncher.launch(intent) }
+                .onFailure {
+                    runCatching { allFilesSettingsLauncher.launch(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
+                }
+        } else {
+            readStorageLegacyLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
         }
     }
 

@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 
 data class TtsState(
     val isReady: Boolean = false,
@@ -32,6 +33,7 @@ data class TtsState(
 
 class TtsController(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val generation = AtomicLong(0L)
     private var tts: TextToSpeech? = null
     private var sentences: List<String> = emptyList()
     private var voiceMap: Map<String, Voice> = emptyMap()
@@ -50,10 +52,14 @@ class TtsController(context: Context) {
                         ?.sortedBy { it.name }.orEmpty()
                 }.getOrDefault(emptyList())
                 voiceMap = voices.associateBy { it.name }
+                val savedVoice = _state.value.selectedVoiceName
+                if (savedVoice.isNotBlank()) voiceMap[savedVoice]?.let { tts?.voice = it }
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
-                        val idx = utteranceId?.removePrefix("s_")?.toIntOrNull() ?: return
+                        val (gen, idx) = parseUtteranceId(utteranceId) ?: return
+                        if (gen != generation.get()) return
                         scope.launch {
+                            if (gen != generation.get()) return@launch
                             _state.update {
                                 it.copy(
                                     isPlaying = true,
@@ -66,9 +72,10 @@ class TtsController(context: Context) {
                     }
 
                     override fun onDone(utteranceId: String?) {
-                        val idx = utteranceId?.removePrefix("s_")?.toIntOrNull() ?: return
+                        val (gen, idx) = parseUtteranceId(utteranceId) ?: return
+                        if (gen != generation.get()) return
                         scope.launch {
-                            if (!_state.value.isPlaying) return@launch
+                            if (gen != generation.get() || !_state.value.isPlaying) return@launch
                             if (idx + 1 < sentences.size) {
                                 speakSentence(idx + 1)
                             } else {
@@ -80,12 +87,24 @@ class TtsController(context: Context) {
 
                     @Deprecated("Deprecated in Java")
                     override fun onError(utteranceId: String?) {
-                        scope.launch { _state.update { it.copy(isPlaying = false) } }
+                        val (gen, _) = parseUtteranceId(utteranceId) ?: return
+                        if (gen != generation.get()) return
+                        scope.launch {
+                            if (gen == generation.get()) {
+                                _state.update { it.copy(isPlaying = false) }
+                            }
+                        }
                     }
                 })
                 _state.update { it.copy(isReady = true, availableVoices = voices.map { v -> v.name }) }
             }
         }
+    }
+
+    fun startFromParagraph(paragraphs: List<String>, startParagraphIndex: Int, onFinished: () -> Unit) {
+        val text = paragraphs.drop(startParagraphIndex.coerceAtLeast(0)).joinToString("\n\n")
+        if (text.isBlank()) return
+        startReading(text, 0, onFinished)
     }
 
     fun startReading(text: String, startIndex: Int = 0, onFinished: () -> Unit) {
@@ -107,6 +126,7 @@ class TtsController(context: Context) {
     }
 
     fun pause() {
+        generation.incrementAndGet()
         tts?.stop()
         _state.update { it.copy(isPlaying = false, isPaused = true) }
     }
@@ -132,6 +152,7 @@ class TtsController(context: Context) {
     }
 
     fun stop() {
+        generation.incrementAndGet()
         tts?.stop()
         sleepJob?.cancel()
         _state.update { it.copy(isPlaying = false, isPaused = false, currentSentenceIndex = -1, currentSentenceText = "", sleepTimerRemainingSec = 0) }
@@ -179,8 +200,18 @@ class TtsController(context: Context) {
 
     private fun speakSentence(index: Int) {
         val text = sentences.getOrNull(index) ?: return
+        val gen = generation.incrementAndGet()
         _state.update { it.copy(currentSentenceIndex = index, currentSentenceText = text, isPlaying = true, isPaused = false) }
-        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "s_$index")
+        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "g${gen}_s$index")
+    }
+
+    private fun parseUtteranceId(id: String?): Pair<Long, Int>? {
+        if (id.isNullOrBlank() || !id.startsWith("g")) return null
+        val parts = id.removePrefix("g").split("_s")
+        if (parts.size != 2) return null
+        val gen = parts[0].toLongOrNull() ?: return null
+        val idx = parts[1].toIntOrNull() ?: return null
+        return gen to idx
     }
 
     fun release() {
@@ -190,13 +221,32 @@ class TtsController(context: Context) {
     }
 
     companion object {
+        private const val MAX_UTTERANCE_CHARS = 3500
+
         fun splitIntoSentences(text: String): List<String> {
             return text.split(Regex("\\n+"))
                 .flatMap { para ->
                     para.split(Regex("(?<=[.!?…])\\s+(?=[A-Z“\"‘'])"))
                 }
-                .map { it.trim() }
+                .flatMap { chunkLongSentence(it.trim()) }
                 .filter { it.length >= 2 }
+        }
+
+        private fun chunkLongSentence(sentence: String): List<String> {
+            if (sentence.length <= MAX_UTTERANCE_CHARS) return listOf(sentence)
+            val result = mutableListOf<String>()
+            var start = 0
+            while (start < sentence.length) {
+                var end = (start + MAX_UTTERANCE_CHARS).coerceAtMost(sentence.length)
+                if (end < sentence.length) {
+                    val ws = sentence.lastIndexOf(' ', end)
+                    if (ws > start + MAX_UTTERANCE_CHARS / 2) end = ws
+                }
+                val part = sentence.substring(start, end).trim()
+                if (part.isNotEmpty()) result.add(part)
+                start = end
+            }
+            return result
         }
     }
 }

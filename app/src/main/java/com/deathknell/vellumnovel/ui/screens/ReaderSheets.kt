@@ -36,7 +36,10 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.FindReplace
+import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ColorScheme
@@ -46,6 +49,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -89,24 +93,43 @@ import com.deathknell.vellumnovel.data.local.ReaderTextAlign
 import com.deathknell.vellumnovel.data.repository.ChapterSearchHit
 import kotlinx.coroutines.launch
 
+/**
+ * Docked, NON-SCRIMMED real-time live preview settings panel so the user sees the actual
+ * chapter text above updating at 90 Hz while adjusting font, size, spacing, theme, or scroll!
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ReaderAppearanceSheet(
+fun ReaderAppearancePanel(
     prefs: AppPreferences,
+    liveFontSize: Float,
+    liveLineHeight: Float,
+    liveParagraphGap: Float,
+    liveMargin: Float,
+    liveScrollSpeed: Float,
     readerScheme: ColorScheme,
     onDismiss: () -> Unit,
     onUpdateTheme: (String) -> Unit,
     onUpdateFont: (ReaderFontOption) -> Unit,
-    onUpdateFontSize: (Float) -> Unit,
-    onUpdateLineHeight: (Float) -> Unit,
-    onUpdateParagraphSpacing: (Float) -> Unit,
-    onUpdateMargin: (Float) -> Unit,
+    onLiveFontSize: (Float) -> Unit,
+    onCommitFontSize: (Float) -> Unit,
+    onLiveLineHeight: (Float) -> Unit,
+    onCommitLineHeight: (Float) -> Unit,
+    onLiveParagraphGap: (Float) -> Unit,
+    onCommitParagraphGap: (Float) -> Unit,
+    onLiveMargin: (Float) -> Unit,
+    onCommitMargin: (Float) -> Unit,
+    onLiveScrollSpeed: (Float) -> Unit,
+    onCommitScrollSpeed: (Float) -> Unit,
     onUpdateAlign: (ReaderTextAlign) -> Unit,
     onUpdatePaged: (Boolean) -> Unit,
+    onUpdateHoldToScroll: (Boolean) -> Unit,
     onUpdateBionic: (Boolean) -> Unit,
     onUpdateVolumeKeys: (Boolean) -> Unit,
-    onUpdateKeepScreenOn: (Boolean) -> Unit
+    onUpdateKeepScreenOn: (Boolean) -> Unit,
+    onResetDefault: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
+    var activeTab by remember { mutableIntStateOf(0) }
     val themeChoices = listOf(
         "FOLLOW_APP" to ("App" to Color(0xFF393E4A)),
         "OBSIDIAN_INK" to ("Ink" to Color(0xFF0F1117)),
@@ -118,79 +141,246 @@ fun ReaderAppearanceSheet(
     )
 
     MaterialTheme(colorScheme = readerScheme) {
-        ModalBottomSheet(
-            onDismissRequest = onDismiss,
-            containerColor = readerScheme.surfaceContainerHigh,
-            contentColor = readerScheme.onSurface
+        Surface(
+            modifier = modifier
+                .fillMaxWidth()
+                .heightIn(max = 315.dp),
+            color = readerScheme.surfaceContainerHigh.copy(alpha = 0.98f),
+            contentColor = readerScheme.onSurface,
+            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+            shadowElevation = 12.dp,
+            border = BorderStroke(0.75.dp, readerScheme.outlineVariant.copy(alpha = 0.7f))
         ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth().navigationBarsPadding(),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                item { Text("Typography & Theme Studio", style = MaterialTheme.typography.headlineSmall) }
-
-                item {
-                    Text("Reader Surface", style = MaterialTheme.typography.labelLarge, color = readerScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(8.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        themeChoices.forEach { (key, info) ->
-                            val selected = prefs.readerThemeOverride == key
-                            val lightBg = info.second.luminance() > 0.5f
-                            Surface(
-                                color = info.second,
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(
-                                    if (selected) 2.5.dp else 1.dp,
-                                    if (selected) readerScheme.primary else readerScheme.outline
-                                ),
-                                modifier = Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).clickable { onUpdateTheme(key) }
-                            ) {
-                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp)) {
+            Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TabRow(
+                        selectedTabIndex = activeTab,
+                        containerColor = Color.Transparent,
+                        modifier = Modifier.weight(1f),
+                        divider = {}
+                    ) {
+                        listOf("Text", "Space", "Theme", "Mode").forEachIndexed { idx, label ->
+                            Tab(
+                                selected = activeTab == idx,
+                                onClick = { activeTab = idx },
+                                modifier = Modifier.height(40.dp),
+                                text = {
                                     Text(
-                                        info.first,
+                                        text = label,
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = if (lightBg) Color(0xFF1F1C18) else Color(0xFFF5EFE6),
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                        fontWeight = if (activeTab == idx) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            )
+                        }
+                    }
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close appearance panel", modifier = Modifier.size(20.dp))
+                    }
+                }
+                HorizontalDivider(color = readerScheme.outlineVariant.copy(alpha = 0.5f))
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    when (activeTab) {
+                        0 -> {
+                            LiveSlider(
+                                label = "Font Size",
+                                formatted = "${liveFontSize.toInt()} sp",
+                                value = liveFontSize,
+                                range = 11f..30f,
+                                onChange = onLiveFontSize,
+                                onCommit = onCommitFontSize
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                ReaderFontOption.entries.forEach { f ->
+                                    FilterChip(
+                                        selected = prefs.readerFont == f,
+                                        onClick = { onUpdateFont(f) },
+                                        label = {
+                                            Text(
+                                                text = when (f) {
+                                                    ReaderFontOption.SANS -> "Sans"
+                                                    ReaderFontOption.SERIF -> "Serif"
+                                                    ReaderFontOption.CURSIVE -> "Italic"
+                                                    ReaderFontOption.MONO -> "Mono"
+                                                    ReaderFontOption.OPEN_SPACED -> "Easy"
+                                                },
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        },
+                                        modifier = Modifier.height(34.dp)
                                     )
                                 }
                             }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                FilterChip(
+                                    selected = prefs.textAlign == ReaderTextAlign.LEFT,
+                                    onClick = { onUpdateAlign(ReaderTextAlign.LEFT) },
+                                    label = { Text("Left", maxLines = 1, softWrap = false) },
+                                    modifier = Modifier.height(34.dp)
+                                )
+                                FilterChip(
+                                    selected = prefs.textAlign == ReaderTextAlign.JUSTIFY,
+                                    onClick = { onUpdateAlign(ReaderTextAlign.JUSTIFY) },
+                                    label = { Text("Justify", maxLines = 1, softWrap = false) },
+                                    modifier = Modifier.height(34.dp)
+                                )
+                                Spacer(Modifier.weight(1f))
+                                FilterChip(
+                                    selected = prefs.bionicReading,
+                                    onClick = { onUpdateBionic(!prefs.bionicReading) },
+                                    label = { Text("Bionic", maxLines = 1, softWrap = false) },
+                                    modifier = Modifier.height(34.dp)
+                                )
+                            }
+                        }
+                        1 -> {
+                            LiveSlider(
+                                label = "Line Spacing",
+                                formatted = "%.2fx".format(liveLineHeight),
+                                value = liveLineHeight,
+                                range = 1.15f..2.2f,
+                                onChange = onLiveLineHeight,
+                                onCommit = onCommitLineHeight
+                            )
+                            LiveSlider(
+                                label = "Paragraph Gap",
+                                formatted = "${liveParagraphGap.toInt()} dp",
+                                value = liveParagraphGap,
+                                range = 2f..32f,
+                                onChange = onLiveParagraphGap,
+                                onCommit = onCommitParagraphGap
+                            )
+                            LiveSlider(
+                                label = "Side Margins",
+                                formatted = "${liveMargin.toInt()} dp",
+                                value = liveMargin,
+                                range = 6f..42f,
+                                onChange = onLiveMargin,
+                                onCommit = onCommitMargin
+                            )
+                            OutlinedButton(
+                                onClick = onResetDefault,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth().height(38.dp)
+                            ) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Reset to QuickNovel Default (14sp · Sans)", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                        2 -> {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                themeChoices.forEach { (key, info) ->
+                                    val selected = prefs.readerThemeOverride == key
+                                    val lightBg = info.second.luminance() > 0.5f
+                                    Surface(
+                                        color = info.second,
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(
+                                            if (selected) 2.5.dp else 1.dp,
+                                            if (selected) readerScheme.primary else readerScheme.outline
+                                        ),
+                                        modifier = Modifier
+                                            .height(42.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable { onUpdateTheme(key) }
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp)) {
+                                            Text(
+                                                info.first,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = if (lightBg) Color(0xFF1F1C18) else Color(0xFFF5EFE6),
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Text(
+                                "Tip: Tap anywhere on the chapter text above to close this panel.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = readerScheme.onSurfaceVariant
+                            )
+                        }
+                        else -> {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(
+                                    selected = !prefs.pagedMode,
+                                    onClick = { onUpdatePaged(false) },
+                                    label = { Text("Scroll Mode", maxLines = 1, softWrap = false) },
+                                    modifier = Modifier.height(34.dp)
+                                )
+                                FilterChip(
+                                    selected = prefs.pagedMode,
+                                    onClick = { onUpdatePaged(true) },
+                                    label = { Text("Paged Mode", maxLines = 1, softWrap = false) },
+                                    modifier = Modifier.height(34.dp)
+                                )
+                            }
+                            ToggleRow("Tap & Hold to Scroll", "Hold on text to smoothly scroll; release to stop", prefs.holdToScroll, onCheckedChange = onUpdateHoldToScroll)
+                            LiveSlider(
+                                label = "Hold / Auto-Scroll Speed",
+                                formatted = "${liveScrollSpeed.toInt()} dp/s",
+                                value = liveScrollSpeed,
+                                range = 15f..220f,
+                                onChange = onLiveScrollSpeed,
+                                onCommit = onCommitScrollSpeed
+                            )
+                            ToggleRow("Volume Key Paging", "Scroll or turn pages with hardware volume keys", prefs.volumeKeyPaging, onCheckedChange = onUpdateVolumeKeys)
+                            ToggleRow("Keep Screen On", "Prevent screen timeout while reading", prefs.keepScreenOn, onCheckedChange = onUpdateKeepScreenOn)
                         }
                     }
-                }
-
-                item {
-                    Text("Font Family", style = MaterialTheme.typography.labelLarge, color = readerScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(6.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        ReaderFontOption.entries.forEach { f ->
-                            FilterChip(selected = prefs.readerFont == f, onClick = { onUpdateFont(f) }, label = { Text(f.displayName) })
-                        }
-                    }
-                }
-
-                item {
-                    DeferredSlider("Font Size", { "${it.toInt()} sp" }, prefs.fontSizeSp, 13f..30f, onUpdateFontSize)
-                    DeferredSlider("Line Height", { "%.2fx".format(it) }, prefs.lineHeightMultiplier, 1.25f..2.2f, onUpdateLineHeight)
-                    DeferredSlider("Paragraph Gap", { "${it.toInt()} dp" }, prefs.paragraphSpacingDp, 4f..30f, onUpdateParagraphSpacing)
-                    DeferredSlider("Side Margins", { "${it.toInt()} dp" }, prefs.horizontalMarginDp, 10f..42f, onUpdateMargin)
-                }
-
-                item {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        FilterChip(selected = prefs.textAlign == ReaderTextAlign.LEFT, onClick = { onUpdateAlign(ReaderTextAlign.LEFT) }, label = { Text("Align Left") })
-                        FilterChip(selected = prefs.textAlign == ReaderTextAlign.JUSTIFY, onClick = { onUpdateAlign(ReaderTextAlign.JUSTIFY) }, label = { Text("Justify") })
-                        FilterChip(selected = prefs.pagedMode, onClick = { onUpdatePaged(!prefs.pagedMode) }, label = { Text(if (prefs.pagedMode) "Paged Mode" else "Scroll Mode") })
-                    }
-                }
-
-                item {
-                    ToggleRow("Bionic Reading", "Bold word anchors for faster scanning", prefs.bionicReading, onCheckedChange = onUpdateBionic)
-                    ToggleRow("Volume Key Paging", "Turn pages or scroll with hardware keys", prefs.volumeKeyPaging, onCheckedChange = onUpdateVolumeKeys)
-                    ToggleRow("Keep Screen On", "Prevent screen timeout while reading", prefs.keepScreenOn, onCheckedChange = onUpdateKeepScreenOn)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun LiveSlider(
+    label: String,
+    formatted: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onChange: (Float) -> Unit,
+    onCommit: (Float) -> Unit
+) {
+    Column {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, style = MaterialTheme.typography.labelMedium)
+            Text(formatted, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+        }
+        Slider(
+            value = value.coerceIn(range.start, range.endInclusive),
+            onValueChange = onChange,
+            onValueChangeFinished = { onCommit(value.coerceIn(range.start, range.endInclusive)) },
+            valueRange = range,
+            modifier = Modifier.height(30.dp)
+        )
     }
 }
 
@@ -232,7 +422,7 @@ fun ReaderAutoFixSheet(
                 val subEnabled = config.autoFixEnabled
                 Column(modifier = Modifier.alpha(if (subEnabled) 1f else 0.45f)) {
                     ToggleRow("Repair Mojibake & Stealth Chars", "Fix broken UTF-8 quotes, dashes & invisible spaces", config.fixMojibake, enabled = subEnabled) { v -> onUpdateConfig { it.copy(fixMojibake = v) } }
-                    ToggleRow("Strip Boilerplate", "Remove Gutenberg headers/footers & nav links", config.stripBoilerplate, enabled = subEnabled) { v -> onUpdateConfig { it.copy(stripBoilerplate = v) } }
+                    ToggleRow("Strip Boilerplate", "Remove site headers/footers & nav links", config.stripBoilerplate, enabled = subEnabled) { v -> onUpdateConfig { it.copy(stripBoilerplate = v) } }
                     ToggleRow("Unwrap Hard Line Breaks", "Join 72-column wrapped text into flowing paragraphs", config.unwrapHardLines, enabled = subEnabled) { v -> onUpdateConfig { it.copy(unwrapHardLines = v) } }
                     ToggleRow("Smart Typography Polish", "Em-dashes, ellipses & punctuation spacing", config.polishTypography, enabled = subEnabled) { v -> onUpdateConfig { it.copy(polishTypography = v) } }
                     ToggleRow("Remove Duplicate Title", "Strip repeated chapter heading at top", config.removeDuplicateTitle, enabled = subEnabled) { v -> onUpdateConfig { it.copy(removeDuplicateTitle = v) } }
@@ -279,9 +469,9 @@ fun ReaderContentsSheet(
         ) {
             Column(modifier = Modifier.fillMaxWidth().heightIn(min = 320.dp, max = 520.dp).navigationBarsPadding().imePadding()) {
                 TabRow(selectedTabIndex = tab, containerColor = readerScheme.surfaceContainerHigh) {
-                    Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("TOC (${chapters.size})") })
-                    Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Marks (${bookmarks.size + highlights.size})") })
-                    Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("Search") })
+                    Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("TOC (${chapters.size})", maxLines = 1, softWrap = false) })
+                    Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Marks (${bookmarks.size + highlights.size})", maxLines = 1, softWrap = false) })
+                    Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("Search", maxLines = 1, softWrap = false) })
                 }
                 when (tab) {
                     0 -> LazyColumn(state = tocState, contentPadding = PaddingValues(16.dp)) {
@@ -348,7 +538,7 @@ fun ReaderContentsSheet(
                         if (bookmarks.isEmpty() && highlights.isEmpty()) {
                             item {
                                 Text(
-                                    "Long-press any paragraph while reading to highlight or add a note.",
+                                    "Use Passage Tools (or long-press when Hold-to-Scroll is off) to highlight or add a note.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = readerScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(16.dp)
@@ -391,11 +581,11 @@ fun ReaderContentsSheet(
                             Text("No matches found for \"$searchQ\".", style = MaterialTheme.typography.bodyMedium, color = readerScheme.onSurfaceVariant)
                         }
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(hits, key = { "${it.chapterIndex}_${it.snippet.hashCode()}" }) { hit ->
+                            items(hits, key = { "${it.chapterIndex}_${it.paragraphIndex}_${it.snippet.hashCode()}" }) { hit ->
                                 Surface(
                                     color = readerScheme.surfaceContainer,
                                     shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier.fillMaxWidth().clickable { onJump(hit.chapterIndex, 0); onDismiss() }
+                                    modifier = Modifier.fillMaxWidth().clickable { onJump(hit.chapterIndex, hit.paragraphIndex); onDismiss() }
                                 ) {
                                     Column(modifier = Modifier.padding(12.dp)) {
                                         Text(hit.chapterTitle, style = MaterialTheme.typography.labelLarge, color = readerScheme.primary)
@@ -496,12 +686,15 @@ fun ParagraphActionSheet(
     onHighlight: (colorHex: String, note: String) -> Unit,
     onBookmark: () -> Unit,
     onCopy: () -> Unit,
+    onShareQuote: () -> Unit,
+    onReadFromHere: () -> Unit,
     onAddQuickReplaceRule: (find: String, replace: String) -> Unit,
     onDismiss: () -> Unit
 ) {
     var note by remember { mutableStateOf("") }
     var selectedColor by remember { mutableStateOf("#E8B86D") }
     var lookupWord by remember { mutableStateOf("") }
+    var aliasFind by remember { mutableStateOf("") }
     var showQuickRule by remember { mutableStateOf(false) }
     var replaceTo by remember { mutableStateOf("") }
     val colors = listOf("#E8B86D", "#7EC8A7", "#9CB6D9", "#EA8A9E")
@@ -527,7 +720,6 @@ fun ParagraphActionSheet(
                 }
                 Text("“${paragraph.take(160)}${if (paragraph.length > 160) "…" else ""}”", style = MaterialTheme.typography.bodySmall, color = readerScheme.onSurfaceVariant)
 
-                // 44dp+ accessible highlight swatch targets with dark contrast dot
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     colors.forEachIndexed { idx, hex ->
                         val c = Color(android.graphics.Color.parseColor(hex))
@@ -561,10 +753,20 @@ fun ParagraphActionSheet(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Button(onClick = { onHighlight(selectedColor, note.trim()); onDismiss() }) { Text("Highlight") }
                     TextButton(onClick = { onBookmark(); onDismiss() }) { Text("Bookmark") }
                     TextButton(onClick = { onCopy(); onDismiss() }) { Text("Copy") }
+                    TextButton(onClick = { onShareQuote(); onDismiss() }) {
+                        Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Share")
+                    }
+                    TextButton(onClick = { onReadFromHere(); onDismiss() }) {
+                        Icon(Icons.Rounded.RecordVoiceOver, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Read Here")
+                    }
                     TextButton(onClick = { showQuickRule = !showQuickRule }) {
                         Icon(Icons.Rounded.FindReplace, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
@@ -576,16 +778,16 @@ fun ParagraphActionSheet(
                     Surface(color = readerScheme.surfaceContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("Quick Fix / Rename Word in Book", style = MaterialTheme.typography.titleSmall)
-                            OutlinedTextField(value = lookupWord, onValueChange = { lookupWord = it }, label = { Text("Find word / name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(value = aliasFind, onValueChange = { aliasFind = it }, label = { Text("Find word / name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                             OutlinedTextField(value = replaceTo, onValueChange = { replaceTo = it }, label = { Text("Replace with") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                             Button(
                                 onClick = {
-                                    if (lookupWord.isNotBlank()) {
-                                        onAddQuickReplaceRule(lookupWord.trim(), replaceTo)
+                                    if (aliasFind.isNotBlank()) {
+                                        onAddQuickReplaceRule(aliasFind.trim(), replaceTo)
                                         onDismiss()
                                     }
                                 },
-                                enabled = lookupWord.isNotBlank()
+                                enabled = aliasFind.isNotBlank()
                             ) { Text("Save Auto-Fix Rule") }
                         }
                     }

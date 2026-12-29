@@ -13,6 +13,8 @@ import android.view.WindowManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -57,7 +59,9 @@ import androidx.compose.material.icons.rounded.BrightnessMedium
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.Highlight
 import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RecordVoiceOver
@@ -71,7 +75,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -87,6 +90,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -98,12 +102,15 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -134,13 +141,13 @@ import com.deathknell.vellumnovel.data.local.AppThemeMode
 import com.deathknell.vellumnovel.data.local.ReaderFontOption
 import com.deathknell.vellumnovel.data.local.ReaderTextAlign
 import com.deathknell.vellumnovel.data.local.ReplaceRuleEntity
+import com.deathknell.vellumnovel.data.network.BrowserCheckRequiredException
+import com.deathknell.vellumnovel.ui.components.SourceBrowserDialog
 import com.deathknell.vellumnovel.ui.theme.colorSchemeFor
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -160,17 +167,18 @@ fun ReaderScreen(
     val context = LocalContext.current
     val view = LocalView.current
     val density = LocalDensity.current
+    val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val textMeasurer = rememberTextMeasurer()
 
     val prefs by container.preferencesStore.preferencesFlow.collectAsStateWithLifecycle(initialValue = AppPreferences())
-    val novel by container.database.novelDao().observeById(novelId).collectAsStateWithLifecycle(initialValue = null)
     val chapters by container.database.chapterDao().observeChapters(novelId).collectAsStateWithLifecycle(initialValue = emptyList())
     val bookmarks by container.database.bookmarkDao().observeByNovel(novelId).collectAsStateWithLifecycle(initialValue = emptyList())
     val highlights by container.database.highlightDao().observeByNovel(novelId).collectAsStateWithLifecycle(initialValue = emptyList())
     val ttsState by container.ttsController.state.collectAsStateWithLifecycle()
 
     var currentChapterIndex by remember(novelId, initialChapterIndex) { mutableIntStateOf(initialChapterIndex) }
+    var loadedChapterIndex by remember(novelId) { mutableIntStateOf(-1) }
     var pendingRestoreParagraph by remember(novelId) { mutableStateOf<Int?>(null) }
     var chapterTitle by remember { mutableStateOf("Loading…") }
     var chapterId by remember { mutableStateOf("") }
@@ -179,25 +187,51 @@ fun ReaderScreen(
     var wordCount by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(true) }
     var loadError by remember { mutableStateOf<String?>(null) }
+    var browserCheckTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var showBrowserDialog by remember { mutableStateOf(false) }
     var reloadNonce by remember { mutableIntStateOf(0) }
     var autoAdvanceTts by remember { mutableStateOf(false) }
 
     var showHud by remember { mutableStateOf(false) }
-    var showAppearanceSheet by remember { mutableStateOf(false) }
+    var showAppearancePanel by remember { mutableStateOf(false) }
     var showAutoFixSheet by remember { mutableStateOf(false) }
     var showContentsSheet by remember { mutableStateOf(false) }
     var showTtsSheet by remember { mutableStateOf(false) }
+    var selectParagraphMode by remember { mutableStateOf(false) }
     var activeSleepMinutes by remember { mutableIntStateOf(0) }
 
-    // Teleprompter auto-scroll state (90Hz-safe withFrameNanos)
+    // Live-preview typography state (updates text INSTANTLY every drag frame!)
+    var liveFontSize by remember { mutableFloatStateOf(prefs.fontSizeSp) }
+    var liveLineHeight by remember { mutableFloatStateOf(prefs.lineHeightMultiplier) }
+    var liveParagraphGap by remember { mutableFloatStateOf(prefs.paragraphSpacingDp) }
+    var liveMargin by remember { mutableFloatStateOf(prefs.horizontalMarginDp) }
+    var liveScrollSpeed by remember { mutableFloatStateOf(prefs.autoScrollSpeed) }
+
+    LaunchedEffect(prefs.isLoaded, prefs.fontSizeSp) {
+        if (!showAppearancePanel) liveFontSize = prefs.fontSizeSp
+    }
+    LaunchedEffect(prefs.isLoaded, prefs.lineHeightMultiplier) {
+        if (!showAppearancePanel) liveLineHeight = prefs.lineHeightMultiplier
+    }
+    LaunchedEffect(prefs.isLoaded, prefs.paragraphSpacingDp) {
+        if (!showAppearancePanel) liveParagraphGap = prefs.paragraphSpacingDp
+    }
+    LaunchedEffect(prefs.isLoaded, prefs.horizontalMarginDp) {
+        if (!showAppearancePanel) liveMargin = prefs.horizontalMarginDp
+    }
+    LaunchedEffect(prefs.isLoaded, prefs.autoScrollSpeed) {
+        if (!showAppearancePanel) liveScrollSpeed = prefs.autoScrollSpeed
+    }
+
+    // Hold-to-scroll & Teleprompter auto-scroll state (90Hz-safe withFrameNanos)
+    var isHoldScrolling by remember { mutableStateOf(false) }
     var autoScrolling by remember { mutableStateOf(false) }
     var autoScrollPausedByTouch by remember { mutableStateOf(false) }
-    var autoScrollSpeed by remember { mutableFloatStateOf(prefs.autoScrollSpeed) }
     var speedPillExpanded by remember { mutableStateOf(true) }
     var lastSpeedTouchMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     // Left-edge brightness & Extra-Dim overlay (-0.72f..1.0f where <0 = black scrim alpha!)
-    var brightnessLevel by remember { mutableFloatStateOf(Float.NaN) } // NaN = system auto
+    var brightnessLevel by remember { mutableFloatStateOf(Float.NaN) }
     var showBrightnessHud by remember { mutableStateOf(false) }
     var brightnessLastTouchMs by remember { mutableLongStateOf(0L) }
 
@@ -224,10 +258,6 @@ fun ReaderScreen(
     val focusRequester = remember { FocusRequester() }
     val isUserDraggingList by listState.interactionSource.collectIsDraggedAsState()
 
-    LaunchedEffect(prefs.autoScrollSpeed) {
-        if (!autoScrolling) autoScrollSpeed = prefs.autoScrollSpeed
-    }
-
     val readerScheme = remember(prefs.readerThemeOverride, prefs.themeMode, prefs.dynamicColor) {
         when (prefs.readerThemeOverride) {
             "OBSIDIAN_INK" -> colorSchemeFor(AppThemeMode.OBSIDIAN_INK)
@@ -251,14 +281,16 @@ fun ReaderScreen(
         }
     }
     val fontStyle = if (prefs.readerFont == ReaderFontOption.CURSIVE) FontStyle.Italic else FontStyle.Normal
-    val letterSpacing = if (prefs.readerFont == ReaderFontOption.OPEN_SPACED) 0.55.sp else 0.1.sp
+    val letterSpacing = if (prefs.readerFont == ReaderFontOption.OPEN_SPACED) 0.55.sp else 0.08.sp
 
-    val bodyTextStyle = remember(fontFamily, fontStyle, prefs.fontSizeSp, prefs.lineHeightMultiplier, letterSpacing, prefs.textAlign, readerScheme.onBackground) {
+    val bodyTextStyle = remember(
+        fontFamily, fontStyle, liveFontSize, liveLineHeight, letterSpacing, prefs.textAlign, readerScheme.onBackground
+    ) {
         TextStyle(
             fontFamily = fontFamily,
             fontStyle = fontStyle,
-            fontSize = prefs.fontSizeSp.sp,
-            lineHeight = (prefs.fontSizeSp * prefs.lineHeightMultiplier).sp,
+            fontSize = liveFontSize.sp,
+            lineHeight = (liveFontSize * liveLineHeight).sp,
             letterSpacing = letterSpacing,
             color = readerScheme.onBackground,
             textAlign = if (prefs.textAlign == ReaderTextAlign.JUSTIFY) TextAlign.Justify else TextAlign.Start,
@@ -268,20 +300,19 @@ fun ReaderScreen(
     }
 
     // Immersive system bars synced with HUD & Reader dark/light contrast
-    DisposableEffect(showHud, isReaderDark) {
+    DisposableEffect(showHud, showAppearancePanel, isReaderDark) {
         val window = (context as? Activity)?.window
         if (window != null) {
             val ctrl = WindowCompat.getInsetsController(window, view)
             ctrl.isAppearanceLightStatusBars = !isReaderDark
             ctrl.isAppearanceLightNavigationBars = !isReaderDark
             ctrl.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            if (showHud) ctrl.show(WindowInsetsCompat.Type.systemBars())
+            if (showHud || showAppearancePanel) ctrl.show(WindowInsetsCompat.Type.systemBars())
             else ctrl.hide(WindowInsetsCompat.Type.systemBars())
         }
         onDispose { }
     }
 
-    // Restore system bars & brightness on exit + keep screen on + BroadcastReceivers
     DisposableEffect(prefs.keepScreenOn) {
         val window = (context as? Activity)?.window
         if (prefs.keepScreenOn) window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -310,7 +341,6 @@ fun ReaderScreen(
         onDispose {
             runCatching { context.unregisterReceiver(timeReceiver) }
             runCatching { context.unregisterReceiver(batteryReceiver) }
-            // Restore hardware brightness + log reading session on container.appScope (never cancelled!)
             (context as? Activity)?.window?.let { w ->
                 val lp = w.attributes
                 lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
@@ -326,7 +356,6 @@ fun ReaderScreen(
         }
     }
 
-    // Apply brightness hardware value when changed
     LaunchedEffect(brightnessLevel) {
         if (!brightnessLevel.isNaN()) {
             (context as? Activity)?.window?.let { w ->
@@ -337,7 +366,6 @@ fun ReaderScreen(
         }
     }
 
-    // Auto-hide brightness pill after 900ms
     LaunchedEffect(brightnessLastTouchMs, showBrightnessHud) {
         if (showBrightnessHud) {
             delay(900L)
@@ -345,7 +373,6 @@ fun ReaderScreen(
         }
     }
 
-    // Auto-minimize auto-scroll pill after 3s
     LaunchedEffect(lastSpeedTouchMs, autoScrolling) {
         if (autoScrolling) {
             speedPillExpanded = true
@@ -354,27 +381,40 @@ fun ReaderScreen(
         }
     }
 
-    // Load chapter content (keep visible text during live Auto-Fix tweak to prevent spinner flicker!)
+    // Load chapter content (spinner when switching chapters, seamless live refresh on Auto-Fix toggle)
     LaunchedEffect(novelId, currentChapterIndex, prefs.autoFixConfig, reloadNonce) {
-        val isFirstLoad = displayText.isEmpty()
-        if (isFirstLoad) loading = true
+        val switchingChapter = loadedChapterIndex != currentChapterIndex
+        if (switchingChapter || displayText.isEmpty()) loading = true
         loadError = null
+        browserCheckTarget = null
+
         val res = container.readerRepository.loadChapter(novelId, currentChapterIndex, prefs.autoFixConfig)
         res.onSuccess { loaded ->
+            val savedNovel = container.database.novelDao().getById(novelId)
             chapterId = loaded.chapter.id
             chapterTitle = loaded.chapter.title
             displayText = loaded.displayText
             autoFixReport = loaded.report
             wordCount = loaded.wordCount
             totalSessionWords += loaded.wordCount
-            // Restore saved paragraph index when opening the novel's last read chapter
+            val isFirstChapterLoad = loadedChapterIndex == -1
+            loadedChapterIndex = loaded.chapter.chapterIndex
+
             val restoreIdx = pendingRestoreParagraph
-                ?: if (novel?.lastReadChapterIndex == currentChapterIndex && isFirstLoad) novel?.lastReadParagraphIndex ?: 0 else null
+                ?: if (isFirstChapterLoad && savedNovel?.lastReadChapterIndex == loaded.chapter.chapterIndex) {
+                    savedNovel.lastReadParagraphIndex
+                } else 0
             pendingRestoreParagraph = null
-            if (restoreIdx != null && restoreIdx > 0 && !prefs.pagedMode) {
-                listState.scrollToItem(restoreIdx.coerceAtLeast(0))
+
+            val paraCount = loaded.displayText.split(Regex("\\n\\s*\\n+")).count { it.isNotBlank() }
+            if (!prefs.pagedMode) {
+                // +1 accounts for the chapter header item at index 0
+                val targetItem = if (restoreIdx > 0) (restoreIdx + 1).coerceIn(0, paraCount) else 0
+                if (switchingChapter || restoreIdx > 0) {
+                    listState.scrollToItem(targetItem)
+                }
             }
-            container.readerRepository.saveProgress(novelId, loaded.chapter.id, loaded.chapter.chapterIndex, restoreIdx ?: 0, markRead = true)
+            container.readerRepository.saveProgress(novelId, loaded.chapter.id, loaded.chapter.chapterIndex, restoreIdx, markRead = true)
 
             if (autoAdvanceTts && loaded.displayText.isNotBlank()) {
                 autoAdvanceTts = false
@@ -388,6 +428,9 @@ fun ReaderScreen(
             }
         }.onFailure { e ->
             loadError = e.message ?: "Failed to load chapter"
+            if (e is BrowserCheckRequiredException) {
+                browserCheckTarget = e.targetUrl to e.sourceName
+            }
         }
         loading = false
     }
@@ -396,9 +439,9 @@ fun ReaderScreen(
         displayText.split(Regex("\\n\\s*\\n+")).map { it.trim() }.filter { it.isNotEmpty() }
     }
 
-    // Debounced scroll position persistence (so resuming lands right where you stopped!)
-    LaunchedEffect(chapterId, prefs.pagedMode) {
-        if (chapterId.isEmpty() || prefs.pagedMode) return@LaunchedEffect
+    // Debounced scroll position persistence (resumes right where you stopped!)
+    LaunchedEffect(chapterId, prefs.pagedMode, loadedChapterIndex) {
+        if (chapterId.isEmpty() || prefs.pagedMode || loadedChapterIndex != currentChapterIndex) return@LaunchedEffect
         snapshotFlow { listState.firstVisibleItemIndex }
             .distinctUntilChanged()
             .debounce(650L)
@@ -408,7 +451,6 @@ fun ReaderScreen(
             }
     }
 
-    // Pause TTS auto-follow immediately when user drags manually
     LaunchedEffect(isUserDraggingList) {
         if (isUserDraggingList && ttsState.isPlaying) ttsAutoFollow = false
         if (isUserDraggingList && autoScrolling) autoScrollPausedByTouch = true
@@ -418,18 +460,20 @@ fun ReaderScreen(
         }
     }
 
-    // 90 Hz / 120 Hz frame-rate-independent teleprompter Auto-Scroll via withFrameNanos!
-    LaunchedEffect(autoScrolling, autoScrollPausedByTouch, autoScrollSpeed, prefs.pagedMode) {
-        if (autoScrolling && !autoScrollPausedByTouch && !prefs.pagedMode) {
+    // 90 Hz / 120 Hz smooth Hold-to-Scroll & Teleprompter Auto-Scroll via withFrameNanos!
+    val scrollingActive = !prefs.pagedMode && (isHoldScrolling || (autoScrolling && !autoScrollPausedByTouch))
+    LaunchedEffect(scrollingActive, liveScrollSpeed) {
+        if (scrollingActive) {
             var lastNanos = withFrameNanos { it }
-            while (autoScrolling && !autoScrollPausedByTouch) {
+            while (scrollingActive) {
                 val now = withFrameNanos { it }
                 val dtSec = ((now - lastNanos) / 1_000_000_000f).coerceAtMost(0.05f)
                 lastNanos = now
-                val deltaPx = with(density) { autoScrollSpeed.dp.toPx() } * dtSec
+                val deltaPx = with(density) { liveScrollSpeed.dp.toPx() } * dtSec
                 val consumed = listState.scrollBy(deltaPx)
                 if (consumed < deltaPx * 0.1f && !listState.canScrollForward) {
                     autoScrolling = false
+                    isHoldScrolling = false
                     break
                 }
             }
@@ -440,29 +484,29 @@ fun ReaderScreen(
         highlights.filter { it.chapterIndex == currentChapterIndex }.associateBy { it.paragraphIndex }
     }
 
-    // Precompute Bionic strings once per chapter/toggle instead of every scroll frame!
     val renderedParagraphs = remember(paragraphs, prefs.bionicReading, readerScheme.onBackground) {
         if (prefs.bionicReading) paragraphs.map { formatBionic(it, readerScheme.onBackground) }
         else paragraphs.map { AnnotatedString(it) }
     }
 
-    // Compute exact TTS-spoken paragraph index
     val activeTtsParagraphIndex = remember(ttsState.isPlaying, ttsState.currentSentenceText, paragraphs) {
         if (!ttsState.isPlaying || ttsState.currentSentenceText.length < 4) -1
         else paragraphs.indexOfFirst { it.contains(ttsState.currentSentenceText.take(40)) }
     }
 
-    // Overflow-safe TextMeasurer Paged Mode pagination (zero text clipping!)
-    val effectiveMarginDp = prefs.horizontalMarginDp.coerceIn(10f, 40f)
-    val pages: List<List<PagedSlice>> = remember(paragraphs, viewportSize, bodyTextStyle, prefs.paragraphSpacingDp, effectiveMarginDp) {
-        if (viewportSize.width <= 0 || viewportSize.height <= 0 || paragraphs.isEmpty()) {
+    // Skip expensive TextMeasurer pagination completely when in Scroll Mode!
+    val effectiveMarginDp = liveMargin.coerceIn(6f, 42f)
+    val pages: List<List<PagedSlice>> = remember(
+        prefs.pagedMode, paragraphs, viewportSize, bodyTextStyle, liveParagraphGap, effectiveMarginDp
+    ) {
+        if (!prefs.pagedMode || viewportSize.width <= 0 || viewportSize.height <= 0 || paragraphs.isEmpty()) {
             listOf(emptyList())
         } else {
             val horizPx = with(density) { (effectiveMarginDp * 2f).dp.toPx().toInt() }
             val maxW = (viewportSize.width - horizPx).coerceAtLeast(200).coerceAtMost(with(density) { 680.dp.toPx().toInt() })
             val vertChromePx = with(density) { 92.dp.toPx().toInt() }
             val maxH = (viewportSize.height - vertChromePx).coerceAtLeast(220)
-            val gapPx = with(density) { prefs.paragraphSpacingDp.dp.toPx().toInt() }
+            val gapPx = with(density) { liveParagraphGap.dp.toPx().toInt() }
 
             val out = mutableListOf<List<PagedSlice>>()
             var curPage = mutableListOf<PagedSlice>()
@@ -518,15 +562,13 @@ fun ReaderScreen(
         }
     }
 
-    val totalPagerPages = pages.size + 1 // +1 virtual End-of-Chapter card!
+    val totalPagerPages = pages.size + 1
     val pagerState = rememberPagerState(pageCount = { totalPagerPages })
 
-    // Reset pager when switching chapter
     LaunchedEffect(currentChapterIndex, prefs.pagedMode) {
         if (prefs.pagedMode) pagerState.scrollToPage(0)
     }
 
-    // TTS auto-scroll tracking in Scroll Mode & Paged Mode
     LaunchedEffect(activeTtsParagraphIndex, ttsAutoFollow) {
         if (activeTtsParagraphIndex >= 0 && ttsAutoFollow && ttsState.isPlaying) {
             if (prefs.pagedMode) {
@@ -546,7 +588,7 @@ fun ReaderScreen(
             ((pagerState.currentPage + 1).toFloat() / pages.size.coerceAtLeast(1)).coerceIn(0f, 1f)
         } else {
             val total = paragraphs.size.coerceAtLeast(1)
-            (listState.firstVisibleItemIndex.toFloat() / total).coerceIn(0f, 1f)
+            ((listState.firstVisibleItemIndex - 1).coerceAtLeast(0).toFloat() / total).coerceIn(0f, 1f)
         }
     }
     LaunchedEffect(chProgress) {
@@ -560,10 +602,11 @@ fun ReaderScreen(
     val jumpToChapter: (Int, Int) -> Unit = { idx, pIdx ->
         container.ttsController.stop()
         autoScrolling = false
+        isHoldScrolling = false
         pendingRestoreParagraph = pIdx
         currentChapterIndex = idx.coerceIn(0, (totalChapters - 1).coerceAtLeast(0))
-        scope.launch {
-            if (!prefs.pagedMode) listState.scrollToItem(pIdx.coerceAtLeast(0))
+        if (!prefs.pagedMode && idx == loadedChapterIndex) {
+            scope.launch { listState.scrollToItem((pIdx + 1).coerceIn(0, paragraphs.size)) }
         }
     }
 
@@ -599,7 +642,7 @@ fun ReaderScreen(
                     else -> false
                 }
             }
-            // Left-edge vertical brightness swipe (with strict slope guard so HorizontalPager & Back never conflict!)
+            // Left-edge vertical brightness swipe
             .pointerInput(Unit) {
                 val edgeWidthPx = 42.dp.toPx()
                 val touchSlop = viewConfiguration.touchSlop
@@ -620,7 +663,7 @@ fun ReaderScreen(
                                 draggingBrightness = true
                                 if (brightnessLevel.isNaN()) brightnessLevel = 0.5f
                             } else if (abs(delta.x) > touchSlop) {
-                                break // Let Android back or HorizontalPager own horizontal drag
+                                break
                             }
                         }
                         if (draggingBrightness) {
@@ -634,7 +677,6 @@ fun ReaderScreen(
                 }
             }
     ) {
-        // Main reading canvas
         when {
             loading -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = readerScheme.primary)
@@ -646,10 +688,17 @@ fun ReaderScreen(
                     .padding(28.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(loadError!!, color = readerScheme.onBackground, textAlign = TextAlign.Center)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Button(onClick = { reloadNonce++ }) { Text("Retry") }
+                        if (browserCheckTarget != null) {
+                            Button(onClick = { showBrowserDialog = true }) {
+                                Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Verify in Browser")
+                            }
+                        }
                         TextButton(onClick = onBack) { Text("Back") }
                     }
                 }
@@ -660,7 +709,6 @@ fun ReaderScreen(
                     modifier = Modifier.fillMaxSize()
                 ) { pageIdx ->
                     if (pageIdx >= pages.size) {
-                        // Virtual End-of-Chapter Transition Card!
                         EndOfChapterCard(
                             chapterTitle = chapterTitle,
                             hasNext = currentChapterIndex < totalChapters - 1,
@@ -680,7 +728,7 @@ fun ReaderScreen(
                         ) {
                             Column(
                                 modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(prefs.paragraphSpacingDp.dp)
+                                verticalArrangement = Arrangement.spacedBy(liveParagraphGap.dp)
                             ) {
                                 pages[pageIdx].forEach { slice ->
                                     val hl = chapterHighlights[slice.globalParagraphIndex]
@@ -700,7 +748,10 @@ fun ReaderScreen(
                                             .clip(RoundedCornerShape(6.dp))
                                             .background(bg)
                                             .combinedClickable(
-                                                onClick = { showHud = !showHud },
+                                                onClick = {
+                                                    if (showAppearancePanel) showAppearancePanel = false
+                                                    else showHud = !showHud
+                                                },
                                                 onLongClick = {
                                                     dictResult = null; dictError = null
                                                     activeParagraph = slice.globalParagraphIndex to paragraphs.getOrElse(slice.globalParagraphIndex) { slice.text }
@@ -714,7 +765,88 @@ fun ReaderScreen(
                 }
             }
             else -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                // SCROLL MODE (DEFAULT): Tap toggles HUD menus; Tap-and-Hold smoothly scrolls at 90Hz!
+                val curHoldToScroll by rememberUpdatedState(prefs.holdToScroll)
+                val curShowHud by rememberUpdatedState(showHud)
+                val curShowAppearance by rememberUpdatedState(showAppearancePanel)
+                val curAutoScrolling by rememberUpdatedState(autoScrolling)
+                val curSelectParagraph by rememberUpdatedState(selectParagraphMode)
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(Unit) {
+                            val edgeWidthPx = 42.dp.toPx()
+                            val touchSlop = viewConfiguration.touchSlop
+                            val holdThresholdMs = 220L
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                if (curSelectParagraph) return@awaitEachGesture
+                                val downTime = System.currentTimeMillis()
+                                var moved = false
+                                var holdTriggered = false
+
+                                val holdJob = if (
+                                    curHoldToScroll &&
+                                    !curShowHud &&
+                                    !curShowAppearance &&
+                                    !curAutoScrolling &&
+                                    down.position.x > edgeWidthPx
+                                ) {
+                                    scope.launch {
+                                        delay(holdThresholdMs)
+                                        if (!moved) {
+                                            holdTriggered = true
+                                            isHoldScrolling = true
+                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        }
+                                    }
+                                } else null
+
+                                var lastUpConsumed = false
+                                try {
+                                    while (true) {
+                                        val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                        val dist = (change.position - down.position).getDistance()
+                                        if (!moved && dist > touchSlop) {
+                                            moved = true
+                                            holdJob?.cancel()
+                                        }
+                                        if (holdTriggered && change.pressed) {
+                                            change.consume()
+                                        }
+                                        if (!change.pressed) {
+                                            if (holdTriggered) {
+                                                change.consume()
+                                                lastUpConsumed = true
+                                            } else {
+                                                val finalEvent = awaitPointerEvent(pass = PointerEventPass.Final)
+                                                lastUpConsumed = finalEvent.changes.firstOrNull { it.id == down.id }?.isConsumed == true
+                                            }
+                                            break
+                                        }
+                                    }
+                                } finally {
+                                    holdJob?.cancel()
+                                    if (holdTriggered) isHoldScrolling = false
+                                }
+
+                                val elapsed = System.currentTimeMillis() - downTime
+                                if (!holdTriggered && !moved && !lastUpConsumed && elapsed < 320L) {
+                                    when {
+                                        curShowAppearance -> showAppearancePanel = false
+                                        curAutoScrolling -> {
+                                            lastSpeedTouchMs = System.currentTimeMillis()
+                                            speedPillExpanded = !speedPillExpanded
+                                        }
+                                        else -> showHud = !showHud
+                                    }
+                                }
+                            }
+                        },
+                    contentAlignment = Alignment.TopCenter
+                ) {
                     LazyColumn(
                         state = listState,
                         modifier = Modifier
@@ -724,25 +856,25 @@ fun ReaderScreen(
                         contentPadding = PaddingValues(
                             start = effectiveMarginDp.dp,
                             end = effectiveMarginDp.dp,
-                            top = 48.dp,
-                            bottom = 96.dp
+                            top = if (selectParagraphMode) 82.dp else 44.dp,
+                            bottom = if (showAppearancePanel) 330.dp else 96.dp
                         ),
-                        verticalArrangement = Arrangement.spacedBy(prefs.paragraphSpacingDp.dp)
+                        verticalArrangement = Arrangement.spacedBy(liveParagraphGap.dp)
                     ) {
                         item(key = "header") {
-                            Column(modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+                            Column(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
                                 Text(
                                     text = chapterTitle,
-                                    fontFamily = FontFamily.Serif,
+                                    fontFamily = fontFamily,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = (prefs.fontSizeSp + 6f).sp,
-                                    lineHeight = (prefs.fontSizeSp + 12f).sp,
+                                    fontSize = (liveFontSize + 5f).sp,
+                                    lineHeight = (liveFontSize + 11f).sp,
                                     color = readerScheme.onBackground
                                 )
-                                Spacer(Modifier.height(6.dp))
+                                Spacer(Modifier.height(4.dp))
                                 val mins = (wordCount / 225f).toInt().coerceAtLeast(1)
                                 Text(
-                                    text = "$wordCount words · ~$mins min read" +
+                                    text = "$wordCount words · ~$mins min" +
                                         if (autoFixReport.totalFixes > 0) " · ${autoFixReport.totalFixes} auto-fixed" else "",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = readerScheme.onSurfaceVariant
@@ -754,7 +886,26 @@ fun ReaderScreen(
                             val bg = when {
                                 idx == activeTtsParagraphIndex -> readerScheme.primary.copy(alpha = 0.20f)
                                 hl != null -> runCatching { Color(android.graphics.Color.parseColor(hl.colorHex)).copy(alpha = 0.22f) }.getOrNull() ?: Color.Transparent
+                                selectParagraphMode -> readerScheme.surfaceContainerHighest.copy(alpha = 0.35f)
                                 else -> Color.Transparent
+                            }
+                            val pMod = when {
+                                selectParagraphMode -> Modifier.clickable {
+                                    dictResult = null; dictError = null
+                                    activeParagraph = idx to paragraphs[idx]
+                                    selectParagraphMode = false
+                                }
+                                !prefs.holdToScroll -> Modifier.combinedClickable(
+                                    onClick = {
+                                        if (showAppearancePanel) showAppearancePanel = false
+                                        else showHud = !showHud
+                                    },
+                                    onLongClick = {
+                                        dictResult = null; dictError = null
+                                        activeParagraph = idx to paragraphs[idx]
+                                    }
+                                )
+                                else -> Modifier
                             }
                             Text(
                                 text = styled,
@@ -763,20 +914,7 @@ fun ReaderScreen(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(6.dp))
                                     .background(bg)
-                                    .combinedClickable(
-                                        onClick = {
-                                            if (autoScrolling) {
-                                                lastSpeedTouchMs = System.currentTimeMillis()
-                                                speedPillExpanded = !speedPillExpanded
-                                            } else {
-                                                showHud = !showHud
-                                            }
-                                        },
-                                        onLongClick = {
-                                            dictResult = null; dictError = null
-                                            activeParagraph = idx to paragraphs[idx]
-                                        }
-                                    )
+                                    .then(pMod)
                                     .padding(horizontal = if (bg != Color.Transparent) 6.dp else 0.dp, vertical = if (bg != Color.Transparent) 3.dp else 0.dp)
                             )
                         }
@@ -797,16 +935,13 @@ fun ReaderScreen(
             }
         }
 
-        // Invisible 3-Zone Tap Overlay ONLY when HUD hidden & not auto-scrolling (zero double-tap lag!)
-        if (!showHud && !loading && loadError == null && !autoScrolling) {
-            Row(modifier = Modifier.fillMaxSize().padding(top = 48.dp, bottom = 44.dp)) {
+        // 3-Zone Tap Overlay ONLY in Paged Mode! (Never blocks Scroll Mode drag, hold-scroll, or EndOfChapter buttons)
+        if (prefs.pagedMode && !showHud && !showAppearancePanel && !loading && loadError == null) {
+            Row(modifier = Modifier.fillMaxSize().padding(top = 48.dp, bottom = 52.dp)) {
                 Box(modifier = Modifier.weight(0.26f).fillMaxHeight().clickable(
                     interactionSource = null, indication = null
                 ) {
-                    scope.launch {
-                        if (prefs.pagedMode) pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0))
-                        else listState.scrollBy(-viewportSize.height * 0.80f)
-                    }
+                    scope.launch { pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0)) }
                 })
                 Box(modifier = Modifier.weight(0.48f).fillMaxHeight().clickable(
                     interactionSource = null, indication = null
@@ -814,22 +949,47 @@ fun ReaderScreen(
                 Box(modifier = Modifier.weight(0.26f).fillMaxHeight().clickable(
                     interactionSource = null, indication = null
                 ) {
-                    scope.launch {
-                        if (prefs.pagedMode) pagerState.animateScrollToPage((pagerState.currentPage + 1).coerceAtMost(totalPagerPages - 1))
-                        else listState.scrollBy(viewportSize.height * 0.80f)
-                    }
+                    scope.launch { pagerState.animateScrollToPage((pagerState.currentPage + 1).coerceAtMost(totalPagerPages - 1)) }
                 })
             }
         }
 
-        // Extra-Dim bedtime software scrim (capped at 0.72f so screen is always recoverable!)
+        // Extra-Dim bedtime software scrim
         if (extraDimAlpha > 0f) {
             Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = extraDimAlpha)))
         }
 
-        // Subtle Always-On Reading Footer (fades out when HUD is open)
+        // Passage Pick Mode banner
         AnimatedVisibility(
-            visible = !showHud && !loading && loadError == null,
+            visible = selectParagraphMode,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 8.dp, start = 14.dp, end = 14.dp)
+        ) {
+            Surface(
+                color = readerScheme.primaryContainer,
+                contentColor = readerScheme.onPrimaryContainer,
+                shape = CircleShape,
+                shadowElevation = 6.dp
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.Highlight, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Tap a paragraph for Highlight / Define", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Spacer(Modifier.width(4.dp))
+                    TextButton(onClick = { selectParagraphMode = false }) {
+                        Text("Done", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        // Subtle Always-On Reading Footer
+        AnimatedVisibility(
+            visible = !showHud && !showAppearancePanel && !loading && loadError == null,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
@@ -859,6 +1019,24 @@ fun ReaderScreen(
             }
         }
 
+        // Hold-to-Scroll active indicator pill
+        AnimatedVisibility(
+            visible = isHoldScrolling,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 30.dp)
+        ) {
+            Surface(color = readerScheme.surfaceContainerHighest.copy(alpha = 0.88f), shape = CircleShape) {
+                Text(
+                    text = "Scrolling · ${liveScrollSpeed.toInt()} dp/s",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = readerScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                )
+            }
+        }
+
         // Floating Brightness HUD Pill
         AnimatedVisibility(
             visible = showBrightnessHud,
@@ -883,7 +1061,7 @@ fun ReaderScreen(
             }
         }
 
-        // Floating Auto-Scroll Teleprompter Speed Pill
+        // Floating Teleprompter Auto-Scroll Speed Pill
         AnimatedVisibility(
             visible = autoScrolling,
             enter = fadeIn(),
@@ -904,7 +1082,7 @@ fun ReaderScreen(
             ) {
                 if (!speedPillExpanded) {
                     Text(
-                        text = "▶ ${autoScrollSpeed.toInt()} dp/s",
+                        text = "▶ ${liveScrollSpeed.toInt()} dp/s",
                         style = MaterialTheme.typography.labelSmall,
                         color = readerScheme.onSurface,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
@@ -912,15 +1090,15 @@ fun ReaderScreen(
                 } else {
                     Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = {
-                            autoScrollSpeed = (autoScrollSpeed - 8f).coerceAtLeast(12f)
+                            liveScrollSpeed = (liveScrollSpeed - 8f).coerceAtLeast(15f)
                             lastSpeedTouchMs = System.currentTimeMillis()
-                            scope.launch { container.preferencesStore.updateAutoScrollSpeed(autoScrollSpeed) }
+                            scope.launch { container.preferencesStore.updateAutoScrollSpeed(liveScrollSpeed) }
                         }) { Icon(Icons.Rounded.Remove, contentDescription = "Slower", tint = readerScheme.onSurface) }
-                        Text("${autoScrollSpeed.toInt()} dp/s", style = MaterialTheme.typography.labelLarge, color = readerScheme.onSurface)
+                        Text("${liveScrollSpeed.toInt()} dp/s", style = MaterialTheme.typography.labelLarge, color = readerScheme.onSurface)
                         IconButton(onClick = {
-                            autoScrollSpeed = (autoScrollSpeed + 8f).coerceAtMost(200f)
+                            liveScrollSpeed = (liveScrollSpeed + 8f).coerceAtMost(220f)
                             lastSpeedTouchMs = System.currentTimeMillis()
-                            scope.launch { container.preferencesStore.updateAutoScrollSpeed(autoScrollSpeed) }
+                            scope.launch { container.preferencesStore.updateAutoScrollSpeed(liveScrollSpeed) }
                         }) { Icon(Icons.Rounded.Add, contentDescription = "Faster", tint = readerScheme.onSurface) }
                         IconButton(onClick = { autoScrolling = false }) {
                             Icon(Icons.Rounded.Close, contentDescription = "Stop auto-scroll", tint = readerScheme.error)
@@ -930,7 +1108,7 @@ fun ReaderScreen(
             }
         }
 
-        // "Back to Audio" anti-fight pill when user manually scrolls away during TTS
+        // "Back to Audio" anti-fight pill
         AnimatedVisibility(
             visible = ttsState.isPlaying && !ttsAutoFollow,
             modifier = Modifier
@@ -952,9 +1130,9 @@ fun ReaderScreen(
             }
         }
 
-        // Top Translucent HUD (with statusBarsPadding!)
+        // Top Translucent HUD
         AnimatedVisibility(
-            visible = showHud,
+            visible = showHud && !showAppearancePanel,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.TopCenter)
@@ -968,7 +1146,7 @@ fun ReaderScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = onBack) {
@@ -977,6 +1155,11 @@ fun ReaderScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(chapterTitle, style = MaterialTheme.typography.titleSmall, color = readerScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("Ch. ${currentChapterIndex + 1}/$totalChapters · Book ${"%.0f".format(bookPct)}%", style = MaterialTheme.typography.labelSmall, color = readerScheme.onSurfaceVariant)
+                    }
+                    if (!prefs.pagedMode) {
+                        IconButton(onClick = { showHud = false; selectParagraphMode = true }) {
+                            Icon(Icons.Rounded.Highlight, contentDescription = "Highlight / Define passage", tint = readerScheme.onSurface)
+                        }
                     }
                     IconButton(onClick = { showAutoFixSheet = true }) {
                         Icon(
@@ -1005,7 +1188,7 @@ fun ReaderScreen(
 
         // Bottom TTS Mini-Bar
         AnimatedVisibility(
-            visible = ttsState.isPlaying || ttsState.isPaused,
+            visible = (ttsState.isPlaying || ttsState.isPaused) && !showAppearancePanel,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
@@ -1046,9 +1229,9 @@ fun ReaderScreen(
             }
         }
 
-        // Bottom Reader HUD with Draggable Progress Scrubber + Checkpoint Undo!
+        // Bottom Reader HUD
         AnimatedVisibility(
-            visible = showHud,
+            visible = showHud && !showAppearancePanel,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter)
@@ -1060,7 +1243,6 @@ fun ReaderScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(top = 6.dp, bottom = 6.dp)) {
-                    // Checkpoint Undo Chip
                     checkpointParagraph?.let { cp ->
                         TextButton(
                             onClick = {
@@ -1080,7 +1262,6 @@ fun ReaderScreen(
                         }
                     }
 
-                    // Chapter Scrubber Row
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -1132,7 +1313,6 @@ fun ReaderScreen(
                         }
                     }
 
-                    // 5 Core Quick Actions
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -1144,14 +1324,13 @@ fun ReaderScreen(
                         IconButton(onClick = {
                             if (ttsState.isPlaying || ttsState.isPaused) {
                                 showTtsSheet = true
-                            } else if (displayText.isNotBlank()) {
+                            } else if (paragraphs.isNotEmpty()) {
                                 applyTtsPrefs(container, prefs)
                                 ttsAutoFollow = true
                                 val startIdx = if (prefs.pagedMode) {
                                     pages.getOrNull(pagerState.currentPage)?.firstOrNull()?.globalParagraphIndex ?: 0
                                 } else (listState.firstVisibleItemIndex - 1).coerceAtLeast(0)
-                                val fromText = paragraphs.drop(startIdx).joinToString("\n\n").ifBlank { displayText }
-                                container.ttsController.startReading(fromText, 0) {
+                                container.ttsController.startFromParagraph(paragraphs, startIdx) {
                                     if (currentChapterIndex < totalChapters - 1) {
                                         autoAdvanceTts = true
                                         currentChapterIndex++
@@ -1174,8 +1353,11 @@ fun ReaderScreen(
                         ) {
                             Icon(if (autoScrolling) Icons.Rounded.Pause else Icons.Rounded.FastForward, contentDescription = "Auto-scroll", tint = if (autoScrolling) readerScheme.primary else readerScheme.onSurface)
                         }
-                        IconButton(onClick = { showAppearanceSheet = true }) {
-                            Icon(Icons.Rounded.TextFields, contentDescription = "Appearance", tint = readerScheme.onSurface)
+                        IconButton(onClick = {
+                            showHud = false
+                            showAppearancePanel = true
+                        }) {
+                            Icon(Icons.Rounded.TextFields, contentDescription = "Live appearance settings", tint = readerScheme.primary)
                         }
                         IconButton(
                             onClick = {
@@ -1193,24 +1375,74 @@ fun ReaderScreen(
                 }
             }
         }
+
+        // Docked REAL-TIME Live Preview Appearance Panel (NO dark blocking scrim!)
+        AnimatedVisibility(
+            visible = showAppearancePanel,
+            enter = slideInVertically { it } + fadeIn(),
+            exit = slideOutVertically { it } + fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter)
+        ) {
+            ReaderAppearancePanel(
+                prefs = prefs,
+                liveFontSize = liveFontSize,
+                liveLineHeight = liveLineHeight,
+                liveParagraphGap = liveParagraphGap,
+                liveMargin = liveMargin,
+                liveScrollSpeed = liveScrollSpeed,
+                readerScheme = readerScheme,
+                onDismiss = { showAppearancePanel = false },
+                onUpdateTheme = { scope.launch { container.preferencesStore.updateReaderThemeOverride(it) } },
+                onUpdateFont = { scope.launch { container.preferencesStore.updateReaderFont(it) } },
+                onLiveFontSize = { liveFontSize = it },
+                onCommitFontSize = { v -> scope.launch { container.preferencesStore.updateFontSize(v) } },
+                onLiveLineHeight = { liveLineHeight = it },
+                onCommitLineHeight = { v -> scope.launch { container.preferencesStore.updateLineHeight(v) } },
+                onLiveParagraphGap = { liveParagraphGap = it },
+                onCommitParagraphGap = { v -> scope.launch { container.preferencesStore.updateParagraphSpacing(v) } },
+                onLiveMargin = { liveMargin = it },
+                onCommitMargin = { v -> scope.launch { container.preferencesStore.updateHorizontalMargin(v) } },
+                onLiveScrollSpeed = { liveScrollSpeed = it },
+                onCommitScrollSpeed = { v -> scope.launch { container.preferencesStore.updateAutoScrollSpeed(v) } },
+                onUpdateAlign = { scope.launch { container.preferencesStore.updateTextAlign(it) } },
+                onUpdatePaged = { scope.launch { container.preferencesStore.updatePagedMode(it) } },
+                onUpdateHoldToScroll = { scope.launch { container.preferencesStore.updateHoldToScroll(it) } },
+                onUpdateBionic = { scope.launch { container.preferencesStore.updateBionicReading(it) } },
+                onUpdateVolumeKeys = { scope.launch { container.preferencesStore.updateVolumeKeyPaging(it) } },
+                onUpdateKeepScreenOn = { scope.launch { container.preferencesStore.updateKeepScreenOn(it) } },
+                onResetDefault = {
+                    liveFontSize = 14f
+                    liveLineHeight = 1.42f
+                    liveParagraphGap = 10f
+                    liveMargin = 18f
+                    liveScrollSpeed = 64f
+                    scope.launch {
+                        container.preferencesStore.updateReaderFont(ReaderFontOption.SANS)
+                        container.preferencesStore.updateFontSize(14f)
+                        container.preferencesStore.updateLineHeight(1.42f)
+                        container.preferencesStore.updateParagraphSpacing(10f)
+                        container.preferencesStore.updateHorizontalMargin(18f)
+                        container.preferencesStore.updateTextAlign(ReaderTextAlign.LEFT)
+                        container.preferencesStore.updatePagedMode(false)
+                        container.preferencesStore.updateHoldToScroll(true)
+                        container.preferencesStore.updateAutoScrollSpeed(64f)
+                    }
+                    onMessage("Reset to QuickNovel default (14sp Sans)")
+                }
+            )
+        }
     }
 
-    if (showAppearanceSheet) {
-        ReaderAppearanceSheet(
-            prefs = prefs,
-            readerScheme = readerScheme,
-            onDismiss = { showAppearanceSheet = false },
-            onUpdateTheme = { scope.launch { container.preferencesStore.updateReaderThemeOverride(it) } },
-            onUpdateFont = { scope.launch { container.preferencesStore.updateReaderFont(it) } },
-            onUpdateFontSize = { scope.launch { container.preferencesStore.updateFontSize(it) } },
-            onUpdateLineHeight = { scope.launch { container.preferencesStore.updateLineHeight(it) } },
-            onUpdateParagraphSpacing = { scope.launch { container.preferencesStore.updateParagraphSpacing(it) } },
-            onUpdateMargin = { scope.launch { container.preferencesStore.updateHorizontalMargin(it) } },
-            onUpdateAlign = { scope.launch { container.preferencesStore.updateTextAlign(it) } },
-            onUpdatePaged = { scope.launch { container.preferencesStore.updatePagedMode(it) } },
-            onUpdateBionic = { scope.launch { container.preferencesStore.updateBionicReading(it) } },
-            onUpdateVolumeKeys = { scope.launch { container.preferencesStore.updateVolumeKeyPaging(it) } },
-            onUpdateKeepScreenOn = { scope.launch { container.preferencesStore.updateKeepScreenOn(it) } }
+    if (showBrowserDialog && browserCheckTarget != null) {
+        val (url, srcName) = browserCheckTarget!!
+        SourceBrowserDialog(
+            url = url,
+            sourceName = srcName,
+            onRetry = {
+                showBrowserDialog = false
+                reloadNonce++
+            },
+            onDismiss = { showBrowserDialog = false }
         )
     }
 
@@ -1283,6 +1515,23 @@ fun ReaderScreen(
                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 cm.setPrimaryClip(ClipData.newPlainText("VellumNovel Quote", pText))
                 onMessage("Copied to clipboard")
+            },
+            onShareQuote = {
+                val share = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, "“$pText”\n— $chapterTitle")
+                }
+                context.startActivity(Intent.createChooser(share, "Share quote"))
+            },
+            onReadFromHere = {
+                applyTtsPrefs(container, prefs)
+                ttsAutoFollow = true
+                container.ttsController.startFromParagraph(paragraphs, pIdx) {
+                    if (currentChapterIndex < totalChapters - 1) {
+                        autoAdvanceTts = true
+                        currentChapterIndex++
+                    }
+                }
             },
             onAddQuickReplaceRule = { find, replace ->
                 scope.launch {

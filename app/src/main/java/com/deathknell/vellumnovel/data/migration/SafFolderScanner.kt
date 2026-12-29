@@ -87,7 +87,7 @@ object SafFolderScanner {
                                 mime.contains("epub", ignoreCase = true) ||
                                 mime == "text/plain" ||
                                 mime == "application/json"
-                            if (supported && size > 0L && !name.startsWith(".")) {
+                            if (supported && size >= 0L && !name.startsWith(".")) {
                                 val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
                                 results.add(
                                     ScannedDoc(
