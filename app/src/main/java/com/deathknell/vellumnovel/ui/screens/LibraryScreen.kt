@@ -319,6 +319,9 @@ fun LibraryScreen(
             verticalArrangement = Arrangement.spacedBy(if (columns == 1) 0.dp else 16.dp),
             modifier = Modifier.weight(1f).fillMaxWidth()
         ) {
+            // The cover view already has space between its lines.
+            fun wide(key: String, visible: Boolean = true, content: @Composable () -> Unit) = fullWidth(key, if (columns == 1) 12.dp else 0.dp, visible, content)
+
             wide("import", importState.isActive || importState.summaryMessage != null) {
                 ImportCard(importState, container, onOpenImportHub)
             }
@@ -342,7 +345,7 @@ fun LibraryScreen(
             wide("titles", newTitles.isNotEmpty() && !selecting) {
                 Notice(
                     title = if (newTitles.size == 1) "1 title was tidied" else "%,d titles were tidied".format(Locale.US, newTitles.size),
-                    text = "Website names were taken off, like in \"${newTitles.first().after}\".",
+                    text = "Website names were taken off. \"${newTitles.first().before}\" is now \"${newTitles.first().after}\".",
                     actionLabel = "Put them back",
                     onAction = {
                         scope.launch {
@@ -564,10 +567,9 @@ fun LibraryScreen(
 internal fun canSaveOffline(book: NovelEntity) = !SourceNames.isOnPhone(book.sourceId) &&
     !SourceNames.isRetired(book.sourceId) && !isSavedOffline(book)
 
-private fun LazyGridScope.wide(key: String, visible: Boolean = true, content: @Composable () -> Unit) {
+private fun LazyGridScope.fullWidth(key: String, below: Dp, visible: Boolean = true, content: @Composable () -> Unit) {
     if (visible) item(key = key, span = { GridItemSpan(maxLineSpan) }, contentType = key) {
-        // In the cover view the grid already adds space between lines.
-        Box(modifier = Modifier.padding(bottom = 12.dp)) { content() }
+        Box(modifier = Modifier.padding(bottom = below)) { content() }
     }
 }
 
@@ -833,7 +835,9 @@ private fun ShelfPills(shelves: List<ShelfPill>, selected: Long, onSelect: (Long
         }
     ) {
         items(shelves, key = { it.id }) { shelf ->
-            Pill(shelf.name, selected = shelf.id == selected, onClick = { onSelect(shelf.id) }, count = shelf.count)
+            // The number of all books already stands right above.
+            val all = shelf.id == LibraryChoices.ALL_SHELVES
+            Pill(if (all) "All shelves" else shelf.name, selected = shelf.id == selected, onClick = { onSelect(shelf.id) }, count = if (all) null else shelf.count)
         }
     }
 }
@@ -1034,6 +1038,7 @@ private fun NothingHere(
         )
         Text(
             when {
+                search.isNotEmpty() && shelf == null && view == LibraryContentView.ALL -> "Check the spelling, or look for it in Discover."
                 search.isNotEmpty() -> "Only $place was searched."
                 filtered -> "No book in $place fits your filters."
                 view != LibraryContentView.ALL && unsorted -> "Some books are not sorted yet, so they only show under All."

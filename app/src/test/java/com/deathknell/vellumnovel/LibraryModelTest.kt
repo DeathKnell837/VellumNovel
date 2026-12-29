@@ -69,7 +69,7 @@ class LibraryModelTest {
 
     @Test
     fun factsArePlain() {
-        assertEquals("Chapter 48 of 186 · 25%", factsLine(books[0]))
+        assertEquals("Chapter 48 of 186", factsLine(books[0]))
         assertEquals("Not started · 1,457 chapters", factsLine(book("x", total = 1457)))
         assertEquals("Not started · 1 chapter", factsLine(book("x", total = 1)))
         assertEquals("Finished · 100 chapters", factsLine(books[3]))

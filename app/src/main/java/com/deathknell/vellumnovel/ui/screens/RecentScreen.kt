@@ -176,7 +176,7 @@ fun RecentScreen(
                         RecentRow(
                             book = found.novel,
                             line = found.summary,
-                            quietLine = null,
+                            quietLine = found.startsAt,
                             onClick = { onReadChapter(found.novel.id, found.first.chapterIndex) },
                             canRead = true,
                             onMenu = { menuBook = found.novel }
@@ -258,7 +258,7 @@ private fun RecentRow(book: NovelEntity, line: String, quietLine: String?, canRe
         Spacer(Modifier.width(16.dp))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(book.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (quietLine != null) {
                 Text(quietLine, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }

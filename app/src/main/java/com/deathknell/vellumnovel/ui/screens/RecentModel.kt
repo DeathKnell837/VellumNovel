@@ -19,7 +19,10 @@ data class NewChapters(val novel: NovelEntity, val chapters: List<RecentChapterU
 
     val summary: String
         get() = if (chapters.size == 1) first.chapterTitle.ifBlank { "Chapter ${first.chapterIndex + 1}" }
-        else "%,d new chapters, from chapter %,d".format(Locale.US, chapters.size, first.chapterIndex + 1)
+        else "%,d new chapters".format(Locale.US, chapters.size)
+
+    val startsAt: String?
+        get() = if (chapters.size == 1) null else "From chapter %,d".format(Locale.US, first.chapterIndex + 1)
 }
 
 fun dayLabel(day: LocalDate, today: LocalDate): String {

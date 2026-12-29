@@ -150,7 +150,7 @@ fun factsLine(book: NovelEntity): String {
         total <= 0 -> "No chapters yet"
         book.categoryId == Shelves.FINISHED -> "Finished · ${chaptersText(total)}"
         !book.wasOpened -> "Not started · ${chaptersText(total)}"
-        else -> (book.progressFraction * 100).toInt().let { if (it > 0) "$place · $it%" else place }
+        else -> place
     }
 }
 

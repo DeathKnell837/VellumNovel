@@ -42,7 +42,7 @@ class RecentModelTest {
         )
         assertEquals(listOf(2, 1), days.map { it.items.size })
         assertEquals(listOf(11, 12), days[0].items[0].chapters.map { it.chapterIndex })
-        assertEquals("2 new chapters, from chapter 12", days[0].items[0].summary)
+        assertEquals("2 new chapters, From chapter 12", days[0].items[0].run { "$summary, $startsAt" })
         assertEquals("Rain", days[0].items[1].summary)
     }
 }
