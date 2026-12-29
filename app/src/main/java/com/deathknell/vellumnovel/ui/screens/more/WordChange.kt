@@ -14,9 +14,13 @@ data class WordChange(
     val insideWords: Boolean = false,
     val sameCase: Boolean = false,
     val isPattern: Boolean = false,
-    val enabled: Boolean = true
+    val enabled: Boolean = true,
+    /** What a pattern was called in older versions, where it had a name of its own. */
+    val label: String = ""
 ) {
     private val cleanFind get() = if (isPattern) find else find.trim()
+
+    val name: String get() = label.takeIf { isPattern && it.isNotBlank() } ?: find
 
     /** What stops it from being saved, or null. Empty fields are not worth a message. */
     val problem: String?
@@ -41,7 +45,7 @@ data class WordChange(
         isRegex = isPattern || insideWords,
         ignoreCase = !sameCase,
         enabled = enabled,
-        label = cleanFind
+        label = if (isPattern && label.isNotBlank()) label else cleanFind
     )
 
     companion object {
@@ -55,11 +59,19 @@ data class WordChange(
                 insideWords = inside != null,
                 sameCase = !rule.ignoreCase,
                 isPattern = rule.isRegex && inside == null,
-                enabled = rule.enabled
+                enabled = rule.enabled,
+                label = rule.label.takeIf { rule.isRegex && inside == null && it != rule.pattern }.orEmpty()
             )
         }
 
-        /** "Shown as Lynn. In every book" */
+        /** Older versions put three examples in every library, switched off. The fixes do their work now. */
+        private val OLD_EXAMPLES = setOf("\\bch\\.\\s*(\\d+)", "`", "\\[(?:TL|TN):[^\\]]*\\]")
+
+        /** The reader's own changes, without the old examples nobody switched on. */
+        fun own(rules: List<ReplaceRuleEntity>): List<ReplaceRuleEntity> =
+            rules.filterNot { !it.enabled && it.novelId == null && it.pattern in OLD_EXAMPLES }
+
+        /** The line under a word change: what it does, then where. */
         fun line(rule: ReplaceRuleEntity, bookTitle: (String) -> String?): String {
             val what = if (rule.replacement.isBlank()) "Left out" else "Shown as ${rule.replacement}"
             val where = rule.novelId?.let { id -> bookTitle(id)?.let { "Only in $it" } ?: "Only in a book you removed" } ?: "In every book"

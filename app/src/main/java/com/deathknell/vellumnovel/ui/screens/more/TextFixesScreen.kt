@@ -65,7 +65,8 @@ private const val RULES_AT_FIRST = 6
 fun TextFixesScreen(container: AppContainer, onBack: () -> Unit, onMessage: (String) -> Unit) {
     val db = container.database
     val prefs by container.preferencesStore.preferencesFlow.collectAsStateWithLifecycle(initialValue = AppPreferences())
-    val rules by remember { db.replaceRuleDao().observeAll() }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val allRules by remember { db.replaceRuleDao().observeAll() }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val rules = remember(allRules) { WordChange.own(allRules) }
     val books by remember { db.novelDao().observeLibrary() }.collectAsStateWithLifecycle(initialValue = emptyList())
     val run by LibraryTextFixer.progress.collectAsStateWithLifecycle()
     val titles = remember(books) { books.associate { it.id to it.title } }
@@ -221,7 +222,7 @@ private fun FixKinds(config: AutoFixConfig, set: ((AutoFixConfig) -> AutoFixConf
 
 @Composable
 private fun RuleRow(rule: ReplaceRuleEntity, line: String, onOpen: () -> Unit, onSwitch: (Boolean) -> Unit) {
-    val word = WordChange.of(rule).find
+    val word = WordChange.of(rule).name
     ListRow(
         title = word,
         subtitle = line,
@@ -372,7 +373,7 @@ internal fun WordChangeForm(
     if (askDelete) {
         ConfirmDialog(
             title = "Remove this word change?",
-            text = "“${change.find}” shows as it is in the book again. The books themselves stay as they are.",
+            text = "“${change.name}” shows as it is in the book again. The books themselves stay as they are.",
             confirmLabel = "Remove",
             onConfirm = onDelete,
             onDismiss = { askDelete = false },

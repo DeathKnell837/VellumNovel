@@ -53,7 +53,8 @@ class PagesTest {
         val changes = listOf(
             WordChange(id = 3, find = "Lin", put = "Lynn"),
             WordChange(id = 4, find = "Lin", put = "", novelId = "b1", insideWords = true, sameCase = true, enabled = false),
-            WordChange(id = 5, find = "Lv\\.? (\\d+)", put = "Level $1", isPattern = true)
+            WordChange(id = 5, find = "Lv\\.? (\\d+)", put = "Level $1", isPattern = true),
+            WordChange(id = 6, find = "\\(.*?\\)", isPattern = true, label = "Notes in brackets")
         )
         for (c in changes) assertEquals(c, WordChange.of(c.toRule()))
         val (text, n) = WordSwaps.apply("Lin saw Linen. lin left.", listOf(changes[0].toRule()))
@@ -69,6 +70,14 @@ class PagesTest {
         assertNull(WordChange(find = "(open").problem)
         assertNotNull(WordChange(find = "(open", isPattern = true).problem)
         assertFalse(WordChange(find = "(a+)+b", isPattern = true).canSave)
+    }
+
+    @Test
+    fun hidesTheExamplesOfOlderVersionsUntilSomeoneUsedThem() {
+        val example = ReplaceRuleEntity(pattern = "`", replacement = "’", enabled = false)
+        val mine = ReplaceRuleEntity(pattern = "Lin", replacement = "Lynn", enabled = false)
+        assertEquals(listOf(mine), WordChange.own(listOf(example, mine)))
+        assertEquals(1, WordChange.own(listOf(example.copy(enabled = true))).size)
     }
 
     @Test

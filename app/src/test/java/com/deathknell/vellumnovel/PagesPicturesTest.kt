@@ -112,7 +112,13 @@ class PagesPicturesTest : PictureTestBase() {
         scroll(900)
         capture("pages_fixes_2")
         scroll(1200)
+        compose.onNodeWithText("Go back to the original text").performClick()
+        waitForText("Go back to the original text?")
+        compose.onNodeWithText("Go back").performClick()
+        waitForText("Your books show their original text.")
         capture("pages_fixes_3")
+        LibraryTextFixer.forgetEnd()
+        runBlocking { container.preferencesStore.updateAutoFixConfig { it.copy(autoFixEnabled = true) } }
         page(AppThemeMode.SEPIA_TEA) {
             SheetBody("Word change") {
                 WordChangeForm(WordChange(id = 1, find = "Ye Feng", put = "Leaf", novelId = ids[1]), DemoLibrary.title(1), {}, {}, {}, {})
@@ -168,7 +174,7 @@ class PagesPicturesTest : PictureTestBase() {
             db.novelDao().moveNovelsToCategory(ids.takeLast(4), Shelves.FINISHED)
         }
         page { StatsScreen(container, {}) }
-        waitForText("Most read")
+        waitForText("In numbers")
         capture("pages_stats")
         scroll(700)
         capture("pages_stats_2")
