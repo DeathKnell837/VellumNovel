@@ -78,6 +78,18 @@ interface NovelDao {
     @Query("DELETE FROM novels WHERE id = :novelId")
     suspend fun deleteById(novelId: String)
 
+    @Query("SELECT * FROM novels WHERE sourceId = 'local' AND inLibrary = 1 AND totalChapters = :chapters")
+    suspend fun getLocalByChapterCount(chapters: Int): List<NovelEntity>
+
+    @Query("UPDATE novels SET categoryId = 2 WHERE categoryId = 1 AND inLibrary = 1 AND lastReadAt = 0 AND lastReadChapterIndex = 0 AND lastReadParagraphIndex = 0")
+    suspend fun movePlannedOutOfReading(): Int
+
+    @Query("UPDATE novels SET title = :title WHERE id = :novelId")
+    suspend fun updateTitle(novelId: String, title: String)
+
+    @Query("UPDATE novels SET tagsCsv = :tagsCsv WHERE id = :novelId")
+    suspend fun updateTags(novelId: String, tagsCsv: String)
+
     @Query("SELECT COUNT(*) FROM novels")
     suspend fun countAll(): Int
 
@@ -111,6 +123,12 @@ interface ChapterDao {
 
     @Query("SELECT chapterIndex, title FROM chapters WHERE novelId = :novelId ORDER BY chapterIndex ASC")
     suspend fun getChapterTitlesOnce(novelId: String): List<ChapterTitleRef>
+
+    @Query("SELECT COUNT(*) FROM chapters WHERE novelId = :novelId AND isDownloaded = 1")
+    suspend fun countDownloaded(novelId: String): Int
+
+    @Query("SELECT chapterIndex FROM chapters WHERE novelId = :novelId AND isRead = 1")
+    suspend fun getReadIndices(novelId: String): List<Int>
 
     @Query("SELECT COUNT(*) FROM chapters WHERE novelId = :novelId")
     suspend fun countForNovel(novelId: String): Int

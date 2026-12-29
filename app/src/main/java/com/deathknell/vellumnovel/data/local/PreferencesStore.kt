@@ -140,6 +140,8 @@ data class AppPreferences(
     val updates: UpdatePrefs = UpdatePrefs(),
     /** Moves a book to Reading when it is opened and to Completed after its last chapter. */
     val autoShelves: Boolean = true,
+    /** Sort, shelf and filters of the library page, written by LibraryChoices. */
+    val libraryChoices: String = "",
     val isLoaded: Boolean = false
 )
 
@@ -192,6 +194,7 @@ class PreferencesStore(private val context: Context) {
         val UPDATE_WIFI_ONLY = booleanPreferencesKey("update_wifi_only")
         val UPDATE_NOTIFY = booleanPreferencesKey("update_notify")
         val AUTO_SHELVES = booleanPreferencesKey("auto_shelves")
+        val LIBRARY_CHOICES = stringPreferencesKey("library_choices")
         val DONE_ONCE = stringSetPreferencesKey("done_once")
 
         val TTS_SPEED = floatPreferencesKey("tts_speed")
@@ -239,6 +242,7 @@ class PreferencesStore(private val context: Context) {
             taste = readTaste(p),
             updates = readUpdates(p),
             autoShelves = p[Keys.AUTO_SHELVES] ?: true,
+            libraryChoices = p[Keys.LIBRARY_CHOICES] ?: "",
             isLoaded = true
         )
     }
@@ -303,6 +307,8 @@ class PreferencesStore(private val context: Context) {
     }
 
     suspend fun updateAutoShelves(enabled: Boolean) = context.vellumDataStore.edit { it[Keys.AUTO_SHELVES] = enabled }
+
+    suspend fun updateLibraryChoices(encoded: String) = context.vellumDataStore.edit { it[Keys.LIBRARY_CHOICES] = encoded }
 
     /** Runs [block] a single time in the life of the install, for one-off library repairs. */
     suspend fun runOnce(name: String, block: suspend () -> Unit) {
