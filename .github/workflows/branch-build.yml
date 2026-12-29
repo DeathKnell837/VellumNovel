@@ -30,7 +30,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.m2/repository
-          key: robolectric-4.14.1-33
+          key: robolectric-4.14.1-33-35
       - name: Build, test, take pictures
         run: bash ci/build.sh
       - name: Publish results to a side branch

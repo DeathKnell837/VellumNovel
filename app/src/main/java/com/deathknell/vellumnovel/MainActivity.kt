@@ -17,6 +17,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -108,9 +109,13 @@ class MainActivity : ComponentActivity() {
             val opening by container.care.opener.state.collectAsStateWithLifecycle()
             if (prefs.isLoaded) prefsReady = true
 
-            LaunchedEffect(prefs.themeMode.isDark) {
-                val style = if (prefs.themeMode.isDark) SystemBarStyle.dark(Color.TRANSPARENT)
-                else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+            val theme = prefs.themeFor(phoneIsDark = isSystemInDarkTheme())
+            LaunchedEffect(theme.isDark) {
+                val style = if (theme.isDark) {
+                    SystemBarStyle.dark(Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                }
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
 
@@ -137,7 +142,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            VellumNovelTheme(themeMode = prefs.themeMode, dynamicColor = prefs.dynamicColor) {
+            VellumNovelTheme(themeMode = theme, dynamicColor = prefs.dynamicColor) {
                 VellumNavGraph(
                     container = container,
                     hasAllFilesAccess = hasAllFilesAccess.value,

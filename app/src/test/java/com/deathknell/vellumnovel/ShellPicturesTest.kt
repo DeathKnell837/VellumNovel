@@ -17,7 +17,7 @@ class ShellPicturesTest : PictureTestBase() {
 
     @Test
     fun more() {
-        show(Routes.MORE) { MoreScreen(onOpen = {}) }
+        show(Routes.MORE) { MoreScreen(container, onOpen = {}) }
         capture("more")
     }
 
