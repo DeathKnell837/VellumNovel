@@ -92,10 +92,11 @@ android {
         unitTests.isReturnDefaultValues = true
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
-            it.systemProperty(
-                "vellum.captureScreenshots",
-                System.getProperty("vellum.captureScreenshots") ?: "false"
-            )
+            val capture = System.getProperty("vellum.captureScreenshots") == "true"
+            it.systemProperty("vellum.captureScreenshots", capture.toString())
+            if (!capture) {
+                it.exclude("**/ReadmeScreenshotCaptureTest*")
+            }
         }
     }
 }
