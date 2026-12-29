@@ -1,8 +1,10 @@
 package com.deathknell.vellumnovel
 
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import com.deathknell.vellumnovel.data.extensions.ExtensionPresets
 import com.deathknell.vellumnovel.data.extensions.ExtensionRepoParser
 import com.deathknell.vellumnovel.data.local.AppThemeMode
@@ -70,7 +72,7 @@ class SourcesPicturesTest : PictureTestBase() {
         page()
         waitForText("Scribble Hub wants")
         capture("sources_check")
-        compose.onNodeWithText("Add a feed", useUnmergedTree = true).performScrollTo()
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Add a feed"))
         capture("sources_check_end")
     }
 

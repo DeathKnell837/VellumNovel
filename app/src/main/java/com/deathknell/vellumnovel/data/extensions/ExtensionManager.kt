@@ -216,8 +216,9 @@ class ExtensionManager(
      */
     suspend fun addFromAddress(rawUrl: String): Result<AddedSource> = withContext(Dispatchers.IO) {
         runCatching {
-            val url = rawUrl.trim()
-            if (!looksLikeAddress(url)) throw PlainException(NOT_AN_ADDRESS)
+            val typed = rawUrl.trim()
+            if ('.' !in typed || typed.any { it.isWhitespace() }) throw PlainException(NOT_AN_ADDRESS)
+            val url = if (looksLikeAddress(typed)) typed else "https://$typed"
             val payload = httpClient.getString(url, sourceDisplayName = hostName(url), maxRetries = 1)
             if (payload.trimStart('\uFEFF', ' ', '\n', '\r').firstOrNull() in setOf('{', '[')) {
                 val index = ExtensionRepoParser.parseRepoPayload(payload, fallbackName = hostName(url)).getOrThrow()

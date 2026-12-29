@@ -16,7 +16,7 @@ data class SourceStatus(val mood: Mood, val text: String, val checked: String = 
             if (health.status == "HEALTHY") return SourceStatus(Mood.GOOD, "Works", at)
             if (health.status == "SLOW") return SourceStatus(Mood.GOOD, "Works, but slow", at)
             if (health.lastError == ResilientHttpClient.HEALTH_SITE_CHECK) {
-                return SourceStatus(Mood.WANTS_CHECK, "Needs you to open it once", at)
+                return SourceStatus(Mood.WANTS_CHECK, "Open it once", at)
             }
             val what = when (PlainError.Kind.entries.firstOrNull { it.name == health.lastError }) {
                 PlainError.Kind.SLOW -> "Took too long"
