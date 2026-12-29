@@ -152,7 +152,12 @@ class BackupPhoneTest {
         assertEquals(61, result.booksAdded)
         assertEquals(0, result.booksWaitingForFile)
         val after = everything(pathOnly)
-        for (table in tables) assertEquals(table, before[table], after[table])
+        for (table in tables) {
+            val gone = before.getValue(table) - after.getValue(table).toSet()
+            val other = after.getValue(table) - before.getValue(table).toSet()
+            assertTrue("$table: ${gone.take(2)} became ${other.take(2)}", gone.isEmpty() && other.isEmpty())
+            assertEquals(table, before[table], after[table])
+        }
         assertArrayEquals(cover, File(db.novelDao().getById(ids[1])!!.localCoverPath!!).readBytes())
         assertEquals("", db.customFeedDao().getAllOnce().single().password)
 
