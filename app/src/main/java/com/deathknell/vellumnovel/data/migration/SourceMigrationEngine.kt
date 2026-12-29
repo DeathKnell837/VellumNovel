@@ -358,7 +358,8 @@ object SourceMigrationEngine {
         private val lastIndex: Int
     ) {
         fun placeOf(oldIndex: Int): ChapterMatch =
-            places[oldIndex] ?: ChapterMatch(oldIndex.coerceIn(0, lastIndex), sure = false)
+            // A book without a chapter list has only its numbers to go by, so they are taken as they are.
+            places[oldIndex] ?: ChapterMatch(oldIndex.coerceIn(0, lastIndex), sure = places.isEmpty() && oldIndex <= lastIndex)
     }
 
     internal fun planMove(old: NovelEntity, oldRows: List<ChapterRow>, refs: List<RemoteChapterRef>): MovePlan {
@@ -369,7 +370,7 @@ object SourceMigrationEngine {
             val at = old.lastReadChapterIndex.coerceIn(0, lastIndex)
             return MovePlan(
                 readingIndex = at,
-                readingParagraph = 0,
+                readingParagraph = if (old.lastReadChapterIndex <= lastIndex) old.lastReadParagraphIndex else 0,
                 readIndexes = if (started) refs.map { it.index }.filter { it <= at }.toSet() else emptySet(),
                 textFrom = emptyMap(),
                 places = emptyMap(),

@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,6 +73,7 @@ import com.deathknell.vellumnovel.ui.screens.novel.linkTitle
 import com.deathknell.vellumnovel.ui.screens.novel.numberText
 import com.deathknell.vellumnovel.ui.theme.rememberCoverAuraColor
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -282,6 +284,15 @@ fun NovelDetailScreen(
         }
     }
 
+    // A move goes on after the reader leaves, and must not change the page they went to.
+    val onScreen = remember(novelId) { AtomicBoolean(true) }
+    DisposableEffect(novelId) { onDispose { onScreen.set(false) } }
+    fun openInstead(id: String) {
+        if (!onScreen.get()) return
+        onBack()
+        onOpenSimilarNovel(id)
+    }
+
     fun join(book: NovelEntity) {
         link = LinkStep.Joining
         // Not tied to the page, so leaving it can't stop the work halfway.
@@ -291,8 +302,7 @@ fun NovelDetailScreen(
                 joined.onSuccess {
                     link = null
                     onMessage("Joined. The book can be read now.")
-                    onBack()
-                    onOpenSimilarNovel(it.id)
+                    openInstead(it.id)
                 }.onFailure { link = LinkStep.Failed("The two could not be joined. Nothing was changed. Try again.") }
             }
         }
@@ -508,8 +518,7 @@ fun NovelDetailScreen(
             onMigrated = { moved ->
                 sheet = null
                 // The old page has nothing to show any more, so the new one takes its place.
-                onBack()
-                onOpenSimilarNovel(moved.id)
+                openInstead(moved.id)
             },
             onDismiss = { sheet = null },
             onMessage = onMessage

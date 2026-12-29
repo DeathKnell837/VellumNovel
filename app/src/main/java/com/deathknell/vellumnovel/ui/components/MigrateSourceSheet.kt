@@ -281,7 +281,7 @@ internal fun Compare(label: String, now: String, after: String, isHead: Boolean 
     val style = if (isHead) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyLarge
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(label, style = style, color = quiet, modifier = Modifier.width(with(LocalDensity.current) { 74.sp.toDp() }))
+        Text(label, style = style, color = quiet, modifier = Modifier.width(with(LocalDensity.current) { 84.sp.toDp() }))
         Text(now, style = style, color = if (isHead) quiet else MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
         Text(after, style = style, color = if (isHead) quiet else MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
     }
