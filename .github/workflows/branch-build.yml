@@ -39,11 +39,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash ci/publish.sh build
 
+  # Runs beside the build job, not after it: it makes its own release builds.
   phone:
-    needs: build
     if: contains(github.event.head_commit.message, '[phone]')
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -56,10 +56,32 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      # The built apps are kept, so a change in ci/ alone does not build them again.
+      - id: old
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/phone/apks/old
+          key: phone-old-v1.4.0-1
+      - id: new
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/phone/apks/new
+          key: phone-new-${{ hashFiles('app/src/main/**', 'app/src/preview/**', 'app/*.kts', 'app/*.pro', 'app/*.p12', '*.kts', 'gradle/**', 'gradle.properties') }}
       - name: Run on an Android 13 phone at 720x1612
-        env:
-          GH_TOKEN: ${{ github.token }}
+        timeout-minutes: 70
         run: bash ci/phone.sh
+      - uses: actions/cache/save@v4
+        if: always() && steps.old.outputs.cache-hit != 'true'
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/phone/apks/old
+          key: phone-old-v1.4.0-1
+      - uses: actions/cache/save@v4
+        if: always() && steps.new.outputs.cache-hit != 'true'
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/phone/apks/new
+          key: ${{ steps.new.outputs.cache-primary-key }}
       - name: Publish results to a side branch
         if: always()
         env:
