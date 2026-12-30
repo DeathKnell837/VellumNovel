@@ -104,6 +104,11 @@ internal val HELP: List<Pair<String, List<HelpItem>>> = listOf(
             "Open Sources", Routes.SOURCES
         ),
         HelpItem(
+            "What is a repository?",
+            "A list of plugins that other people keep, and each plugin reads one site. The app comes with none. Paste the link of one made for LNReader, then pick the plugins you want. A plugin can't see your library or your files. Backups don't hold plugins, so add them again on a new phone.",
+            "Open Sources", Routes.SOURCES
+        ),
+        HelpItem(
             "A chapter does not load",
             "First see if you are online. If other chapters of the site don't load either, its check may be waiting for you, or the site is down. Chapters you saved before always open.",
             "Open Sources", Routes.SOURCES

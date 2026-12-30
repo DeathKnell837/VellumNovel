@@ -66,7 +66,8 @@ class StorageCare(
     /** True while files are coming in, when the import's own temporary files are in use. */
     private val importRunning: () -> Boolean,
     /** Novels a clean up has hidden and can still bring back. Their text is not left over yet. */
-    private val keepForUndo: () -> Set<String> = { emptySet() }
+    private val keepForUndo: () -> Set<String> = { emptySet() },
+    private val pluginIds: () -> Set<String> = { emptySet() }
 ) {
     private val _report = MutableStateFlow<StorageReport?>(null)
     val report: StateFlow<StorageReport?> = _report.asStateFlow()
@@ -108,7 +109,7 @@ class StorageCare(
     }
 
     private suspend fun onlineNovels(): List<String> {
-        val own = db.installedExtensionDao().getAllOnce().mapTo(HashSet()) { it.id }
+        val own = db.installedExtensionDao().getAllOnce().mapTo(HashSet()) { it.id } + pluginIds()
         return db.novelDao().getLibraryOnce().filter { canLoadAgain(it.sourceId, own) }.map { it.id }
     }
 

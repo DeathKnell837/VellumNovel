@@ -153,7 +153,7 @@ internal class DownloadQueue(
         try {
             tell(DownloadProgress(novelId, "Getting ready", 0, 1, isActive = true))
             val novel = db.novelDao().getById(novelId) ?: throw PlainException("This book isn't in the app anymore.")
-            val source = sources.requireOnline(novel.sourceId)
+            val source = sources.awaitOnline(novel.sourceId)
             val count = if (source.meta.id in SourceNames.CATALOGS) {
                 saveWholeBook(novel, source, config, tell)
             } else {

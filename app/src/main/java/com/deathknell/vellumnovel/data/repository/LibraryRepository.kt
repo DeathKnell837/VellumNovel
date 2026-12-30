@@ -107,7 +107,7 @@ class LibraryRepository(
     /** Returns how many chapters are new since the novel was first saved. */
     private suspend fun sync(current: NovelEntity): Int {
         val novelId = current.id
-        val source = sources.requireOnline(current.sourceId)
+        val source = sources.awaitOnline(current.sourceId)
         val details = source.loadDetails(current)
         details.richStats?.let { stats -> _richStats.update { it + (novelId to stats) } }
 

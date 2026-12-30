@@ -49,7 +49,7 @@ class PluginSource internal constructor(
         description = "Added plugin for ${site.toHttpUrlOrNull()?.host ?: site}",
         healthCheckUrl = site,
         webUrl = site,
-        iconUrl = plugin.iconUrl.takeIf(network::mayOpen).orEmpty(),
+        iconUrl = PluginPictures.marked(plugin.iconUrl.takeIf(network::mayOpen).orEmpty(), plugin.id),
         orderBys = sortFilter()?.let { f ->
             // The first one is what a list starts with.
             f.choices.sortedBy { it.value != (f.value as? JsonPrimitive)?.contentOrNull }.map { SourceFilterOption(it.label, "${f.key}=${it.value}") }
@@ -60,7 +60,7 @@ class PluginSource internal constructor(
     /** Everything the site can be asked for, for a full filter sheet. */
     val filters: List<PluginOption> get() = plugin.filters
 
-    /** Headers for this plugin's covers. Load them with [PluginNetwork.pictureClient]. */
+    /** Headers for this plugin's covers, see [PluginPictures]. */
     val pictureHeaders: Map<String, String> get() = plugin.pictureHeaders
 
     fun matchesHost(url: String): Boolean {
@@ -205,7 +205,7 @@ class PluginSource internal constructor(
 
     private fun picture(raw: String): String? {
         val url = if (raw.startsWith("http", ignoreCase = true)) raw else if (raw.isBlank()) return null else site.toHttpUrlOrNull()?.resolve(raw)?.toString()
-        return url?.takeIf(network::mayOpen)
+        return url?.takeIf(network::mayOpen)?.let { PluginPictures.marked(it, plugin.id) }
     }
 
     /**

@@ -37,7 +37,7 @@ object SourceNames {
         "opds" -> "Book catalog"
         "local" -> "On this phone"
         "tracked" -> "Needs a file"
-        else -> RETIRED[sourceId] ?: sourceId.removePrefix("ext_").split('_')
+        else -> RETIRED[sourceId] ?: sourceId.removePrefix("ext_js_").removePrefix("ext_").split('_')
             .filter { it.isNotBlank() }
             .joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
             .ifBlank { "Your source" }

@@ -11,6 +11,8 @@ import com.deathknell.vellumnovel.data.network.OfflineException
 import com.deathknell.vellumnovel.data.network.PlainError
 import com.deathknell.vellumnovel.data.network.PlainException
 import com.deathknell.vellumnovel.data.network.ResilientHttpClient
+import com.deathknell.vellumnovel.data.plugins.PluginManager
+import com.deathknell.vellumnovel.data.plugins.PluginSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,7 +42,8 @@ class SourceRegistry(
     private val installedExtensionDao: InstalledExtensionDao? = null,
     appScope: CoroutineScope? = null,
     /** Built-in sources the reader switched off. */
-    switchedOff: Flow<Set<String>> = flowOf(emptySet())
+    switchedOff: Flow<Set<String>> = flowOf(emptySet()),
+    private val plugins: PluginManager? = null
 ) {
     val scribbleHub = ScribbleHubSource(httpClient)
     val royalRoad = RoyalRoadSource(httpClient)
@@ -78,7 +81,8 @@ class SourceRegistry(
     init {
         appScope?.launch(Dispatchers.IO) {
             val extensions = installedExtensionDao?.observeAll() ?: flowOf(emptyList())
-            combine(extensions, customFeedDao.observeAll(), switchedOff) { entities, feeds, hidden ->
+            val pluginSources = plugins?.sources ?: flowOf(emptyList<PluginSource>())
+            combine(extensions, customFeedDao.observeAll(), switchedOff, pluginSources) { entities, feeds, hidden, _ ->
                 off = hidden
                 feedKinds = feeds.filter { it.enabled }.mapTo(HashSet()) { it.feedType.uppercase() }
                 apply(entities)
@@ -87,17 +91,19 @@ class SourceRegistry(
     }
 
     suspend fun refreshDynamicSources() {
-        val dao = installedExtensionDao ?: return
-        apply(dao.getAllOnce())
+        plugins?.loaded()
+        apply(installedExtensionDao?.getAllOnce().orEmpty())
     }
 
     @Synchronized
     private fun apply(entities: List<InstalledExtensionEntity>) {
         val mine = entities.mapNotNull { e -> ExtensionRepoParser.decodeSpec(e.specJson).getOrNull()?.let { e to DynamicJsonSource(it, httpClient) } }
-        added = mine.associate { (_, source) -> source.meta.id to source }
+        // Always the newest ones, whoever called.
+        val fromPlugins = plugins?.sources?.value.orEmpty()
+        added = mine.associate { (_, source) -> source.meta.id to source } + fromPlugins.associateBy { it.meta.id }
         _sourcesFlow.value = sites.filter { it.meta.id !in off } +
             listOfNotNull(rssSerial.takeIf { "RSS" in feedKinds }, opds.takeIf { "OPDS" in feedKinds }) +
-            mine.filter { (e, _) -> e.enabled }.map { it.second }
+            mine.filter { (e, _) -> e.enabled }.map { it.second } + fromPlugins.filter { it.plugin.enabled }
     }
 
     /** Finds a source by id, switched on or off. Null for books on the phone and for sources that are gone. */
@@ -117,6 +123,12 @@ class SourceRegistry(
         PlainError.Kind.SITE_GONE
     )
 
+    /** Like [requireOnline], but right after the app starts it first waits for the added sources to be known. */
+    suspend fun awaitOnline(sourceId: String): NovelSource {
+        if (byId(sourceId) == null) refreshDynamicSources()
+        return requireOnline(sourceId)
+    }
+
     fun routeUrl(input: String): String? {
         val trimmed = input.trim()
         val lower = trimmed.lowercase()
@@ -133,8 +145,7 @@ class SourceRegistry(
         if (builtIn != null) return builtIn
         if (trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true)) {
             return added.values
-                .filterIsInstance<DynamicJsonSource>()
-                .firstOrNull { it.matchesHost(trimmed) }
+                .firstOrNull { (it is DynamicJsonSource && it.matchesHost(trimmed)) || (it is PluginSource && it.matchesHost(trimmed)) }
                 ?.meta?.id
         }
         return null

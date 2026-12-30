@@ -2,7 +2,10 @@ package com.deathknell.vellumnovel.ui.screens.more
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -13,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import com.deathknell.vellumnovel.BuildConfig
@@ -39,7 +43,7 @@ private val WHATS_NEW = listOf(
     "Everything else" to "New pages for clean up, storage, new chapters, stats and help, in plain words."
 )
 
-private class Part(val name: String, val by: String, val apache: Boolean = true)
+private class Part(val name: String, val by: String, val apache: Boolean = true, val asset: Boolean = false)
 
 private val PARTS = listOf(
     Part("Android Jetpack and Compose", "The Android Open Source Project"),
@@ -47,6 +51,8 @@ private val PARTS = listOf(
     Part("Kotlin and its libraries", "JetBrains"),
     Part("OkHttp", "Square"),
     Part("Coil", "Coil Contributors"),
+    Part("quickjs-kt", "dokar3"),
+    Part("QuickJS and the plugin helpers", "Fabrice Bellard, Charlie Gordon, cheerio and others", asset = true),
     Part("jsoup", "Jonathan Hedley", apache = false)
 )
 
@@ -63,7 +69,9 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 @Composable
 fun AboutScreen(onBack: () -> Unit, onMessage: (String) -> Unit) {
     val browser = LocalUriHandler.current
+    val assets = LocalContext.current.assets
     var licence by remember { mutableStateOf(false) }
+    var helpers by remember { mutableStateOf(false) }
     val open: (String) -> Unit = { url ->
         runCatching { browser.openUri(url) }.onFailure { onMessage("No browser on this phone could open the page") }
     }
@@ -104,8 +112,8 @@ fun AboutScreen(onBack: () -> Unit, onMessage: (String) -> Unit) {
                         if (i > 0) RowDivider()
                         ListRow(
                             part.name,
-                            subtitle = "${part.by}\n${if (part.apache) "Apache License 2.0" else "MIT License"}",
-                            onClick = { if (part.apache) open(APACHE) else licence = true }
+                            subtitle = "${part.by}\n${if (part.asset) "Several open licences" else if (part.apache) "Apache License 2.0" else "MIT License"}",
+                            onClick = { if (part.asset) helpers = true else if (part.apache) open(APACHE) else licence = true }
                         )
                     }
                 }
@@ -113,6 +121,19 @@ fun AboutScreen(onBack: () -> Unit, onMessage: (String) -> Unit) {
         }
     }
 
+    if (helpers) {
+        VellumSheet("Licences of the plugin parts", { helpers = false }) {
+            // Long, so only the blocks on screen are drawn.
+            val blocks = remember {
+                listOf("QUICKJS.txt", "LICENSES.txt").flatMap { name ->
+                    runCatching { assets.open("plugin-libs/$name").bufferedReader().use { it.readText() } }.getOrDefault("").split(Regex("\\r?\\n\\s*\\r?\\n"))
+                }.filter { it.isNotBlank() }
+            }
+            LazyColumn(contentPadding = PaddingValues(horizontal = Dimens.Page, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(blocks) { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            }
+        }
+    }
     if (licence) {
         VellumSheet("Licence of jsoup", { licence = false }) {
             Text(

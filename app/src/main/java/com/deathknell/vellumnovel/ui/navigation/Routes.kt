@@ -20,6 +20,7 @@ object Routes {
     const val TASTE = "more/taste"
     const val ALREADY_READ = "more/taste/already-read"
     const val SOURCES = "more/sources"
+    const val PLUGIN_LIST = "more/sources/list/{listId}"
     const val UPDATE_CHECKS = "more/updates"
     const val BACKUP = "more/backup"
     const val STORAGE = "more/storage"
@@ -30,5 +31,6 @@ object Routes {
     const val ABOUT = "more/about"
 
     fun detail(novelId: String) = "detail/${Uri.encode(novelId)}"
+    fun pluginList(listId: String) = "more/sources/list/${Uri.encode(listId)}"
     fun reader(novelId: String, chapterIndex: Int) = "reader/${Uri.encode(novelId)}/$chapterIndex"
 }

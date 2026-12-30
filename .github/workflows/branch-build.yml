@@ -76,7 +76,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/phone/apks/new
-          key: phone-new-${{ hashFiles('app/src/main/**', 'app/src/preview/**', 'app/*.kts', 'app/*.pro', 'app/*.p12', '*.kts', 'gradle/**', 'gradle.properties') }}
+          key: phone-new-${{ hashFiles('app/src/main/**', 'jsengine/src/**', 'jsengine/*.kts', 'app/src/preview/**', 'app/*.kts', 'app/*.pro', 'app/*.p12', '*.kts', 'gradle/**', 'gradle.properties') }}
       - name: Run on an Android 13 phone at 720x1612
         timeout-minutes: 70
         run: bash ci/phone.sh

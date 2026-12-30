@@ -80,7 +80,7 @@ class PluginSourceTest {
             assertEquals(listOf("Caf\u00e9 & Sword", "Second"), books.map { it.title })
             assertEquals("/list?page=2&latest=false&order=views&done=false&in=&out=x", kit.seen.last().path)
             assertEquals(kit.url("books.test", "/novel/1"), books[0].sourceUrl)
-            assertEquals(kit.url("books.test", "/one.jpg"), books[0].coverUrl)
+            assertEquals(kit.url("books.test", "/one.jpg") + "#vellum-plugin=made", books[0].coverUrl)
             assertNull("a cover in the home network is dropped", books[1].coverUrl)
             assertTrue(books[0].id.startsWith("ext_js_made_"))
             assertEquals("ext_js_made", books[0].sourceId)

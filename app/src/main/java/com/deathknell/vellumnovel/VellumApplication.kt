@@ -23,6 +23,8 @@ import com.deathknell.vellumnovel.data.local.VellumDatabase
 import com.deathknell.vellumnovel.data.migration.BulkImportCoordinator
 import com.deathknell.vellumnovel.data.network.ResilientHttpClient
 import com.deathknell.vellumnovel.data.network.WebPageSites
+import com.deathknell.vellumnovel.data.plugins.PluginManager
+import com.deathknell.vellumnovel.data.plugins.PluginPictures
 import com.deathknell.vellumnovel.data.repository.LibraryRepository
 import com.deathknell.vellumnovel.data.repository.ReaderRepository
 import com.deathknell.vellumnovel.data.sources.SourceRegistry
@@ -63,12 +65,14 @@ class AppContainer(application: Application) {
     val httpClient: ResilientHttpClient = ResilientHttpClient(
         database.sourceHealthDao(), openedSites = WebPageSites(application)
     )
+    val plugins: PluginManager = PluginManager.create(application, httpClient, appScope)
     val sourceRegistry: SourceRegistry = SourceRegistry(
         httpClient = httpClient,
         customFeedDao = database.customFeedDao(),
         installedExtensionDao = database.installedExtensionDao(),
         appScope = appScope,
-        switchedOff = preferencesStore.preferencesFlow.map { it.sourcesOff }.distinctUntilChanged()
+        switchedOff = preferencesStore.preferencesFlow.map { it.sourcesOff }.distinctUntilChanged(),
+        plugins = plugins
     )
     val extensionManager: ExtensionManager = ExtensionManager(
         database, httpClient, sourceRegistry, appScope, application.filesDir.resolve("source_lists")
@@ -85,7 +89,8 @@ class AppContainer(application: Application) {
     val nsfwKinds: NsfwKinds = NsfwKinds(database, contentRatings, appScope)
     val novelEdits: NovelEdits = NovelEdits(preferencesStore).also { own -> libraryRepository.onDetailsWritten = { own.reapply(database, it) } }
     val readTitles: ReadTitleRepository = ReadTitleRepository(database, appScope)
-    val care: CareCenter = CareCenter(application, database, preferencesStore, libraryRepository, localBookImporter, bulkImportCoordinator, appScope)
+    val care: CareCenter = CareCenter(application, database, preferencesStore, libraryRepository, localBookImporter, bulkImportCoordinator, appScope,
+        pluginIds = { plugins.installed.value.mapTo(HashSet()) { it.sourceId } })
     val discover: DiscoverRepository by lazy {
         DiscoverRepository({ sourceRegistry.allSources }, application.cacheDir.resolve("discover"), appScope, sourceRegistry::byId)
     }
@@ -137,7 +142,7 @@ class VellumApplication : Application(), ImageLoaderFactory {
             .build()
 
         return ImageLoader.Builder(this)
-            .okHttpClient { coverOkHttp }
+            .callFactory(PluginPictures.loader(coverOkHttp, container.plugins))
             .memoryCache {
                 MemoryCache.Builder(this)
                     .maxSizePercent(0.22)

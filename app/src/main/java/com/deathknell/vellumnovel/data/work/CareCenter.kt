@@ -19,7 +19,9 @@ class CareCenter(
     library: LibraryRepository,
     importer: LocalBookImporter,
     imports: BulkImportCoordinator,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    /** The source ids of added plugins. */
+    pluginIds: () -> Set<String> = { emptySet() }
 ) {
     val state = CareState(context)
     val backups = BackupRunner(context, db, preferences, state, scope)
@@ -29,7 +31,8 @@ class CareCenter(
     val storage = StorageCare(
         context, db, scope,
         importRunning = { imports.state.value.isActive || opener.state.value is OpeningState.Working },
-        keepForUndo = { cleanup.undo.value?.hiddenIds.orEmpty() }
+        keepForUndo = { cleanup.undo.value?.hiddenIds.orEmpty() },
+        pluginIds = pluginIds
     )
     private val scheduler = CareScheduler(context)
 

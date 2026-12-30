@@ -67,6 +67,7 @@ import com.deathknell.vellumnovel.ui.screens.more.HelpScreen
 import com.deathknell.vellumnovel.ui.screens.more.MORE_IMPORT
 import com.deathknell.vellumnovel.ui.screens.more.MoreScreen
 import com.deathknell.vellumnovel.ui.screens.more.ReadingSettingsScreen
+import com.deathknell.vellumnovel.ui.screens.more.PluginListScreen
 import com.deathknell.vellumnovel.ui.screens.more.SourcesScreen
 import com.deathknell.vellumnovel.ui.screens.more.StatsScreen
 import com.deathknell.vellumnovel.ui.screens.more.StorageScreen
@@ -235,9 +236,14 @@ fun VellumNavGraph(
                                     container.sessionState.discoverAsk = DiscoverAsk.Site(id)
                                     nav.openDiscoverPage()
                                 },
-                                onPickSourceFile = onPickExtensionJsonFile
+                                onPickSourceFile = onPickExtensionJsonFile,
+                                onOpenPluginList = { nav.navigate(Routes.pluginList(it)) }
                             )
                         }
+                        composable(
+                            route = Routes.PLUGIN_LIST,
+                            arguments = listOf(navArgument("listId") { type = NavType.StringType })
+                        ) { entry -> PluginListScreen(container, entry.arguments?.getString("listId").orEmpty(), back, message) }
                         composable(Routes.UPDATE_CHECKS) { UpdateChecksScreen(container, back, message) }
                         composable(Routes.BACKUP) {
                             BackupScreen(container, back, message)

@@ -69,6 +69,8 @@ private sealed interface Open {
     data class Feed(val id: Long) : Open
     data class AddSource(val address: String = "") : Open
     data object AddFeed : Open
+    data class Plugin(val id: String) : Open
+    data object AddRepository : Open
 }
 
 @Composable
@@ -78,6 +80,7 @@ fun SourcesScreen(
     onMessage: (String) -> Unit,
     onOpenSource: (String) -> Unit,
     onPickSourceFile: () -> Unit,
+    onOpenPluginList: (String) -> Unit = {},
     online: () -> Boolean = { ResilientHttpClient.looksOnline() != false },
     now: Long = remember { System.currentTimeMillis() }
 ) {
@@ -89,6 +92,8 @@ fun SourcesScreen(
     val lists by container.extensionManager.observeRepos().collectAsStateWithLifecycle(initialValue = emptyList())
     val offered by container.extensionManager.catalogByRepo.collectAsStateWithLifecycle()
     val feeds by db.customFeedDao().observeAll().collectAsStateWithLifecycle(initialValue = emptyList())
+    val plugins by container.plugins.installed.collectAsStateWithLifecycle()
+    val pluginLists by container.plugins.lists.collectAsStateWithLifecycle()
     // Known here too, so a source shows up in the moment it is added.
     val active by registry.sourcesFlow.collectAsStateWithLifecycle()
 
@@ -135,7 +140,8 @@ fun SourcesScreen(
     }
 
     val myActive = remember(added, active) { added.filter { it.enabled }.mapNotNull { registry.byId(it.id) } }
-    val inUse = registry.sites.filter { it.meta.id !in prefs.sourcesOff } + myActive
+    val myPlugins = remember(plugins, active) { plugins.filter { it.enabled }.mapNotNull { registry.byId(it.sourceId) } }
+    val inUse = registry.sites.filter { it.meta.id !in prefs.sourcesOff } + myActive + myPlugins
     val wantsCheck = inUse.firstOrNull { statusOf(it.meta.id, true).mood == SourceStatus.Mood.WANTS_CHECK }
 
     BackPage(title = "Sources", onBack = onBack) {
@@ -227,6 +233,43 @@ fun SourcesScreen(
             }
         }
 
+        item(key = "plugins") {
+            Column {
+                SectionTitle("Plugins")
+                GroupCard {
+                    plugins.forEach { plugin ->
+                        registry.byId(plugin.sourceId)?.let { source ->
+                            SourceRow(
+                                source = source,
+                                on = plugin.enabled,
+                                status = statusOf(plugin.sourceId, plugin.enabled),
+                                busy = plugin.sourceId in checking,
+                                onOpen = { open = Open.Plugin(plugin.id) },
+                                onSwitch = { on -> scope.launch { container.plugins.setEnabled(plugin.id, on) } }
+                            )
+                            RowDivider()
+                        }
+                    }
+                    pluginLists.forEach { list ->
+                        val newer = remember(list, plugins) { container.plugins.updates(list).size }
+                        ListRow(
+                            title = list.title,
+                            subtitle = if (newer > 0) countOf(newer, "new version") else countOf(list.entries.size, "plugin") + " to pick from",
+                            icon = Icons.Rounded.FormatListBulleted,
+                            onClick = { onOpenPluginList(list.id) }
+                        )
+                        RowDivider()
+                    }
+                    ListRow(
+                        title = "Add a repository",
+                        subtitle = "Plugins made for LNReader, by link",
+                        icon = Icons.Rounded.Add,
+                        onClick = { open = Open.AddRepository }
+                    )
+                }
+            }
+        }
+
         item(key = "feeds") {
             Column {
                 SectionTitle("Feeds")
@@ -292,6 +335,42 @@ fun SourcesScreen(
                 )
             }
         }
+        is Open.Plugin -> {
+            val plugin = plugins.firstOrNull { it.id == o.id }
+            val source = plugin?.let { registry.byId(it.sourceId) }
+            if (plugin != null && source != null) {
+                SourceSheet(
+                    source = source,
+                    status = statusOf(plugin.sourceId, plugin.enabled),
+                    busy = plugin.sourceId in checking,
+                    on = plugin.enabled,
+                    onCheck = { check(listOf(source)) },
+                    onOpenSite = { close(); browser = source to (if (statusOf(plugin.sourceId, true).mood == SourceStatus.Mood.WANTS_CHECK) registry.checkPage(source) else source.meta.webUrl) },
+                    onBrowse = { close(); onOpenSource(plugin.sourceId) },
+                    onRemove = {
+                        close()
+                        scope.launch {
+                            container.plugins.remove(plugin.id)
+                            onMessage("${plugin.name} was removed")
+                        }
+                    },
+                    onDismiss = close
+                )
+            }
+        }
+        Open.AddRepository -> AddRepositorySheet(
+            onOpen = { link ->
+                try {
+                    Result.success(container.plugins.openLink(link).also { container.plugins.keepList(it) }.id)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Result.failure(e)
+                }
+            },
+            onOpened = { close(); onOpenPluginList(it) },
+            onDismiss = close
+        )
         is Open.SourceList -> lists.firstOrNull { it.id == o.id }?.let { list: ExtensionRepoEntity ->
             SourceListSheet(
                 list = list,

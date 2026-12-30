@@ -4,6 +4,7 @@ import android.content.Context
 import com.deathknell.vellumnovel.data.network.PlainError
 import com.deathknell.vellumnovel.data.network.PlainException
 import com.deathknell.vellumnovel.data.network.ResilientHttpClient
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -37,6 +38,7 @@ class PluginManager(
 ) {
     private val store = PluginStore(dir)
     private val change = Mutex()
+    private val first = CompletableDeferred<Unit>()
     private val repo = PluginRepo(network) { code -> about(code, null).entry("") }
 
     private val _installed = MutableStateFlow<List<InstalledPlugin>>(emptyList())
@@ -51,8 +53,17 @@ class PluginManager(
     val sources: StateFlow<List<PluginSource>> = _sources.asStateFlow()
 
     init {
-        scope.launch(Dispatchers.IO) { change.withLock { reload() } }
+        scope.launch(Dispatchers.IO) {
+            try {
+                change.withLock { reload() }
+            } finally {
+                first.complete(Unit)
+            }
+        }
     }
+
+    /** Waits until the plugins on this phone are known, which takes a moment after the app starts. */
+    suspend fun loaded() = first.await()
 
     fun source(sourceId: String): PluginSource? = _sources.value.firstOrNull { it.meta.id == sourceId }
 

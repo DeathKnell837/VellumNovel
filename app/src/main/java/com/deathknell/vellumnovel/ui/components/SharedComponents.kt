@@ -227,6 +227,7 @@ fun SourceBadge(sourceId: String, modifier: Modifier = Modifier, customLabel: St
         sourceId == "tracked" -> Triple("Tracked", Color(0xFFFFB74D), Color(0xFF7A4500))
         sourceId.startsWith("ext_") -> {
             val formatted = customLabel?.takeIf { it.isNotBlank() } ?: sourceId
+                .removePrefix("ext_js_")
                 .removePrefix("ext_")
                 .split('_')
                 .filter { it.isNotBlank() }
