@@ -653,12 +653,71 @@ class Run:
             raise Missing("; ".join(missed))
         return ", ".join(names)
 
+    def sources(self):
+        self.tab("more")
+        n = self.p.scroll_to(["text=Sources"])
+        self.p.tap_at(n.cx, n.cy)
+        self.p.wait(["text=Pinned sources only"])
+
+    def pins(self):
+        """Pins a source and asks for results from pinned ones only, then takes both back."""
+        self.sources()
+        self.p.tap(["desc=Pin Royal Road"])
+        self.p.wait(["desc=Unpin Royal Road"])
+        self.p.tap(["text=Pinned sources only"])
+        self.p.pause(1)
+        self.p.picture("new-pins")
+        self.home()
+        self.tab("discover")
+        self.p.pause(3)
+        self.p.picture("new-pins-discover")
+        self.home()
+        self.sources()
+        self.p.tap(["text=Pinned sources only"])
+        self.p.tap(["desc=Unpin Royal Road"])
+        self.p.wait(["desc=Pin Royal Road"])
+        self.home()
+        return "pinned, only that one asked, and back"
+
+    def many(self):
+        """Tests five made-up plugins at once and adds the ones that work. LNReader's own list is only opened. Needs the net."""
+        self.sources()
+        n = self.p.scroll_to(["text=Add another list"])
+        self.p.tap_at(n.cx, n.cy)
+        field = self.p.wait(["class=EditText"])
+        self.p.tap_at(field.cx, field.cy)
+        self.p.type(f"https://raw.githubusercontent.com/DeathKnell837/VellumNovel/{os.environ['GITHUB_SHA']}/ci/made-up/plugins.min.json")
+        self.p.tap(["text=Show its plugins"])
+        self.p.tap(["text=Add many at once"], 60)
+        self.p.tap(["text=Test 5 plugins"], 20)
+        self.p.pause(1)
+        self.p.picture("new-many-testing")
+        self.p.wait(["text=Add 2 plugins"], 120)
+        self.p.picture("new-many-results")
+        self.p.tap(["text=Add 2 plugins"])
+        self.p.wait(["text=Test these 3 again"], 60)
+        self.p.pause(1)
+        self.p.picture("new-many-added")
+        self.home()
+        self.sources()
+        n = self.p.scroll_to(["text=lnreader-plugins"])
+        self.p.tap_at(n.cx, n.cy)
+        self.p.wait(["text~^Name or site"], 90)
+        self.p.pause(1)
+        self.p.picture("new-list-built-in")
+        self.p.tap(["text=Add many at once"])
+        n = self.p.wait(["text~^Test [0-9]+ plugins"], 20)
+        self.p.pause(1)
+        self.p.picture("new-list-built-in-many")
+        self.home()
+        return "2 of 5 made-up plugins worked and were added; LNReader's list: " + n.text
+
     def plugins(self):
         """Pastes the link of a repository, adds a plugin for AO3 and lets the app try it down to a chapter. Needs the net."""
         self.tab("more")
         n = self.p.scroll_to(["text=Sources"])
         self.p.tap_at(n.cx, n.cy)
-        n = self.p.scroll_to(["text=Add a repository"])
+        n = self.p.scroll_to(["text=Add another list"])
         self.p.tap_at(n.cx, n.cy)
         field = self.p.wait(["class=EditText"])
         self.p.tap_at(field.cx, field.cy)
@@ -688,7 +747,7 @@ class Run:
         self.tab("more")
         n = self.p.scroll_to(["text=Sources"])
         self.p.tap_at(n.cx, n.cy)
-        self.p.scroll_to(["text=Archive Of Our Own"])  # the built-in one is written with a small "of"
+        self.p.scroll_to(["text=Archive Of Our Own"])
         self.p.picture("new-sources-plugins")
         self.home()
         return "added, and it read a chapter"
@@ -1121,7 +1180,9 @@ class Run:
         s("books from sites the old version read", self.retired, 300)
         s("a book that still needs its file", self.file_missing)
         s("NSFW categories", self.categories, 240)
-        s("a repository and one of its plugins", self.plugins, 420)
+        s("a list of plugins and one of them", self.plugins, 420)
+        s("many plugins at once", self.many, 420)
+        s("pinned sources", self.pins, 240)
 
         if os.environ.get("PHONE_SHORT"):  # only: does this update keep a library?
             self.write_speed()

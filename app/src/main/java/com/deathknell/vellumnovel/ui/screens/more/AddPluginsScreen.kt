@@ -51,7 +51,6 @@ import com.deathknell.vellumnovel.ui.components.Pill
 import com.deathknell.vellumnovel.ui.components.RowDivider
 import com.deathknell.vellumnovel.ui.components.SecondButton
 import com.deathknell.vellumnovel.ui.components.SectionTitle
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /** What the page for adding many plugins shows. */
@@ -144,7 +143,7 @@ fun AddPluginsScreen(container: AppContainer, listId: String, onBack: () -> Unit
             val chosen = ui.open.filter { it.id in ui.ticked }
             problem = null
             // The app's own scope: leaving the page doesn't leave half of them out.
-            val job = container.appScope.launch {
+            container.appScope.launch {
                 val failed = ArrayList<Pair<PluginEntry, Exception>>()
                 val count = plugins.installAll(chosen, list) { entry, e -> if (e != null) synchronized(failed) { failed += entry to e } }
                 plugins.installed.value.filter { p -> chosen.any { it.id == p.id } }
@@ -154,13 +153,6 @@ fun AddPluginsScreen(container: AppContainer, listId: String, onBack: () -> Unit
                     problem = failed.takeIf { it.isNotEmpty() }?.let { f ->
                         "${f.size} could not be added: ${f.take(3).joinToString(", ") { it.first.name }}${if (f.size > 3) " and more" else ""}. ${PlainError.of(f.first().second)}"
                     }
-                }
-            }
-            scope.launch {
-                try {
-                    job.join()
-                } catch (e: CancellationException) {
-                    throw e
                 }
             }
         }

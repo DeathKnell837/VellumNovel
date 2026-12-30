@@ -45,8 +45,8 @@ class DiscoverRepository(
     /** Finds a source also when it is switched off, for links the reader opens on purpose. */
     private val byId: (String) -> NovelSource? = { id -> allSources().firstOrNull { it.meta.id == id } },
     private val siteTimeout: Long = 40_000L,
-    private val now: () -> Long = System::currentTimeMillis,
-    private val pins: () -> Pins = { Pins() }
+    private val pins: () -> Pins = { Pins() },
+    private val now: () -> Long = System::currentTimeMillis
 ) {
     private val _picks = MutableStateFlow(PicksState())
     val picks: StateFlow<PicksState> = _picks.asStateFlow()
