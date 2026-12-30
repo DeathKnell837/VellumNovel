@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FormatListBulleted
@@ -40,7 +41,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.deathknell.vellumnovel.AppContainer
-import com.deathknell.vellumnovel.data.extensions.DynamicJsonSource
 import com.deathknell.vellumnovel.data.local.AppPreferences
 import com.deathknell.vellumnovel.data.local.CustomFeedEntity
 import com.deathknell.vellumnovel.data.local.ExtensionRepoEntity
@@ -159,7 +159,7 @@ fun SourcesScreen(
                     text = "Open it once, then come back.",
                     icon = Icons.Rounded.VerifiedUser,
                     actionLabel = "Open site",
-                    onAction = { browser = wantsCheck to wantsCheck.checkPage() }
+                    onAction = { browser = wantsCheck to registry.checkPage(wantsCheck) }
                 )
             }
         }
@@ -262,7 +262,7 @@ fun SourcesScreen(
                 busy = o.id in checking,
                 on = on,
                 onCheck = { check(listOf(source)) },
-                onOpenSite = { close(); browser = source to source.meta.webUrl },
+                onOpenSite = { close(); browser = source to (if (statusOf(o.id, true).mood == SourceStatus.Mood.WANTS_CHECK) registry.checkPage(source) else source.meta.webUrl) },
                 onBrowse = { close(); onOpenSource(o.id) },
                 onRemove = null,
                 onDismiss = close
@@ -278,7 +278,7 @@ fun SourcesScreen(
                     busy = o.id in checking,
                     on = mine.enabled,
                     onCheck = { check(listOf(source)) },
-                    onOpenSite = { close(); browser = source to source.meta.webUrl },
+                    onOpenSite = { close(); browser = source to (if (statusOf(o.id, true).mood == SourceStatus.Mood.WANTS_CHECK) registry.checkPage(source) else source.meta.webUrl) },
                     onBrowse = { close(); onOpenSource(o.id) },
                     onRemove = {
                         close()
@@ -325,7 +325,7 @@ fun SourcesScreen(
         }
         is Open.AddSource -> AddSourceSheet(
             startAddress = o.address,
-            onAdd = { container.extensionManager.addFromAddress(it) },
+            onAdd = { address, anyway -> container.extensionManager.addFromAddress(address, anyway) },
             onPickFile = { close(); onPickSourceFile() },
             onOneAdded = { close(); onMessage("$it was added") },
             onListAdded = { open = Open.SourceList(it) },
@@ -346,10 +346,6 @@ fun SourcesScreen(
         SourceBrowserDialog(url = url, sourceName = source.meta.displayName, onRetry = done, onDismiss = done)
     }
 }
-
-/** The page whose human check blocks the app. Only its own cookie helps. */
-private fun NovelSource.checkPage(): String =
-    if (this is DynamicJsonSource) meta.webUrl else meta.healthCheckUrl.ifBlank { meta.webUrl }
 
 internal val CustomFeedEntity.isCatalog: Boolean get() = feedType.equals("OPDS", ignoreCase = true)
 
@@ -400,6 +396,7 @@ internal fun StatusLine(status: SourceStatus, busy: Boolean) {
     val colors = MaterialTheme.colorScheme
     val icon = when (status.mood) {
         SourceStatus.Mood.GOOD -> Icons.Rounded.CheckCircle to colors.primary
+        SourceStatus.Mood.LIMITED -> Icons.Rounded.BookmarkBorder to colors.tertiary
         SourceStatus.Mood.WANTS_CHECK -> Icons.Rounded.VerifiedUser to colors.tertiary
         SourceStatus.Mood.BAD -> Icons.Rounded.ErrorOutline to colors.error
         SourceStatus.Mood.UNKNOWN -> null

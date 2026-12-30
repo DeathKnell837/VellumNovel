@@ -22,6 +22,7 @@ import com.deathknell.vellumnovel.data.local.PreferencesStore
 import com.deathknell.vellumnovel.data.local.VellumDatabase
 import com.deathknell.vellumnovel.data.migration.BulkImportCoordinator
 import com.deathknell.vellumnovel.data.network.ResilientHttpClient
+import com.deathknell.vellumnovel.data.network.WebPageSites
 import com.deathknell.vellumnovel.data.repository.LibraryRepository
 import com.deathknell.vellumnovel.data.repository.ReaderRepository
 import com.deathknell.vellumnovel.data.sources.SourceRegistry
@@ -59,7 +60,9 @@ class AppContainer(application: Application) {
     val sessionState: AppSessionState = AppSessionState()
     val database: VellumDatabase = VellumDatabase.getInstance(application)
     val preferencesStore: PreferencesStore = PreferencesStore(application)
-    val httpClient: ResilientHttpClient = ResilientHttpClient(database.sourceHealthDao())
+    val httpClient: ResilientHttpClient = ResilientHttpClient(
+        database.sourceHealthDao(), openedSites = WebPageSites(application)
+    )
     val sourceRegistry: SourceRegistry = SourceRegistry(
         httpClient = httpClient,
         customFeedDao = database.customFeedDao(),

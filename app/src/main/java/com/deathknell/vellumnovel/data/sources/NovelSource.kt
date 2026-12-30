@@ -70,7 +70,9 @@ data class RemoteNovelDetails(
     val chapters: List<RemoteChapterRef>,
     val richStats: NovelRichStats? = null,
     /** The site's own mature mark. Null when the site doesn't say. */
-    val mature: Boolean? = null
+    val mature: Boolean? = null,
+    /** The site says it only keeps track of chapters and has none to read. */
+    val trackingOnly: Boolean = false
 )
 
 /** What Discover asks a source for. A source does as much of it as the site allows. */

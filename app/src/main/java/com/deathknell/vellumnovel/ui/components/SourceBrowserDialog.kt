@@ -6,6 +6,7 @@ import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
@@ -38,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,7 +47,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.deathknell.vellumnovel.VellumApplication
+import com.deathknell.vellumnovel.data.network.OpenedSites
 import com.deathknell.vellumnovel.data.network.ResilientHttpClient
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.net.URI
 
 /**
@@ -75,6 +80,9 @@ internal fun SourceBrowserPage(url: String, sourceName: String, onDone: () -> Un
     var progress by remember { mutableIntStateOf(0) }
     var failed by remember { mutableStateOf(false) }
     var web by remember { mutableStateOf<WebView?>(null) }
+    // The site's normal page is there: no human check on it, and no error.
+    var normal by remember { mutableStateOf(false) }
+    val openedSites = (LocalContext.current.applicationContext as? VellumApplication)?.container?.httpClient?.openedSites
 
     DisposableEffect(Unit) {
         onDispose {
@@ -142,13 +150,28 @@ internal fun SourceBrowserPage(url: String, sourceName: String, onDone: () -> Un
                                 }
                             }
                             webViewClient = object : WebViewClient() {
+                                private var refused = false
+
                                 override fun onPageStarted(view: WebView?, newUrl: String?, favicon: Bitmap?) {
                                     failed = false
+                                    refused = false
+                                    normal = false
                                     if (!newUrl.isNullOrBlank()) address = newUrl
                                 }
 
                                 override fun onPageFinished(view: WebView?, finishedUrl: String?) {
                                     runCatching { CookieManager.getInstance().flush() }
+                                    val at = finishedUrl?.toHttpUrlOrNull() ?: return
+                                    if (refused || failed) return
+                                    view?.evaluateJavascript(OpenedSites.IS_CHECK_JS) { check ->
+                                        if (check != "false") return@evaluateJavascript
+                                        normal = true
+                                        openedSites?.opened(at)
+                                    }
+                                }
+
+                                override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, errorResponse: WebResourceResponse?) {
+                                    if (request?.isForMainFrame == true) refused = true
                                 }
 
                                 override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
@@ -185,7 +208,8 @@ internal fun SourceBrowserPage(url: String, sourceName: String, onDone: () -> Un
                     verticalArrangement = Arrangement.spacedBy(Dimens.Gap)
                 ) {
                     Text(
-                        "If the site asks, show that you're human. Once its normal page is there, tap Done.",
+                        if (normal) "The site let you in. Tap Done, and the app goes on from here."
+                        else "If the site asks, show that you're human. Once its normal page is there, tap Done.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

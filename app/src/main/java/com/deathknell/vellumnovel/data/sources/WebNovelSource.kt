@@ -170,6 +170,7 @@ class WebNovelSource(
 
     fun parseCatalogPage(html: String, base: NovelEntity): RemoteNovelDetails {
         val id = base.externalId
+        phoneData(html)?.let { return parsePhoneCatalog(it, base) }
         val book = bookData(html)
         val doc = Jsoup.parse(html, MAIN_URL)
         val chapters = parseCatalogFreeChaptersHtml(doc)
@@ -177,6 +178,11 @@ class WebNovelSource(
         if (book == null && chapters.isEmpty() && locked == 0) {
             throw PlainException("WebNovel sent a page the app can't read. Open the site to look at this novel there.")
         }
+        return bookDetails(book, chapters, locked, base)
+    }
+
+    private fun bookDetails(book: JsonObject?, chapters: List<RemoteChapterRef>, locked: Int, base: NovelEntity): RemoteNovelDetails {
+        val id = base.externalId
         val tagNames = tagNames(book?.get("tagInfos"))
         val category = book?.text("categoryName").orEmpty()
         val novel = base.copy(
@@ -239,11 +245,19 @@ class WebNovelSource(
     private suspend fun page(url: String, referer: String): String =
         httpClient.getString(url, meta.id, meta.displayName, headers = mapOf("Referer" to referer))
 
-    private suspend fun data(url: String, checkUrl: String): String = httpClient.getString(
-        url, meta.id, meta.displayName,
-        headers = mapOf("X-Requested-With" to "XMLHttpRequest", "Referer" to checkUrl),
-        checkUrl = checkUrl
-    )
+    /**
+     * Once a page of the site was opened, the site leaves a token on the phone and then answers 400 to
+     * every data request that doesn't name it. Its own pages add it the same way.
+     */
+    private suspend fun data(url: String, checkUrl: String): String {
+        val token = httpClient.cookie(url, "_csrfToken")
+        return httpClient.getString(
+            if (token == null) url else "$url&_csrfToken=${URLEncoder.encode(token, "UTF-8")}",
+            meta.id, meta.displayName,
+            headers = mapOf("X-Requested-With" to "XMLHttpRequest", "Referer" to checkUrl),
+            checkUrl = checkUrl
+        )
+    }
 
     private class CategoryList(val items: List<NovelEntity>, val categories: List<Long>, val isLast: Boolean)
 
@@ -289,9 +303,81 @@ class WebNovelSource(
 
     fun parseBrowseHtml(html: String): List<NovelEntity> = parseCards(html, ".j_category_wrapper li")
 
-    fun parseSearchHtml(html: String): List<NovelEntity> = parseCards(html, ".j_list_container li")
+    fun parseSearchHtml(html: String): List<NovelEntity> = parsePhoneList(html) ?: parseCards(html, ".j_list_container li")
 
-    fun parseTagHtml(html: String): List<NovelEntity> = parseCards(html, "li:has(> .g_book_item)")
+    fun parseTagHtml(html: String): List<NovelEntity> = parsePhoneList(html) ?: parseCards(html, "li:has(> .g_book_item)")
+
+    /**
+     * Phones are sent to m.webnovel.com, whose pages look different and carry all their facts as data.
+     * Null when the page is the one computers get.
+     */
+    private fun phoneData(html: String): JsonObject? {
+        val raw = Jsoup.parse(html).selectFirst("script#__NEXT_DATA__")?.data() ?: return null
+        return runCatching {
+            json.parseToJsonElement(raw).jsonObject.obj("props")?.obj("initialState")?.obj("entities")
+        }.getOrNull()
+    }
+
+    private fun parsePhoneList(html: String): List<NovelEntity>? {
+        val data = phoneData(html) ?: return null
+        val books = data.obj("books") ?: return emptyList()
+        val order = data.obj("searchResultList")?.values?.firstNotNullOfOrNull { (it as? JsonObject)?.obj("bookInfo")?.get("bookItems") as? JsonArray }
+            ?: data.obj("pageTag")?.values?.firstNotNullOfOrNull { (it as? JsonObject)?.get("items") as? JsonArray }
+            ?: return emptyList()
+        return order.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.mapNotNull { id ->
+            val b = books.obj(id) ?: return@mapNotNull null
+            val title = b.text("bookName").ifEmpty { return@mapNotNull null }
+            val tags = (b["tagInfo"] as? JsonArray).orEmpty().mapNotNull { t ->
+                ((t as? JsonPrimitive)?.contentOrNull ?: (t as? JsonObject)?.text("tagName"))?.ifBlank { null }
+            }.map(::readableTag)
+            NovelEntity(
+                id = "wn_$id",
+                sourceId = meta.id,
+                externalId = id,
+                title = title,
+                author = b.text("authorName").ifBlank { "Unknown Author" },
+                synopsis = b.text("description").replace("\r\n", "\n"),
+                coverUrl = "https://book-pic.webnovel.com/bookcover/$id?imageMogr2/thumbnail/300x",
+                tagsCsv = (listOf(b.text("categoryName")) + tags).filter { it.isNotBlank() }.distinct().joinToString(","),
+                status = "Ongoing",
+                totalChapters = b.int("chapterNum") ?: b.int("totalChapterNum") ?: 0,
+                rating = (b["totalScore"] as? JsonPrimitive)?.contentOrNull?.toFloatOrNull()?.coerceIn(0f, 5f) ?: 0f,
+                sourceUrl = "$MAIN_URL/book/$id"
+            )
+        }.distinctBy { it.id }
+    }
+
+    private fun parsePhoneCatalog(data: JsonObject, base: NovelEntity): RemoteNovelDetails {
+        val id = base.externalId
+        val book = data.obj("books")?.obj(id)
+        val all = data.obj("chapter")
+        val rows = (data.obj("catalog")?.obj(id)?.get("volumeItems") as? JsonArray).orEmpty()
+            .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+            .flatMap { v -> (data.obj("volume")?.obj(v)?.get("chapterItems") as? JsonArray).orEmpty() }
+            .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.distinct()
+            .mapNotNull { c -> all?.obj(c)?.let { c to it } }
+        if (book == null && rows.isEmpty()) {
+            throw PlainException("WebNovel sent a page the app can't read. Open the site to look at this novel there.")
+        }
+        // Free ones only. A chapter that doesn't say it is free counts as locked.
+        val free = rows.filter { (_, c) -> c.int("isVip") == 0 && c.int("isAuth") == 1 }
+        val chapters = free.mapIndexed { i, (c, row) ->
+            RemoteChapterRef(index = i, title = row.text("chapterName").ifBlank { "Chapter ${i + 1}" }, sourceUrl = "$MAIN_URL/book/$id/$c")
+        }
+        return bookDetails(book, chapters, rows.size - free.size, base)
+    }
+
+    private fun parsePhoneChapter(data: JsonObject): String {
+        val chapter = data.obj("chapter")?.values?.firstNotNullOfOrNull { c -> (c as? JsonObject)?.takeIf { it["contents"] is JsonArray } } ?: return ""
+        if ((chapter.int("vipStatus") ?: 0) != 0 || chapter.int("isAuth") == 0 || (chapter.int("encryptType") ?: 0) != 0) {
+            throw PlainException("This chapter is locked on WebNovel now, so the app can't show it.")
+        }
+        return (chapter["contents"] as JsonArray).mapNotNull { (it as? JsonObject)?.text("content")?.ifBlank { null } }.joinToString("\n") { part ->
+            val body = Jsoup.parseBodyFragment(part).body()
+            body.select("script, style").remove()
+            if (body.selectFirst("p, div") != null) body.html() else "<p>${body.html()}</p>"
+        }
+    }
 
     private fun parseCards(html: String, rows: String): List<NovelEntity> =
         Jsoup.parse(html, MAIN_URL).select(rows).mapNotNull { li ->
@@ -331,6 +417,7 @@ class WebNovelSource(
         li.selectFirst("svg") != null || li.hasClass("j_locked") || li.attr("data-is-locked").equals("true", ignoreCase = true)
 
     fun parseChapterHtml(html: String): String {
+        phoneData(html)?.let { return parsePhoneChapter(it) }
         val doc = Jsoup.parse(html, MAIN_URL)
         // A page without the story text is a locked or missing chapter. Never guess at other text on it.
         val words = doc.selectFirst(".cha-words") ?: return ""
@@ -399,6 +486,7 @@ class WebNovelSource(
     private fun JsonObject.text(key: String): String =
         (this[key] as? JsonPrimitive)?.contentOrNull?.replace("\uFEFF", "")?.trim().orEmpty()
 
+    private fun JsonObject.obj(key: String): JsonObject? = this[key] as? JsonObject
     private fun JsonObject.int(key: String): Int? = (this[key] as? JsonPrimitive)?.intOrNull
     private fun JsonArray?.orEmpty() = this ?: JsonArray(emptyList())
 

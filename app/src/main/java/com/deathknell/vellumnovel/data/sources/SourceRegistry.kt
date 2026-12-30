@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
 data class FederatedSearchResult(
     val sourceId: String,
@@ -149,23 +150,31 @@ class SourceRegistry(
     suspend fun checkSourceHealth(source: NovelSource): Pair<Boolean, Long> =
         httpClient.headOk(source.meta.healthCheckUrl, source.meta.id, source.meta.displayName)
 
+    /** The page that showed each source's human check last. Another page of the site may well have none. */
+    private val checkPages = ConcurrentHashMap<String, String>()
+
+    fun checkPage(source: NovelSource): String = checkPages[source.meta.id]
+        ?: if (source is DynamicJsonSource) source.meta.webUrl else source.meta.healthCheckUrl.ifBlank { source.meta.webUrl }
+
     /**
-     * Asks a source for a real list and reads it, which is what counts for the reader. The answer is
-     * saved, so the Sources page still shows it later. Being offline says nothing about the site and is thrown.
+     * Tries a source as a reader would, down to the text of a chapter. The answer is saved, so the
+     * Sources page still shows it later. Being offline says nothing about the site and is thrown.
      */
-    suspend fun check(source: NovelSource) {
+    suspend fun check(source: NovelSource): SourceTrial {
         if (ResilientHttpClient.looksOnline() == false) throw OfflineException()
         val start = System.currentTimeMillis()
-        val problem: String? = try {
-            if (source.browse(1).isEmpty()) PlainError.Kind.SITE_CHANGED.name else null
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: OfflineException) {
-            throw e
-        } catch (e: Exception) {
-            if (PlainError.siteCheck(e) != null) ResilientHttpClient.HEALTH_SITE_CHECK else PlainError.kind(e).name
-        }
-        httpClient.recordHealth(source.meta.id, source.meta.displayName, problem == null, System.currentTimeMillis() - start, problem)
+        val trial = SourceTrial.run(source)
+        // Every page counts for how fast the site is, so four steps are not called slow.
+        keepTrial(source.meta.id, source.meta.displayName, trial, (System.currentTimeMillis() - start) / 4)
+        return trial
+    }
+
+    suspend fun keepTrial(id: String, name: String, trial: SourceTrial, latencyMs: Long = 0L) {
+        val page = PlainError.siteCheck(trial.error)?.targetUrl
+        if (page != null) checkPages[id] = page else checkPages.remove(id)
+        httpClient.recordHealth(
+            id, name, trial.works, latencyMs, trial.healthError(ResilientHttpClient.HEALTH_SITE_CHECK), tried = true
+        )
     }
 
     suspend fun runHealthDiagnostics(): Map<String, Pair<Boolean, Long>> = coroutineScope {

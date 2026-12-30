@@ -43,9 +43,13 @@ class ResilientHttpClient(
     private val sourceHealthDao: SourceHealthDao? = null,
     val okHttpClient: OkHttpClient = defaultOkHttpClient(),
     /** Shortest time between two requests to the same site. */
-    private val minGapMs: Long = 250L
+    private val minGapMs: Long = 250L,
+    /** For sites that let the in-app web page in, but not the app's own requests. */
+    val openedSites: OpenedSites? = null
 ) {
     private val nextSlot = ConcurrentHashMap<String, Long>()
+    /** Hosts that turned a plain request away lately, so the next page doesn't try that again first. */
+    private val turnedAway = ConcurrentHashMap<String, Long>()
     private val healthWritten = ConcurrentHashMap<String, Pair<String, Long>>()
 
     /**
@@ -66,6 +70,11 @@ class ResilientHttpClient(
         return decodeSmart(bytes, type)
     }
 
+    /** A cookie the site left on this phone, as its own pages would read it. */
+    fun cookie(url: String, name: String): String? = url.toHttpUrlOrNull()?.let { address ->
+        okHttpClient.cookieJar.loadForRequest(address).lastOrNull { it.name == name }?.value?.ifBlank { null }
+    }
+
     suspend fun getBytes(
         url: String,
         sourceId: String? = null,
@@ -75,7 +84,10 @@ class ResilientHttpClient(
         maxRetries: Int = 2,
         headers: Map<String, String> = emptyMap(),
         checkUrl: String? = null
-    ): Pair<ByteArray, String?> = executeWithRetry(url, checkUrl ?: url, sourceId, sourceDisplayName, maxRetries) {
+    ): Pair<ByteArray, String?> = executeWithRetry(
+        url, checkUrl ?: url, sourceId, sourceDisplayName, maxRetries,
+        page = if (basicAuthUser.isNullOrBlank()) { at -> PageAsk(at, headers = headers) } else null
+    ) {
         if (!basicAuthUser.isNullOrBlank()) {
             header("Authorization", Credentials.basic(basicAuthUser, basicAuthPass.orEmpty()))
         }
@@ -92,7 +104,7 @@ class ResilientHttpClient(
         checkUrl: String? = null
     ): String {
         val body = FormBody.Builder().apply { formFields.forEach { (k, v) -> add(k, v) } }.build()
-        return postRaw(url, body, sourceId, sourceDisplayName, maxRetries, headers, checkUrl)
+        return postRaw(url, body, sourceId, sourceDisplayName, maxRetries, headers, checkUrl) { PageAsk(it, formFields, headers) }
     }
 
     suspend fun postJson(
@@ -115,9 +127,10 @@ class ResilientHttpClient(
         sourceDisplayName: String?,
         maxRetries: Int,
         headers: Map<String, String>,
-        checkUrl: String?
+        checkUrl: String?,
+        page: ((HttpUrl) -> PageAsk)? = null
     ): String {
-        val (bytes, type) = executeWithRetry(url, checkUrl ?: url, sourceId, sourceDisplayName, maxRetries) {
+        val (bytes, type) = executeWithRetry(url, checkUrl ?: url, sourceId, sourceDisplayName, maxRetries, page) {
             post(body)
             headers.forEach { (k, v) -> header(k, v) }
         }
@@ -130,6 +143,7 @@ class ResilientHttpClient(
         sourceId: String?,
         sourceDisplayName: String?,
         maxRetries: Int,
+        page: ((HttpUrl) -> PageAsk)?,
         build: Request.Builder.() -> Unit
     ): Pair<ByteArray, String?> = withContext(Dispatchers.IO) {
         val target = url.toHttpUrlOrNull() ?: throw PlainException("That web address doesn't look right.")
@@ -138,7 +152,26 @@ class ResilientHttpClient(
         while (true) {
             waitForTurn(target.host)
             val startMs = System.currentTimeMillis()
+            val throughPage = page != null && openedSites?.isOpen(target) == true &&
+                startMs - (turnedAway[target.host] ?: 0L) < TURNED_AWAY_MS
             val failure: IOException = try {
+                if (throughPage) {
+                    val answer = openedSites!!.ask(page!!(target))
+                    val latency = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
+                    if (answer.humanCheck) {
+                        openedSites.closed(target)
+                        turnedAway.remove(target.host)
+                        // Asking the reader to open it again and again would be a circle.
+                        if (openedSites.justOpened(target)) throw SiteAnswerException(403, url)
+                        recordHealth(sourceId, sourceDisplayName, false, latency, HEALTH_SITE_CHECK)
+                        throw BrowserCheckRequiredException(checkUrl, name)
+                    }
+                    if (answer.code in 200..299) {
+                        recordHealth(sourceId, sourceDisplayName, true, latency, null)
+                        return@withContext answer.body.toByteArray() to "text/html; charset=utf-8"
+                    }
+                    throw SiteAnswerException(answer.code, url, answer.retryAfterSec)
+                }
                 val request = baseRequest(target).apply(build).build()
                 okHttpClient.newCall(request).await().use { response ->
                     val latency = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
@@ -148,11 +181,16 @@ class ResilientHttpClient(
                         return@withContext bytes to response.header("Content-Type")
                     }
                     if (isSiteCheck(response)) {
+                        if (page != null && openedSites?.isOpen(target) == true) {
+                            // The reader opened this site and it showed them its pages, so ask from there.
+                            turnedAway[target.host] = System.currentTimeMillis()
+                            return@use null
+                        }
                         recordHealth(sourceId, sourceDisplayName, false, latency, HEALTH_SITE_CHECK)
                         throw BrowserCheckRequiredException(checkUrl, name)
                     }
                     SiteAnswerException(response.code, url, response.header("Retry-After")?.trim()?.toLongOrNull() ?: 0L)
-                }
+                } ?: continue
             } catch (check: BrowserCheckRequiredException) {
                 throw check
             } catch (e: IOException) {
@@ -254,10 +292,18 @@ class ResilientHttpClient(
     }
 
     /** Called with the result of a real check of a source, so the Sources page can show it. */
-    suspend fun recordHealth(sourceId: String?, displayName: String?, success: Boolean, latencyMs: Long, error: String?) {
+    suspend fun recordHealth(
+        sourceId: String?, displayName: String?, success: Boolean, latencyMs: Long, error: String?,
+        /** The source was tried down to a chapter. One page that loads proves much less than that. */
+        tried: Boolean = false
+    ) {
         val dao = sourceHealthDao ?: return
         if (sourceId == null || error == PlainError.Kind.OFFLINE.name) return
-        val status = if (!success) "DEGRADED" else if (latencyMs > 4_000L) "SLOW" else "HEALTHY"
+        val status = when {
+            !success -> "DEGRADED"
+            tried -> if (latencyMs > 4_000L) "TRIED_SLOW" else "TRIED"
+            else -> if (latencyMs > 4_000L) "SLOW" else "HEALTHY"
+        }
         val state = "$status|${error.orEmpty()}"
         val now = System.currentTimeMillis()
         val last = healthWritten[sourceId]
@@ -266,6 +312,8 @@ class ResilientHttpClient(
         healthWritten[sourceId] = state to now
         runCatching {
             val prev = dao.getById(sourceId)
+            // A list that loads doesn't undo what a full try found out.
+            if (!tried && success && prev != null && (prev.lastError.orEmpty().startsWith("TRIAL:") || prev.status.startsWith("TRIED"))) return
             dao.upsert(
                 SourceHealthEntity(
                     sourceId = sourceId,
@@ -288,6 +336,7 @@ class ResilientHttpClient(
         /** What the health table holds when a site waits for its human check. */
         const val HEALTH_SITE_CHECK = "Browser check"
         private const val MAX_WAIT_SEC = 15L
+        private const val TURNED_AWAY_MS = 30 * 60_000L
         private const val DEFAULT_ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
         private const val DEFAULT_ACCEPT_LANGUAGE = "en-US,en;q=0.9"
         private val SITE_CHECK_MARKS = listOf("Just a moment", "challenges.cloudflare.com", "cf-browser-verification", "cf_chl_opt")
