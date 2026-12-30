@@ -1,0 +1,54 @@
+== compile: ./gradlew compileDebugKotlin compileDebugUnitTestKotlin --continue --stacktrace
+OK   compile
+== tests: ./gradlew testDebugUnitTest -Dvellum.captureScreenshots=true --continue
+OK   tests
+== preview: ./gradlew assemblePreview
+OK   preview
+AutoFixEngineTest 25 fail 0 skip 0 1.749s
+BackupPhoneTest 6 fail 0 skip 0 10.259s
+BookTagsTest 4 fail 0 skip 0 0.004s
+CareLogicTest 12 fail 0 skip 0 0.075s
+CarePicturesTest 12 fail 0 skip 0 13.569s
+ChapterAutoSplitterTest 2 fail 0 skip 0 0.024s
+ChapterMatcherTest 7 fail 0 skip 0 0.075s
+ChapterMergeTest 8 fail 0 skip 0 0.008s
+CleanupPhoneTest 5 fail 0 skip 0 0.286s
+ContentClassifierTest 17 fail 0 skip 0 0.168s
+ContentPicturesTest 5 fail 0 skip 0 5.694s
+ContentRatingPhoneTest 8 fail 0 skip 0 14.769s
+DirectStorageScannerTest 1 fail 0 skip 0 0.005s
+DiscoverPicturesTest 22 fail 0 skip 0 9.798s
+DiscoverRepositoryTest 11 fail 0 skip 0 0.72s
+EpubReadingTest 6 fail 0 skip 0 5.899s
+EpubRoundTripTest 5 fail 0 skip 0 0.448s
+ExtensionEngineTest 8 fail 0 skip 0 0.956s
+ImportLogicTest 6 fail 0 skip 0 0.011s
+ImportPhoneTest 2 fail 0 skip 0 0.325s
+KindFinderTest 7 fail 0 skip 0 0.006s
+LibraryCleanupEngineTest 4 fail 0 skip 0 0.013s
+LibraryModelTest 6 fail 0 skip 0 0.009s
+LibraryPicturesTest 13 fail 0 skip 0 18.744s
+LibrarySyncPhoneTest 8 fail 0 skip 0 7.474s
+MoveBookPhoneTest 7 fail 0 skip 0 0.781s
+NovelPageModelTest 9 fail 0 skip 0 0.008s
+NovelPicturesTest 5 fail 0 skip 0 6.707s
+NsfwKindsPhoneTest 5 fail 0 skip 0 6.902s
+PagesPhoneTest 3 fail 0 skip 0 0.097s
+PagesPicturesTest 6 fail 0 skip 0 7.016s
+PagesTest 9 fail 0 skip 0 0.007s
+QuickNovelMigrationTest 5 fail 0 skip 0 0.007s
+ReadTitleMatcherTest 8 fail 0 skip 0 0.01s
+RecentModelTest 3 fail 0 skip 0 0.002s
+ShellPicturesTest 2 fail 0 skip 0 0.644s
+SourceDiscoverTest 5 fail 0 skip 0 0.043s
+SourceMigrationTest 2 fail 0 skip 0 0.004s
+SourceParsersTest 6 fail 0 skip 0 0.03s
+SourceStatusTest 2 fail 0 skip 0 0.002s
+SourcesPicturesTest 6 fail 0 skip 0 2.893s
+TasteEngineTest 11 fail 0 skip 0 0.003s
+TitleCleanerTest 3 fail 0 skip 0 0.002s
+ReadAloudPlayerTest 5 fail 0 skip 0 0.005s
+ReaderPicturesTest 12 fail 0 skip 0 11.556s
+ReaderTextTest 18 fail 0 skip 0 0.009s
+ReaderWordsTest 5 fail 0 skip 0 0.014s
+TOTAL 347 failed 0 skipped 0
