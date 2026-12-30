@@ -28,7 +28,7 @@ class Ao3Source(private val httpClient: ResilientHttpClient) : NovelSource {
         badge = "AO3",
         description = "Fan stories and original works, run by its readers and writers",
         healthCheckUrl = "$BASE/tags/Original%20Work/works",
-        accentColorHex = 0xFF990000L,
+        accentColorHex = 0xFFE06666L,
         iconLabel = "AO3",
         webUrl = BASE,
         genreTags = listOf(
