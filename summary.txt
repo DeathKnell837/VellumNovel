@@ -1,0 +1,3 @@
+Screen: Physical size: 720x1612
+Web page engine:   Current WebView package (name, version): (com.google.android.webview, 109.0.5414.123)
+OK (5 tests)
