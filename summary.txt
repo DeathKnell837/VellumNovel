@@ -1,0 +1,11 @@
+  size: v1.4.0 2649360, new 7198027 bytes
+  starting the phone: 92s
+  220 files, 213 good books, 18544 chapters, 18 MB
+  screen Physical size: 720x1612, Physical density: 320, Android 13
+
+== Version 1.4.0
+  old version  1.4.0
+PASS           import 1.4.0: 213 books, 18544 chapters, 4 unreadable files, 23s  [55s]
+PASS           1.4.0: read, bookmark, next chapter: chapter 3, paragraph 11  [93s]
+PASS           1.4.0: highlight with a note  [45s]
+NOT CHECKED    1.4.0: own shelf, move a book: not found: text~^(shelf|new shelf|add shelf)$ or desc~^(new|add) shelf  [36s]
