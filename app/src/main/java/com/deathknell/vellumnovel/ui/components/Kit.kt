@@ -563,7 +563,7 @@ fun PinButton(name: String, pinned: Boolean, onPin: (Boolean) -> Unit) = IconTog
 /** Small NSFW mark. Shows nothing for books that are not NSFW. */
 @Composable
 fun NsfwTag(novelId: String, modifier: Modifier = Modifier) {
-    if (novelId in LocalContentLook.current.nsfwIds) SmallTag("NSFW", modifier, MaterialTheme.colorScheme.error)
+    if (novelId in LocalContentLook.current.nsfwIds) SmallTag("18+", modifier, MaterialTheme.colorScheme.error)
 }
 
 @Composable
@@ -588,7 +588,7 @@ fun SmallTag(text: String, modifier: Modifier = Modifier, color: Color = Materia
 
 fun ContentRating.label(): String = when (this) {
     ContentRating.SAFE -> "The rest"
-    ContentRating.NSFW -> "NSFW"
+    ContentRating.NSFW -> "18+"
     ContentRating.UNSURE -> "Not sure"
     ContentRating.UNCHECKED -> "Not checked yet"
 }

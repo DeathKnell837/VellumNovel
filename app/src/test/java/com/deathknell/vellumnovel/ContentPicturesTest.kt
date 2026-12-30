@@ -118,7 +118,7 @@ class ContentPicturesTest : PictureTestBase() {
         review()
         waitForText("could not decide")
         capture("content_review")
-        compose.onAllNodes(hasText("NSFW", substring = false)).onFirst().performClick()
+        compose.onAllNodes(hasText("18+", substring = false)).onFirst().performClick()
         settle()
         tap("Select")
         capture("content_review_nsfw_select")

@@ -157,7 +157,7 @@ class LibraryPicturesTest : PictureTestBase() {
         }
         showLibrary()
         waitForText("Continue reading")
-        compose.onAllNodes(hasText("NSFW") and isSelectable())[0].performClick()
+        compose.onAllNodes(hasText("18+") and isSelectable())[0].performClick()
         settle(1_500L)
         waitForText("Harem") // the row starts at its first category
         capture("library-nsfw")

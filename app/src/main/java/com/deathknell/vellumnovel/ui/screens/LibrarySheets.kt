@@ -157,8 +157,8 @@ internal fun ColumnScope.BookMenuBody(
     }
     if (isNsfw) {
         ListRow("NSFW categories", icon = Icons.Rounded.Category, onClick = onKinds, trailing = {})
-        ListRow("Take the NSFW tag off", icon = Icons.Rounded.Visibility, onClick = { onRate(ContentRating.SAFE) }, trailing = {})
-    } else ListRow("Mark as NSFW", icon = Icons.Rounded.VisibilityOff, onClick = { onRate(ContentRating.NSFW) }, trailing = {})
+        ListRow("Take the 18+ tag off", icon = Icons.Rounded.Visibility, onClick = { onRate(ContentRating.SAFE) }, trailing = {})
+    } else ListRow("Mark as 18+", icon = Icons.Rounded.VisibilityOff, onClick = { onRate(ContentRating.NSFW) }, trailing = {})
     if (canSaveOffline(book)) ListRow("Save for offline reading", icon = Icons.Rounded.Download, onClick = onSaveOffline, trailing = {})
     ListRow("Select more books", icon = Icons.Rounded.Checklist, onClick = onSelect, trailing = {})
     ListRow(
@@ -180,7 +180,7 @@ internal fun ColumnScope.SelectionMoreBody(
     onSaveOffline: () -> Unit,
     onRemove: () -> Unit
 ) {
-    if (anyNsfw) ListRow("Take the NSFW tag off", icon = Icons.Rounded.Visibility, onClick = onNotNsfw, trailing = {})
+    if (anyNsfw) ListRow("Take the 18+ tag off", icon = Icons.Rounded.Visibility, onClick = onNotNsfw, trailing = {})
     ListRow("Mark as not started", icon = Icons.Rounded.RestartAlt, onClick = onNotStarted, trailing = {})
     if (canSaveOffline) ListRow("Save for offline reading", icon = Icons.Rounded.Download, onClick = onSaveOffline, trailing = {})
     ListRow(

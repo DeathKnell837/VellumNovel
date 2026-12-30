@@ -169,10 +169,10 @@ fun readingTimeText(words: Long): String {
 fun ratingText(rating: ContentRatingEntity?): String {
     val detected = ContentRating.of(rating?.detected) ?: ContentRating.UNCHECKED
     return when {
-        rating?.userChoice == ContentRating.NSFW.name -> "You marked this as NSFW"
-        rating?.userChoice == ContentRating.SAFE.name -> "You took the NSFW tag off"
+        rating?.userChoice == ContentRating.NSFW.name -> "You marked this as 18+"
+        rating?.userChoice == ContentRating.SAFE.name -> "You took the 18+ tag off"
         detected == ContentRating.NSFW -> "Looks NSFW"
-        detected == ContentRating.SAFE -> "No NSFW tag"
+        detected == ContentRating.SAFE -> "No 18+ tag"
         detected == ContentRating.UNSURE -> "Is this NSFW?"
         else -> "Is this NSFW?"
     }

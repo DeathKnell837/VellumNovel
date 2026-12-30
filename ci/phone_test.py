@@ -778,7 +778,7 @@ class Run:
             if n:
                 self.p.tap_at(n.cx, n.cy)
                 self.p.pause(1)
-        self.p.tap(["text=NSFW"], area=(130, 320))
+        self.p.tap(["text=18+"], area=(130, 320))
         self.p.wait(["text=Harem"], area=(200, 420))
         self.p.pause(1)
         self.p.picture("new-library-nsfw")
@@ -801,7 +801,7 @@ class Run:
         self.p.picture("new-book-nsfw")
         self.p.back()
         self.p.wait(["text=Harem"], area=(200, 420))
-        self.p.tap(["text=NSFW"], area=(130, 320))  # off again
+        self.p.tap(["text=18+"], area=(130, 320))  # off again
         self.p.pause(1)
         self.app.stop()
         end = snapshot(self.app, self.out / "work" / "kinds")

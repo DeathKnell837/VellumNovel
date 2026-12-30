@@ -93,7 +93,7 @@ internal val HELP: List<Pair<String, List<HelpItem>>> = listOf(
         ),
         HelpItem(
             "Can I split up my NSFW books?",
-            "Yes. Tap NSFW in Library and your categories show below it. You can rename, delete and add them, and say which words put a book in. To put books in yourself, hold one, tap the others and choose Category.",
+            "Yes. Tap 18+ in Library and your categories show below it. You can rename, delete and add them, and say which words put a book in. To put books in yourself, hold one, tap the others and choose Category.",
             "Edit the categories", Routes.NSFW_KINDS
         ),
         HelpItem(

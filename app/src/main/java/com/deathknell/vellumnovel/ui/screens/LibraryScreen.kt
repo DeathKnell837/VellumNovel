@@ -233,7 +233,7 @@ fun LibraryScreen(
 
     fun rate(ids: List<String>, rating: ContentRating) = scope.launch {
         container.contentRatings.setUserChoice(ids, rating)
-        onMessage(if (rating == ContentRating.NSFW) "${booksText(ids.size)} marked as NSFW" else "NSFW tag taken off ${booksText(ids.size)}")
+        onMessage(if (rating == ContentRating.NSFW) "${booksText(ids.size)} marked as 18+" else "18+ tag taken off ${booksText(ids.size)}")
     }
     fun finish(books: List<NovelEntity>) = scope.launch {
         for (book in books) container.database.chapterDao().markAll(book.id, true)
@@ -864,7 +864,7 @@ private fun LibraryPills(
         }
         if (view != LibraryContentView.SAFE) item(key = "nsfw") {
             val on = view == LibraryContentView.NSFW
-            Pill("NSFW", selected = on, onClick = { onNsfw(!on) }, count = page.nsfwCount)
+            Pill("18+", selected = on, onClick = { onNsfw(!on) }, count = page.nsfwCount)
         }
         items(page.shelves.filter { it.id != LibraryChoices.ALL_SHELVES }, key = { it.id }) { s ->
             Pill(s.name, selected = s.id == shelf, onClick = { onShelf(if (s.id == shelf) LibraryChoices.ALL_SHELVES else s.id) }, count = s.count)
@@ -1079,7 +1079,7 @@ private fun NothingHere(
     unsorted: Boolean,
     onShowAll: () -> Unit
 ) {
-    val place = shelf ?: if (view == LibraryContentView.NSFW) "NSFW" else "your library"
+    val place = shelf ?: if (view == LibraryContentView.NSFW) "18+" else "your library"
     Column(
         modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp, horizontal = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1130,7 +1130,7 @@ private fun SelectionBar(onMove: () -> Unit, onNsfw: () -> Unit, onKinds: () -> 
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface) {
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp)) {
             BarAction("Shelf", Icons.AutoMirrored.Rounded.DriveFileMove, onMove, Modifier.weight(1f))
-            BarAction("NSFW", Icons.Rounded.VisibilityOff, onNsfw, Modifier.weight(1f))
+            BarAction("18+", Icons.Rounded.VisibilityOff, onNsfw, Modifier.weight(1f))
             BarAction("Category", Icons.Rounded.Category, onKinds, Modifier.weight(1f))
             BarAction("Finished", Icons.Rounded.TaskAlt, onFinished, Modifier.weight(1f))
             BarAction("More", Icons.Rounded.MoreHoriz, onMore, Modifier.weight(1f))
