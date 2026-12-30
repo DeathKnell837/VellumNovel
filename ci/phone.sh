@@ -42,6 +42,8 @@ keytool -genkeypair -keystore "$WORK/key.p12" -storetype PKCS12 -storepass andro
   -dname "CN=Phone test" -validity 30 >/dev/null 2>&1
 SIGNER="$(ls "$SDK"/build-tools/*/apksigner | sort -V | tail -1)"
 for v in old new; do
+  # The files from the releases page keep the owner's signature: whether one updates the other is the question.
+  [ -n "${PHONE_RELEASES:-}" ] && cp "$APKS/$v/app.apk" "$WORK/signed/$v.apk" && continue
   "$SIGNER" sign --ks "$WORK/key.p12" --ks-pass pass:android --out "$WORK/signed/$v.apk" "$APKS/$v/app.apk" || stop "signing $v"
 done
 say "  size: $OLD_TAG $(stat -c %s "$APKS/old/app.apk"), new $(stat -c %s "$APKS/new/app.apk") bytes"

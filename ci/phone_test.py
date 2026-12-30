@@ -13,6 +13,7 @@ Leaves with 1 when anything is FAIL or NOT CHECKED.
 """
 import argparse
 import json
+import os
 import re
 import sqlite3
 import statistics
@@ -1003,7 +1004,8 @@ class Run:
         s("1.4.0: own shelf, move a book", self.old_shelf)
         s("1.4.0: theme and text size", self.old_look)
         s("1.4.0: fill in the rest of a used library", self.seed)
-        s("1.4.0: speed", self.speed(self.app, "old"), 420)
+        if not os.environ.get("PHONE_SHORT"):
+            s("1.4.0: speed", self.speed(self.app, "old"), 420)
         s("1.4.0: where three books open", self.old_places, 240)
         s("saved data of 1.4.0", self.old_snapshot, 300)
 
@@ -1014,6 +1016,11 @@ class Run:
             s(f"open {title}", self.open_after(title), 120)
         s("books from the five retired sites", self.retired, 300)
         s("a book that still needs its file", self.file_missing)
+
+        if os.environ.get("PHONE_SHORT"):  # only: does this update keep a library?
+            self.write_speed()
+            self.say(f"\nRESULT: {'everything passed' if not self.bad else str(self.bad) + ' steps failed or could not be checked'}, {(time.time() - self.t0) / 60:.0f} minutes")
+            return
 
         self.say("\n== Pages")
         s("main tabs", lambda: self.tour("new"), 240)
