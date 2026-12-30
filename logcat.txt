@@ -1,0 +1,86 @@
+12-30 09:50:30.465 W/UserSystemPackageInstaller(  554): checkWhitelistedSystemPackages(mode=d) has 50 warnings:
+12-30 09:50:30.465 W/UserSystemPackageInstaller(  554): com.android.theme.color.amethyst is allowlisted but not present.
+12-30 09:50:30.465 W/UserSystemPackageInstaller(  554): com.android.theme.icon.pebble is allowlisted but not present.
+12-30 09:50:30.465 W/UserSystemPackageInstaller(  554): com.android.theme.color.sand is allowlisted but not present.
+12-30 09:50:30.465 W/UserSystemPackageInstaller(  554): com.android.theme.icon.vessel is allowlisted but not present.
+12-30 09:50:30.465 W/UserSystemPackageInstaller(  554): com.android.theme.color.cinnamon is allowlisted but not present.
+12-30 09:50:30.465 W/UserSystemPackageInstaller(  554): com.android.theme.icon_pack.victor.settings is allowlisted but not present.
+12-30 09:50:30.465 W/UserSystemPackageInstaller(  554): com.android.theme.icon_pack.rounded.systemui is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.icon.taperedrect is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.icon_pack.rounded.android is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.internal.systemui.onehanded.gestural is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.icon_pack.victor.systemui is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.icon_pack.circular.themepicker is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.color.tangerine is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.color.aquamarine is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.color.black is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.color.green is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.color.ocean is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.color.space is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.icon_pack.rounded.launcher is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.icon_pack.kai.settings is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.icon_pack.sam.settings is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.icon_pack.kai.themepicker is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.icon_pack.victor.launcher is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.icon_pack.filled.settings is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.icon_pack.kai.systemui is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.icon_pack.circular.settings is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.icon_pack.sam.systemui is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.icon.teardrop is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.icon_pack.rounded.themepicker is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.icon_pack.filled.systemui is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.icon_pack.sam.android is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.icon_pack.filled.android is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.icon_pack.circular.systemui is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.icon_pack.kai.android is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.icon_pack.kai.launcher is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.icon_pack.sam.launcher is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.icon.squircle is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.icon_pack.victor.android is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.color.palette is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.icon_pack.filled.launcher is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.color.carbon is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.icon_pack.circular.launcher is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.icon_pack.filled.themepicker is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.icon_pack.victor.themepicker is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.color.orchid is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.color.purple is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.icon_pack.sam.themepicker is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.icon.roundedrect is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.icon_pack.rounded.settings is allowlisted but not present.
+12-30 09:50:30.466 W/UserSystemPackageInstaller(  554): com.android.theme.icon_pack.circular.android is allowlisted but not present.
+12-30 09:56:02.393 W/ziparchive(  554): Unable to open '/data/app/~~cm5ZI7zJrBdrzmxnfYCbrg==/com.deathknell.vellumnovel-qH4coRSu59OHjobgOQpzow==/base.dm': No such file or directory
+12-30 09:56:02.406 W/dex2oat64( 2293): /apex/com.android.art/bin/dex2oat64 --zip-fd=8 --zip-location=base.apk --oat-fd=9 --oat-location=/data/app/~~cm5ZI7zJrBdrzmxnfYCbrg==/com.deathknell.vellumnovel-qH4coRSu59OHjobgOQpzow==/oat/x86_64/base.odex --input-vdex-fd=-1 --output-vdex-fd=10 --swap-fd=11 --classpath-dir=/data/app/~~cm5ZI7zJrBdrzmxnfYCbrg==/com.deathknell.vellumnovel-qH4coRSu59OHjobgOQpzow== --class-loader-context=PCL[]{} --compact-dex-level=none --instruction-set=x86_64 --instruction-set-features=default --instruction-set-variant=x86_64 --compiler-filter=speed-profile --compilation-reason=install --max-image-block-size=524288 --resolve-startup-const-strings=true --generate-mini-debug-info --runtime-arg -Xtarget-sdk-version:35 --runtime-arg -Xhidden-api-policy:enabled --runtime-arg -Xms64m --runtime-arg -Xmx512m
+12-30 09:56:02.690 W/BroadcastQueue(  554): Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package: flg=0x4000010 (has extras) } to com.android.packageinstaller/.PackageInstalledReceiver
+12-30 09:56:02.748 W/BackupTransportManager(  554): Package com.deathknell.vellumnovel enabled setting: 0
+12-30 09:56:03.649 W/InputManager-JNI(  554): Input channel object 'a8dd57a Splash Screen com.deathknell.vellumnovel (client)' was disposed without first being removed with the input manager!
+12-30 09:56:10.660 W/ActivityTaskManager(  554): Force removing ActivityRecord{ff5a817 u0 com.deathknell.vellumnovel/.MainActivity} t9 f}}: app died, no saved state
+12-30 09:56:10.661 W/InputManager-JNI(  554): Input channel object '2570bfc com.deathknell.vellumnovel/com.deathknell.vellumnovel.MainActivity (client)' was disposed without first being removed with the input manager!
+12-30 09:56:11.026 W/PackageParser( 2420): Unknown element under <manifest>: queries at /data/user/0/com.deathknell.vellumnovel/cache/app_update/new.part Binary XML file line #26
+12-30 09:56:11.507 W/InputManager-JNI(  554): Input channel object 'b347b76 Splash Screen com.deathknell.vellumnovel (client)' was disposed without first being removed with the input manager!
+12-30 09:56:25.467 W/ActivityTaskManager(  554): Force removing ActivityRecord{551ee38 u0 com.deathknell.vellumnovel/.MainActivity} t10 f}}: app died, no saved state
+12-30 09:56:25.470 W/InputManager-JNI(  554): Input channel object 'e87f644 com.deathknell.vellumnovel/com.deathknell.vellumnovel.MainActivity (client)' was disposed without first being removed with the input manager!
+12-30 09:56:25.471 W/InputManager-JNI(  554): Input channel object 'b619dac com.deathknell.vellumnovel/com.deathknell.vellumnovel.MainActivity (client)' was disposed without first being removed with the input manager!
+12-30 09:56:25.508 W/ziparchive(  554): Unable to open '/data/app/~~hCoJ_j_wFxXnQ4Dw6SLFWg==/com.deathknell.vellumnovel-nXgiQ0CVnFT0JfqbVcCy-Q==/base.dm': No such file or directory
+12-30 09:56:25.527 W/dex2oat64( 2610): /apex/com.android.art/bin/dex2oat64 --zip-fd=8 --zip-location=base.apk --oat-fd=9 --oat-location=/data/app/~~hCoJ_j_wFxXnQ4Dw6SLFWg==/com.deathknell.vellumnovel-nXgiQ0CVnFT0JfqbVcCy-Q==/oat/x86_64/base.odex --input-vdex-fd=-1 --output-vdex-fd=10 --swap-fd=11 --classpath-dir=/data/app/~~hCoJ_j_wFxXnQ4Dw6SLFWg==/com.deathknell.vellumnovel-nXgiQ0CVnFT0JfqbVcCy-Q== --class-loader-context=PCL[]{} --compact-dex-level=none --instruction-set=x86_64 --instruction-set-features=default --instruction-set-variant=x86_64 --compiler-filter=speed-profile --compilation-reason=install --max-image-block-size=524288 --resolve-startup-const-strings=true --generate-mini-debug-info --runtime-arg -Xtarget-sdk-version:35 --runtime-arg -Xhidden-api-policy:enabled --runtime-arg -Xms64m --runtime-arg -Xmx512m
+12-30 09:56:25.894 W/BroadcastQueue(  554): Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package: flg=0x4000010 (has extras) } to com.android.packageinstaller/.PackageInstalledReceiver
+12-30 09:56:25.926 W/AlarmManager(  554): Package com.deathknell.vellumnovel, uid 10126 lost permission to set exact alarms!
+12-30 09:56:31.543 W/InputManager-JNI(  554): Input channel object 'b16bef2 Splash Screen com.deathknell.vellumnovel (client)' was disposed without first being removed with the input manager!
+12-30 09:56:37.532 W/ActivityTaskManager(  554): Force removing ActivityRecord{335a9a7 u0 com.deathknell.vellumnovel/.MainActivity} t12 f}}: app died, no saved state
+12-30 09:56:37.538 W/InputManager-JNI(  554): Input channel object 'fbeccee com.deathknell.vellumnovel/com.deathknell.vellumnovel.MainActivity (client)' was disposed without first being removed with the input manager!
+12-30 09:56:37.932 W/PackageParser( 2715): Unknown element under <manifest>: queries at /data/user/0/com.deathknell.vellumnovel/cache/app_update/new.part Binary XML file line #26
+12-30 09:56:38.336 W/InputManager-JNI(  554): Input channel object '86b4361 Splash Screen com.deathknell.vellumnovel (client)' was disposed without first being removed with the input manager!
+12-30 09:57:12.355 W/ActivityTaskManager(  554): Force removing ActivityRecord{6412b6b u0 com.deathknell.vellumnovel/.MainActivity} t13 f}}: app died, no saved state
+12-30 09:57:12.400 W/InputManager-JNI(  554): Input channel object '3bdc127 com.deathknell.vellumnovel/com.deathknell.vellumnovel.MainActivity (client)' was disposed without first being removed with the input manager!
+12-30 09:57:12.402 W/ziparchive(  554): Unable to open '/data/app/~~rCp7oVYx3Zl6-otoUSgDzQ==/com.deathknell.vellumnovel-pBnxNux6iDABfqLSTT2new==/base.dm': No such file or directory
+12-30 09:57:12.419 W/dex2oat64( 2942): /apex/com.android.art/bin/dex2oat64 --zip-fd=8 --zip-location=base.apk --oat-fd=9 --oat-location=/data/app/~~rCp7oVYx3Zl6-otoUSgDzQ==/com.deathknell.vellumnovel-pBnxNux6iDABfqLSTT2new==/oat/x86_64/base.odex --input-vdex-fd=-1 --output-vdex-fd=10 --swap-fd=11 --classpath-dir=/data/app/~~rCp7oVYx3Zl6-otoUSgDzQ==/com.deathknell.vellumnovel-pBnxNux6iDABfqLSTT2new== --class-loader-context=PCL[]{} --compact-dex-level=none --instruction-set=x86_64 --instruction-set-features=default --instruction-set-variant=x86_64 --compiler-filter=speed-profile --compilation-reason=install --max-image-block-size=524288 --resolve-startup-const-strings=true --generate-mini-debug-info --runtime-arg -Xtarget-sdk-version:35 --runtime-arg -Xhidden-api-policy:enabled --runtime-arg -Xms64m --runtime-arg -Xmx512m
+12-30 09:57:12.430 W/WindowManager(  554): Failed to deliver inset state change to w=Window{46b9b2f u0 com.deathknell.vellumnovel/com.deathknell.vellumnovel.MainActivity}
+12-30 09:57:12.433 W/WindowManager(  554): Failed to deliver inset state change to w=Window{3bdc127 u0 com.deathknell.vellumnovel/com.deathknell.vellumnovel.MainActivity EXITING}
+12-30 09:57:12.453 W/InputManager-JNI(  554): Input channel object '46b9b2f com.deathknell.vellumnovel/com.deathknell.vellumnovel.MainActivity (client)' was disposed without first being removed with the input manager!
+12-30 09:57:12.539 W/WindowManager(  554): Failed to deliver inset state change to w=Window{46b9b2f u0 com.deathknell.vellumnovel/com.deathknell.vellumnovel.MainActivity EXITING}
+12-30 09:57:12.545 W/WindowManager(  554): Exception thrown during dispatchAppVisibility Window{46b9b2f u0 com.deathknell.vellumnovel/com.deathknell.vellumnovel.MainActivity EXITING}
+12-30 09:57:12.653 W/InputManager-JNI(  554): Input channel object '13981d com.android.packageinstaller/com.android.packageinstaller.PackageInstallerActivity (client)' was disposed without first being removed with the input manager!
+12-30 09:57:12.775 W/ziparchive(  554): Unable to open '/data/app/~~rCp7oVYx3Zl6-otoUSgDzQ==/com.deathknell.vellumnovel-pBnxNux6iDABfqLSTT2new==/base.dm': No such file or directory
+12-30 09:57:13.073 W/BroadcastQueue(  554): Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package: flg=0x4000010 (has extras) } to com.android.packageinstaller/.PackageInstalledReceiver
+12-30 09:57:13.085 W/AlarmManager(  554): Package com.deathknell.vellumnovel, uid 10126 lost permission to set exact alarms!
+12-30 09:57:18.368 W/InputManager-JNI(  554): Input channel object 'e2a629 Splash Screen com.deathknell.vellumnovel (client)' was disposed without first being removed with the input manager!
