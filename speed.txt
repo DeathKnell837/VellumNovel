@@ -1,0 +1,8 @@
+Measured on an emulator on a server with software graphics. Compare the columns with each other;
+these are not the numbers of a real phone. Lower is better, apart from the number of frames.
+
+                                                                     1.4.0                       new
+import, seconds in all                                                29.0                          
+import, ms a book                                                      132                          
+import, ms a chapter                                                   1.6                          
+first start after the update, ms                                                                1061
