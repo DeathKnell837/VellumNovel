@@ -59,7 +59,7 @@ class NsfwKindsPhoneTest {
         db.close()
     }
 
-    private suspend fun add(id: String, tags: String = "", nsfw: Boolean = true, text: String = "The rain had stopped and he walked to the old gate.") {
+    private suspend fun add(id: String, tags: String = "", nsfw: Boolean = true, text: String = "The rain had stopped and he walked to the old gate. Then the rain came back.") {
         db.novelDao().upsert(NovelEntity(id = id, sourceId = "local", externalId = id, title = "Book $id", tagsCsv = tags, inLibrary = true, totalChapters = 4, downloadedChapters = 4))
         db.chapterDao().upsertAll((0 until 4).map { ChapterEntity(id = "${id}_$it", novelId = id, chapterIndex = it, title = "Chapter $it", cleanedContent = text, isDownloaded = true, wordCount = 10) })
         db.contentRatingDao().saveDetected(id, if (nsfw) "NSFW" else "SAFE", 90, "", 1, 1L)
