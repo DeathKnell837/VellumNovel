@@ -22,7 +22,9 @@ data class MoreLines(
     val stats: String = "Time, chapters and days in a row",
     val appearance: String = "Colors, library and covers",
     /** The version of the app that can be installed, or empty. */
-    val newVersion: String = ""
+    val newVersion: String = "",
+    /** Novels nobody can go on reading until they get a source. */
+    val withoutSource: Int = 0
 ) {
     companion object {
         fun sorting(scan: ContentScanState, nsfw: Int, unsure: Int, checked: Int): String = when {

@@ -29,11 +29,17 @@ import com.deathknell.vellumnovel.data.plugins.PluginTests
 import com.deathknell.vellumnovel.data.sources.Pins
 import com.deathknell.vellumnovel.data.repository.LibraryRepository
 import com.deathknell.vellumnovel.data.repository.ReaderRepository
+import com.deathknell.vellumnovel.data.sources.NovelSource
 import com.deathknell.vellumnovel.data.sources.SourceRegistry
 import com.deathknell.vellumnovel.data.taste.DiscoverAsk
 import com.deathknell.vellumnovel.data.taste.DiscoverRepository
 import com.deathknell.vellumnovel.data.taste.ReadTitleRepository
 import com.deathknell.vellumnovel.data.work.CareCenter
+import com.deathknell.vellumnovel.data.work.WorkAlerts
+import com.deathknell.vellumnovel.data.local.ContentRating
+import com.deathknell.vellumnovel.data.migration.BulkMover
+import com.deathknell.vellumnovel.data.migration.SourceMigrationEngine
+import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -93,8 +99,31 @@ class AppContainer(application: Application) {
     val nsfwKinds: NsfwKinds = NsfwKinds(database, contentRatings, appScope)
     val novelEdits: NovelEdits = NovelEdits(preferencesStore).also { own -> libraryRepository.onDetailsWritten = { own.reapply(database, it) } }
     val readTitles: ReadTitleRepository = ReadTitleRepository(database, appScope)
+    val bulkMover: BulkMover = BulkMover(
+        appScope,
+        library = { database.novelDao().getLibraryOnce() },
+        sources = { sourceRegistry.refreshDynamicSources(); moveTargets() },
+        isKnown = { sourceRegistry.byId(it) != null },
+        byLink = { url -> sourceRegistry.routeUrl(url)?.let { site -> (discover.openLink(site, url) as? DiscoverRepository.LinkAnswer.Novel)?.found?.novel } },
+        move = { novel, to -> SourceMigrationEngine.migrateNovelSource(database, sourceRegistry, novel.id, to, edits = novelEdits).isSuccess },
+        isOffline = { ResilientHttpClient.looksOnline() == false }
+    )
+    val alerts: WorkAlerts = WorkAlerts(
+        application, appScope, libraryRepository.downloads, bulkMover.state,
+        titleOf = { id ->
+            val hide = preferencesStore.preferencesFlow.first().content.hideNsfwInRecent && contentRatings.ratings.value[id]?.effective == ContentRating.NSFW
+            database.novelDao().getById(id)?.title?.takeUnless { hide } ?: "a novel"
+        },
+        stopAll = { libraryRepository.cancelAllDownloads(); bulkMover.stop() }
+    ).also { libraryRepository.onDownloadEnded = it::downloadEnded }
+
+    /** Where a novel can be moved to: the sources that are on, pinned ones first. Feeds have nothing to search. */
+    fun moveTargets(): List<NovelSource> = sourceRegistry.pins.value.choose(
+        sourceRegistry.allSources.filter { it.meta.id in SourceMigrationEngine.DEFAULT_MIGRATION_SOURCES || it.meta.id.startsWith("ext_") }
+    )
+
     val care: CareCenter = CareCenter(application, database, preferencesStore, libraryRepository, localBookImporter, bulkImportCoordinator, appScope,
-        pluginIds = { plugins.installed.value.mapTo(HashSet()) { it.sourceId } })
+        pluginIds = { plugins.installed.value.mapTo(HashSet()) { it.sourceId } }, isMoving = { bulkMover.state.value.running })
     val discover: DiscoverRepository by lazy {
         DiscoverRepository({ sourceRegistry.allSources }, application.cacheDir.resolve("discover"), appScope, sourceRegistry::byId, pins = { sourceRegistry.pins.value })
     }
@@ -119,6 +148,7 @@ class VellumApplication : Application(), ImageLoaderFactory {
             LibraryTidy.run(this@VellumApplication, container.database, container.preferencesStore) { container.contentRatings.startScan() }
         }
         container.care.start()
+        container.alerts.start()
     }
 
     override fun onTerminate() {

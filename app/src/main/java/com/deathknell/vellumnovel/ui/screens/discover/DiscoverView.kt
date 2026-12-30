@@ -48,6 +48,7 @@ import com.deathknell.vellumnovel.ui.components.GroupCard
 import com.deathknell.vellumnovel.ui.components.HelpText
 import com.deathknell.vellumnovel.ui.components.ListRow
 import com.deathknell.vellumnovel.ui.components.MainButton
+import com.deathknell.vellumnovel.ui.components.IconPill
 import com.deathknell.vellumnovel.ui.components.Notice
 import com.deathknell.vellumnovel.ui.components.Pill
 import com.deathknell.vellumnovel.ui.components.RowDivider
@@ -260,7 +261,7 @@ private fun WayPills(ui: DiscoverUi, actions: DiscoverActions) {
 /** Turns "only from my pinned sites" on and off. */
 @Composable
 private fun PinPill(ui: DiscoverUi, actions: DiscoverActions) =
-    Pill("Pinned only", selected = ui.pinnedOnly, onClick = actions.onPinnedOnly, leadingIcon = Icons.Rounded.PushPin)
+    IconPill(Icons.Rounded.PushPin, "Pinned sites only", selected = ui.pinnedOnly, onClick = actions.onPinnedOnly)
 
 /** The one row of choices in a search: whose results to see. */
 @Composable
@@ -268,7 +269,7 @@ private fun SitePills(ui: DiscoverUi, actions: DiscoverActions) {
     val withHits = ui.sites.filter { (id, _) -> (ui.list.perSite[id] ?: 0) > 0 }
     LazyRow(contentPadding = PaddingValues(horizontal = Side), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         item(key = "pins") { PinPill(ui, actions) }
-        item(key = "all") { Pill(if (ui.pinnedOnly) "All of them" else "All sites", selected = ui.onlySites.isEmpty(), onClick = { actions.onOnlySites(emptySet()) }, count = ui.list.perSite.values.sum().takeIf { it > 0 }) }
+        item(key = "all") { Pill("ALL", selected = ui.onlySites.isEmpty(), onClick = { actions.onOnlySites(emptySet()) }, count = ui.list.perSite.values.sum().takeIf { it > 0 }) }
         items(withHits, key = { it.first }) { (id, name) ->
             Pill(name, selected = id in ui.onlySites, onClick = { actions.onOnlySites(if (id in ui.onlySites) emptySet() else setOf(id)) }, count = ui.list.perSite[id])
         }

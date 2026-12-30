@@ -44,6 +44,10 @@ import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -383,6 +387,26 @@ fun Pill(
                     softWrap = false
                 )
             }
+        }
+    }
+}
+
+/** A pill that is only an icon. [label] is read out, and shown when the pill is held. */
+@Composable
+fun IconPill(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+        tooltip = { PlainTooltip { Text(label) } },
+        state = rememberTooltipState()
+    ) {
+        Surface(
+            color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+            contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+            shape = CircleShape,
+            border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            modifier = modifier.height(40.dp).width(52.dp).clip(CircleShape).selectable(selected = selected, role = Role.Button, onClick = onClick)
+        ) {
+            Box(contentAlignment = Alignment.Center) { Icon(icon, contentDescription = label, modifier = Modifier.size(20.dp)) }
         }
     }
 }

@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Spellcheck
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.ThumbUpOffAlt
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.MaterialTheme
@@ -59,6 +60,11 @@ private fun groups(l: MoreLines): List<Pair<String, List<MoreItem>>> = listOf(
     "Your books" to listOf(
         MoreItem(MORE_IMPORT, "Add books", "From this phone or another reader app", Icons.Rounded.FileDownload),
         MoreItem(Routes.CONTENT, "NSFW sorting", l.sorting, Icons.Rounded.VisibilityOff, l.sortingWaits),
+        MoreItem(
+            Routes.FIND_SOURCES, "Find sources",
+            when (l.withoutSource) { 0 -> "For novels that lost theirs"; 1 -> "1 novel has none"; else -> "${l.withoutSource} novels have none" },
+            Icons.Rounded.SwapHoriz, l.withoutSource
+        ),
         MoreItem(Routes.CLEANUP, "Clean up", "Find books and files you have twice", Icons.Rounded.CleaningServices),
         MoreItem(Routes.BACKUP, "Backup", l.backup, Icons.Rounded.Backup)
     ),
@@ -102,10 +108,11 @@ private fun rememberMoreLines(container: AppContainer, lastBackupAt: Long?): Mor
     val week by remember { db.readingSessionDao().observeDaysSince(today.minusDays(6).toString()) }.collectAsStateWithLifecycle(initialValue = emptyList())
     val ever by remember { db.readingSessionDao().observeTotalSeconds() }.collectAsStateWithLifecycle(initialValue = 0L)
 
+    val homeless by remember { waitingNovels(container) }.collectAsStateWithLifecycle(initialValue = emptyList())
     val update by container.care.appUpdates.state.collectAsStateWithLifecycle()
 
     val rated = remember(books, ratings) { books.mapNotNull { ratings[it.id]?.effective }.groupingBy { it }.eachCount() }
-    return remember(prefs, rated, scan, rules, fixing, sources, health, week, ever, lastBackupAt, update.release) {
+    return remember(prefs, rated, scan, rules, fixing, sources, health, week, ever, lastBackupAt, update.release, homeless.size) {
         val now = System.currentTimeMillis()
         val unsure = rated[ContentRating.UNSURE] ?: 0
         val nsfw = rated[ContentRating.NSFW] ?: 0
@@ -123,7 +130,8 @@ private fun rememberMoreLines(container: AppContainer, lastBackupAt: Long?): Mor
             textFixes = MoreLines.textFixes(fixing, prefs.autoFixConfig.autoFixEnabled, words),
             stats = MoreLines.stats(week.sumOf { it.seconds }, ever),
             appearance = MoreLines.appearance(prefs),
-            newVersion = update.release?.version.orEmpty()
+            newVersion = update.release?.version.orEmpty(),
+            withoutSource = homeless.size
         )
     }
 }

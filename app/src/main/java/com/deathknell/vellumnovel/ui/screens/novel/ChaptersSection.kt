@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.FileDownloadOff
 import androidx.compose.material.icons.rounded.MarkEmailRead
+import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapVert
@@ -81,6 +82,7 @@ import androidx.compose.ui.unit.dp
 import com.deathknell.vellumnovel.data.local.ChapterRow
 import com.deathknell.vellumnovel.ui.components.Dimens
 import com.deathknell.vellumnovel.ui.components.HelpText
+import com.deathknell.vellumnovel.ui.components.IconPill
 import com.deathknell.vellumnovel.ui.components.Pill
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -158,10 +160,10 @@ internal fun ChapterTools(
                     modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(start = NovelSide, end = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Pill("Unread only", selected = unreadOnly, onClick = onUnreadOnly)
-                    if (onSavedOnly != null) Pill("Saved", selected = savedOnly, onClick = onSavedOnly)
+                    Pill("Unread", selected = unreadOnly, onClick = onUnreadOnly)
+                    if (onSavedOnly != null) IconPill(Icons.Rounded.DownloadDone, "Saved chapters only", selected = savedOnly, onClick = onSavedOnly)
                     Pill("Go to", selected = false, onClick = onGoTo)
-                    if (canFindPlace) Pill("My place", selected = false, onClick = onMyPlace)
+                    if (canFindPlace) IconPill(Icons.Rounded.MyLocation, "My place", selected = false, onClick = onMyPlace)
                 }
                 IconButton(onClick = { onSearch(true) }, modifier = Modifier.padding(end = 8.dp).size(Dimens.Touch)) {
                     Icon(Icons.Rounded.Search, contentDescription = "Search chapters")

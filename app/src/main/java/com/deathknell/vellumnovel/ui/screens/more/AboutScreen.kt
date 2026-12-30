@@ -40,6 +40,9 @@ private const val REPO = "https://github.com/DeathKnell837/VellumNovel"
 private const val APACHE = "https://www.apache.org/licenses/LICENSE-2.0"
 
 private val WHATS_NEW = listOf(
+    "Find sources" to "Gives all restored novels a source in one go. It is under More",
+    "Notifications" to "They show how far downloads are and tell you when they are done, also when you leave the app",
+    "Fewer words on buttons" to "Search, pins and saved chapters are icons now",
     "Updates in the app" to "It finds new versions by itself, and you install them here without going to GitHub",
     "A Search button" to "It shows up as soon as you type or paste a title",
     "See every site" to "A search says how many sites it checked. Tap that to see which are busy, done or not answering",

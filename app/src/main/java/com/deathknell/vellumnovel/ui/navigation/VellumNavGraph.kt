@@ -65,6 +65,7 @@ import com.deathknell.vellumnovel.ui.screens.more.CleanupScreen
 import com.deathknell.vellumnovel.ui.screens.more.ContentReviewScreen
 import com.deathknell.vellumnovel.ui.screens.more.ContentScreen
 import com.deathknell.vellumnovel.ui.screens.more.NsfwKindsScreen
+import com.deathknell.vellumnovel.ui.screens.more.FindSourcesScreen
 import com.deathknell.vellumnovel.ui.screens.more.HelpScreen
 import com.deathknell.vellumnovel.ui.screens.more.MORE_IMPORT
 import com.deathknell.vellumnovel.ui.screens.more.MoreScreen
@@ -259,6 +260,7 @@ fun VellumNavGraph(
                                 nav.openDiscoverPage()
                             })
                         }
+                        composable(Routes.FIND_SOURCES) { FindSourcesScreen(container, back, openNovel, message) }
                         composable(Routes.UPDATE_CHECKS) { UpdateChecksScreen(container, back, message) }
                         composable(Routes.BACKUP) {
                             BackupScreen(container, back, message)

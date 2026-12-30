@@ -52,6 +52,8 @@ class LibraryRepository(
     private val queue = DownloadQueue(context, db, sources, ::syncNovelDetails)
     val downloads: StateFlow<Map<String, DownloadProgress>> = queue.progress
 
+    var onDownloadEnded: ((DownloadProgress) -> Unit)? by queue::onEnded
+
     /** Told when a site says whether a novel is for adults. */
     var onSourceMature: (suspend (novelId: String, mature: Boolean) -> Unit)? = null
 

@@ -185,7 +185,7 @@ class DiscoverPicturesTest : PictureTestBase() {
         compose.onNode(hasSetTextAction()).performTextReplacement("The BL System")
         settle()
         capture("discover-search-button")
-        compose.onNode(hasText("Search") and hasClickAction()).performClick()
+        compose.onNode(hasContentDescription("Search") and hasClickAction()).performClick()
         assertEquals("The BL System", asked)
     }
 
@@ -227,7 +227,10 @@ class DiscoverPicturesTest : PictureTestBase() {
         capture("taste-first-time")
         compose.onNode(hasText("Mystery")).performClick()
         settle()
-        assertEquals("one tap is saved at once", listOf("mystery"), runBlocking { container.preferencesStore.preferencesFlow.first().taste.likedTags })
+        val saved = { runBlocking { container.preferencesStore.preferencesFlow.first().taste.likedTags } }
+        val end = System.currentTimeMillis() + 5_000 // it is written on another thread
+        while (saved().isEmpty() && System.currentTimeMillis() < end) Thread.sleep(20)
+        assertEquals("one tap is saved", listOf("mystery"), saved())
         compose.onNode(hasText("Fantasy")).assertExists("the other tags stay for the next tap")
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(7)
         capture("taste-first-time-end")

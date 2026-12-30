@@ -44,8 +44,13 @@ internal val HELP: List<Pair<String, List<HelpItem>>> = listOf(
         ),
         HelpItem(
             "Can I bring my list from another reader app?",
-            "Yes. Make a backup file in QuickNovel or NeoQN, then choose it under Add books. Your list and your place in each novel come along. Novels without their text wait for a file or a source.",
+            "Yes. Make a backup file in QuickNovel or NeoQN, then choose it under Add books. Your list and your place in each novel come along. After that, Find sources gives the novels their chapters.",
             "Add books", MORE_IMPORT
+        ),
+        HelpItem(
+            "Many of my novels have no chapters. Must I move them one by one?",
+            "No. Find sources looks for all of them in one go and moves every sure match. You can leave the app while it works.",
+            "Open Find sources", Routes.FIND_SOURCES
         ),
         HelpItem(
             "How do I save a novel from a website?",

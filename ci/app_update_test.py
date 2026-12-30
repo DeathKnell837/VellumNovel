@@ -2,6 +2,7 @@
 import hashlib
 import json
 import re
+import sqlite3
 import sys
 import time
 from pathlib import Path
@@ -61,6 +62,62 @@ def forget_last_look():
     sh(f"sed -i -E 's/appCheckAt&quot;:[0-9]+/appCheckAt\\&quot;:1/' {f}")
 
 
+def homeless(count):
+    """Novels as a restored list leaves them: a place, but no chapters and no source."""
+    app.stop()
+    db = app.pull(out / "work")
+    c = sqlite3.connect(db)
+    now = int(time.time() * 1000)
+    for i in range(count):
+        row = dict(id=f"tracked_{i}", sourceId="tracked", externalId=str(i), title=f"Quillfen Vorratha {i}", author="Oriel Quist", synopsis="",
+                   tagsCsv="", status="Tracked", categoryId=1, inLibrary=1, totalChapters=50, downloadedChapters=0, lastReadChapterIndex=4,
+                   lastReadParagraphIndex=0, lastReadAt=now, addedAt=now, updatedAt=now, sourceUrl="", userNotes="", autoFixApplied=0, rating=0.0, language="en")
+        c.execute(f"INSERT INTO novels ({','.join(row)}) VALUES ({','.join('?' * len(row))})", list(row.values()))
+    c.commit()
+    c.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    c.close()
+    app.push(db)
+
+
+def seen(what, check, seconds=20):
+    end = time.time() + seconds
+    while not check():
+        if time.time() > end:
+            raise Failed(what)
+        time.sleep(0.3)
+    say(f"OK   {what}")
+
+
+def moves_in_background():
+    """Long work goes on when the reader leaves the app, and a notification tells about it."""
+    homeless(12)
+    sh("logcat -c")
+    sh(f"am start -n {app.pkg}/.MainActivity -a {app.pkg}.OPEN_MOVES")
+    p.wait("text=Move 12 novels", 30)
+    p.picture("5-find-sources")
+    p.tap("text=Move 12 novels")
+    p.wait("text~^allow$", 10)
+    p.picture("6-may-it-notify")
+    p.tap("text~^allow$")
+    sh("input keyevent 3")
+    notes = lambda: sh("dumpsys notification --noredact")
+    service = lambda: sh(f"dumpsys activity services {app.pkg}")
+    seen("it works on after the app was left", lambda: "WorkService" in service() and "isForeground=true" in service())
+    seen("a notification shows how far it is", lambda: "Finding sources" in notes())
+    sh("cmd statusbar expand-notifications")
+    time.sleep(2)
+    p.picture("7-notification")
+    sh("cmd statusbar collapse")
+    sh(f"am start -n {app.pkg}/.MainActivity -a {app.pkg}.OPEN_MOVES")
+    if p.has("text=Stop"):
+        p.tap("text=Stop")
+    seen("it tells when it ended", lambda: re.search("Finding sources (is done|stopped)", notes()))
+    seen("and Android's service is gone", lambda: "WorkService" not in service())
+    p.picture("8-ended")
+    if "FATAL EXCEPTION" in sh("logcat -d -v brief AndroidRuntime:E *:S"):
+        raise Failed("the app crashed")
+
+
 try:
     offer("8.0.0")
     app.install(page / "8.0.0.apk")
@@ -100,6 +157,7 @@ try:
     p.wait("any=Library", 20)
     p.picture("4-after")
     say("OK   its files are still there and it opens")
+    moves_in_background()
 except Exception as e:
     p.deadline = time.time() + 30
     p.picture("problem")

@@ -25,6 +25,7 @@ object Routes {
     const val MY_PLUGINS = "more/sources/plugins"
     const val UPDATE_CHECKS = "more/updates"
     const val BACKUP = "more/backup"
+    const val FIND_SOURCES = "more/find-sources"
     const val STORAGE = "more/storage"
     const val CLEANUP = "more/cleanup"
     const val TEXT_FIXES = "more/text-fixes"

@@ -59,14 +59,6 @@ data class MoveSearch(
 class FewerChaptersException(val found: Int, val current: Int) :
     IllegalStateException("The other site has $found chapters and this book has $current.")
 
-data class BatchMigrationReport(
-    val totalChecked: Int,
-    val autoMigrated: Int,
-    val skippedLowerChapters: Int,
-    val noMatchFound: Int,
-    val details: List<String>
-)
-
 /**
  * Moves a book to another source and brings along what belongs to the reader: place, read marks,
  * bookmarks, highlights, notes, text rules, shelf, NSFW choice, own title and cover, reading time.
@@ -108,11 +100,10 @@ object SourceMigrationEngine {
         val failed: Boolean = false
     )
 
-    internal suspend fun searchIn(currentNovel: NovelEntity, targets: List<NovelSource>, query: String? = null): MoveSearch =
+    internal suspend fun searchIn(currentNovel: NovelEntity, targets: List<NovelSource>, query: String? = null, gate: Semaphore = Semaphore(5)): MoveSearch =
         withContext(Dispatchers.IO) {
             val ownWords = query?.trim()?.takeIf { it.isNotEmpty() && !it.equals(currentNovel.title, ignoreCase = true) }
-            // Plugins run in engines of their own, and only a few fit in the phone's memory together.
-            val gate = Semaphore(5)
+            // Plugins run in engines of their own, and only a few fit in the phone's memory together. [gate] counts them.
             val answers = coroutineScope {
                 targets.map { src ->
                     async {
@@ -145,19 +136,26 @@ object SourceMigrationEngine {
         }
 
     private suspend fun searchOne(current: NovelEntity, src: NovelSource, ownWords: String?): List<SourceMigrationCandidate> {
-        val sanitized = QuickNovelBackupParser.sanitizeFilename(current.title).lowercase()
-        val normTitle = MigrationReconciler.normalizeTitle(current.title)
-        val normAuthor = MigrationReconciler.normalizeAuthor(current.author)
-        val currentCount = current.totalChapters.coerceAtLeast(0)
         val hits = src.search(ownWords ?: current.title, page = 1)
-            .map { hit ->
-                val score = MigrationReconciler.matchScore(sanitized, normTitle, normAuthor, hit)
-                hit to if (score > 0f) score else tokenOverlap(normTitle, MigrationReconciler.normalizeTitle(hit.title))
-            }
+            .map { hit -> hit to likeness(current, hit) }
             .filter { ownWords != null || it.second >= 0.72f }
             .sortedByDescending { it.second }
             .take(if (ownWords != null) 3 else 2)
-        return hits.mapNotNull { (hit, score) ->
+        return hits.mapNotNull { (hit, score) -> lookAt(current, src, hit, score) }
+    }
+
+    internal fun likeness(current: NovelEntity, hit: NovelEntity): Float {
+        val normTitle = MigrationReconciler.normalizeTitle(current.title)
+        val score = MigrationReconciler.matchScore(
+            QuickNovelBackupParser.sanitizeFilename(current.title).lowercase(), normTitle, MigrationReconciler.normalizeAuthor(current.author), hit
+        )
+        return if (score > 0f) score else tokenOverlap(normTitle, MigrationReconciler.normalizeTitle(hit.title))
+    }
+
+    /** What the novel's own page says. Null when it has nothing to read. */
+    internal suspend fun lookAt(current: NovelEntity, src: NovelSource, hit: NovelEntity, score: Float): SourceMigrationCandidate? {
+            val normAuthor = MigrationReconciler.normalizeAuthor(current.author)
+            val currentCount = current.totalChapters.coerceAtLeast(0)
             // Search pages count locked chapters too. Only the book's own page says what can be read.
             val details = try {
                 src.loadDetails(hit)
@@ -166,12 +164,12 @@ object SourceMigrationEngine {
             } catch (check: BrowserCheckRequiredException) {
                 throw check
             } catch (_: Exception) {
-                return@mapNotNull null
+                return null
             }
             val count = details.chapters.size
-            if (count == 0) return@mapNotNull null
+            if (count == 0) return null
             val author = MigrationReconciler.normalizeAuthor(details.novel.author)
-            SourceMigrationCandidate(
+            return SourceMigrationCandidate(
                 novel = details.novel.copy(totalChapters = count),
                 sourceName = src.meta.displayName,
                 titleSimilarity = score,
@@ -181,7 +179,6 @@ object SourceMigrationEngine {
                 sameAuthor = if (author.isEmpty() || normAuthor.isEmpty()) null else author == normAuthor,
                 details = details
             )
-        }
     }
 
     suspend fun migrateNovelSource(
@@ -412,41 +409,6 @@ object SourceMigrationEngine {
             places = places,
             lastIndex = lastIndex
         )
-    }
-
-    suspend fun batchAutoMigrateTracked(
-        db: VellumDatabase,
-        sources: SourceRegistry,
-        onProgress: (done: Int, total: Int, title: String) -> Unit = { _, _, _ -> }
-    ): BatchMigrationReport = withContext(Dispatchers.IO) {
-        val tracked = db.novelDao().getTrackedNovels()
-        var moved = 0
-        var skippedLower = 0
-        var noMatch = 0
-        val notes = mutableListOf<String>()
-
-        tracked.forEachIndexed { idx, novel ->
-            onProgress(idx + 1, tracked.size, novel.title)
-            // Nobody looks at each match here, so a different author is never accepted.
-            val alike = findCandidates(novel, sources).filter { it.titleSimilarity >= 0.88f && it.sameAuthor != false }
-            val best = alike.firstOrNull { it.eligibility == MigrationEligibility.RECOMMENDED }
-            if (best != null) {
-                val res = migrateNovelSource(db, sources, novel.id, best)
-                if (res.isSuccess) {
-                    moved++
-                    notes.add("${novel.title}: moved to ${best.sourceName}, ${best.verifiedChapterCount} chapters")
-                } else {
-                    skippedLower++
-                    notes.add("${novel.title}: could not be moved")
-                }
-            } else if (alike.isNotEmpty()) {
-                skippedLower++
-                notes.add("${novel.title}: left alone, ${alike.first().sourceName} has only ${alike.first().verifiedChapterCount} of ${novel.totalChapters} chapters")
-            } else {
-                noMatch++
-            }
-        }
-        BatchMigrationReport(tracked.size, moved, skippedLower, noMatch, notes)
     }
 
     private fun tokenOverlap(a: String, b: String): Float {

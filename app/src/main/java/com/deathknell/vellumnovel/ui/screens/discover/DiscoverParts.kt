@@ -36,7 +36,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.Button
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -86,7 +86,7 @@ internal val Side: Dp = 16.dp
 internal fun DiscoverSearchBar(text: String, tasteIsSet: Boolean, onSubmit: (String) -> Unit, onTaste: () -> Unit, onBack: (() -> Unit)?) {
     var typed by rememberSaveable(text) { mutableStateOf(text) }
     val focus = LocalFocusManager.current
-    // Words that were not looked for yet. A pasted title does nothing by itself, so then there is a button that says so.
+    // Words that were not looked for yet. A pasted title does nothing by itself, so then the button to look for it lights up.
     val isNew = typed.isNotBlank() && typed.trim() != text.trim()
     val submit = {
         if (typed.isNotBlank()) {
@@ -135,7 +135,7 @@ internal fun DiscoverSearchBar(text: String, tasteIsSet: Boolean, onSubmit: (Str
                 IconButton(onClick = { typed = "" }) { Icon(Icons.Rounded.Close, contentDescription = "Clear the search") }
             }
             if (isNew) {
-                Button(onClick = submit, contentPadding = PaddingValues(horizontal = 16.dp), modifier = Modifier.height(46.dp)) { Text("Search", maxLines = 1) }
+                FilledIconButton(onClick = submit, modifier = Modifier.size(46.dp)) { Icon(Icons.Rounded.Search, contentDescription = "Search", modifier = Modifier.size(24.dp)) }
             } else if (onBack == null) {
                 IconButton(onClick = onTaste) {
                     Icon(Icons.Rounded.Tune, contentDescription = "My taste", tint = if (tasteIsSet) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)

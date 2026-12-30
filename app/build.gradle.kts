@@ -16,8 +16,8 @@ android {
         applicationId = "com.deathknell.vellumnovel"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "2.3.0"
+        versionCode = 12
+        versionName = "2.4.0"
         buildConfigField("boolean", "TEST_APP", "false")
         // Where the app looks for a newer version of itself. ci/app-update.sh points it at a page of its own.
         val releases = providers.gradleProperty("vellum.updates").orNull

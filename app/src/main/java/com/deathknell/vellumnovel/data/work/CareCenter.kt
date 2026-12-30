@@ -22,7 +22,9 @@ class CareCenter(
     imports: BulkImportCoordinator,
     private val scope: CoroutineScope,
     /** The source ids of added plugins. */
-    pluginIds: () -> Set<String> = { emptySet() }
+    pluginIds: () -> Set<String> = { emptySet() },
+    /** Many novels are being moved to another source. */
+    isMoving: () -> Boolean = { false }
 ) {
     val state = CareState(context)
     val backups = BackupRunner(context, db, preferences, state, scope)
@@ -38,7 +40,7 @@ class CareCenter(
     val appUpdates = AppUpdates(
         context, state, scope, BuildConfig.UPDATE_FEED, BuildConfig.UPDATE_FILES, BuildConfig.VERSION_NAME,
         works = !BuildConfig.TEST_APP && !BuildConfig.DEBUG,
-        appIsBusy = { imports.state.value.isActive || opener.state.value is OpeningState.Working || backups.state.value is BackupState.Working }
+        appIsBusy = { isMoving() || imports.state.value.isActive || opener.state.value is OpeningState.Working || backups.state.value is BackupState.Working }
     )
     private val scheduler = CareScheduler(context)
 

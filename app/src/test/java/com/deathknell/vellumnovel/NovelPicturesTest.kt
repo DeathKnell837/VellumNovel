@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
@@ -140,7 +141,7 @@ class NovelPicturesTest : PictureTestBase() {
         capture("novel-half-read")
         compose.onAllNodes(hasScrollToIndexAction())[0].performScrollToIndex(2)
         settle()
-        compose.onAllNodes(hasText("My place"))[0].performClick()
+        compose.onAllNodes(hasContentDescription("My place"))[0].performClick()
         capture("novel-my-place")
 
         open(book(3).copy(id = "demo_page_light"), chapters = 420, theme = AppThemeMode.VELLUM_PAPER)

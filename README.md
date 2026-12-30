@@ -33,6 +33,8 @@ It is one person's own app, made for one phone and shared as open code.
 - Can look for new chapters of the online novels in your library.
 
 **Looking after it**
+- Finds a source for all restored novels in one go, and brings your place and notes along.
+- Notifications show how far downloads and moves are, and tell you when they are done.
 - Finds new versions of itself and installs them when you say so.
 - Backups in one file, by hand or every week.
 - Pages for storage, reading stats and help.

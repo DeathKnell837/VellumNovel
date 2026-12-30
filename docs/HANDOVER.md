@@ -1,6 +1,6 @@
 # VellumNovel: map for the next developer
 
-Written for 2.3.0 (`versionCode` 11). It says where things are and why they are that way. For what the app does, read the [README](../README.md).
+Written for 2.4.0 (`versionCode` 12). It says where things are and why they are that way. For what the app does, read the [README](../README.md).
 
 ## In short
 
@@ -112,6 +112,10 @@ Settings are in DataStore (`PreferencesStore.kt`). `runOnce(name)` is for a repa
 Not done: pages for a plugin's own settings and filters (`PluginSource.settings`, `filters`), and plugins that need a web page of their own. `PluginLiveCheck` tries real plugins by hand, and `PluginOnPhoneTest` does it on Android.
 
 **A site's check for humans.** The client recognises it and stops. The reader opens the site in `SourceBrowserDialog` and passes the check by hand, then the app goes on with the same cookies. Some sites let that page in but still turn plain requests away. For those `OpenedSites.kt` reads through an unseen page of the site, only after the reader opened it, and it stops at once when a check shows up. `ci/web-page.sh` tries this on a real Android: put `[web page]` in the commit message. Keep it that way: no solving, no tricks, no retries against it.
+
+**Moving many novels.** `data/migration/BulkMover.kt` finds a source for every novel without one (More, Find sources). It works on three novels at a time, asks the sites in groups of five and stops at the first sure match: same title, no other author, at least as many chapters as are known. A site that wants its check or fails three times is left out of the run. Everything unsure is listed for the reader. `SourceMigrationEngine.moveTo` does the move, all or nothing.
+
+**Notifications.** `ChapterChecks` tells about new chapters. `data/work/WorkAlerts.kt` tells about downloads and moves, and its `WorkService` keeps the app alive meanwhile.
 
 **Updates of the app itself.** `data/work/AppUpdates.kt` asks GitHub's page of the latest release when the app comes to the front, at most every 6 hours. On Wi-Fi it also gets the APK. It checks the size, GitHub's fingerprint, the app id and the version, and `PackageInstaller` does the rest. Android itself refuses a file with another signature. So a release must keep an asset that ends in `.apk`, a tag such as `v2.3.0` and a higher `versionCode`. The text of the release is shown in the app, so write a few plain lines there. The test app and debug builds don't look. `ci/app-update.sh` tries a whole update on an emulator: put `[app update]` in the commit message.
 

@@ -46,6 +46,7 @@ import com.deathknell.vellumnovel.data.network.PlainException
 import com.deathknell.vellumnovel.data.work.BackupState
 import com.deathknell.vellumnovel.data.work.OpeningState
 import com.deathknell.vellumnovel.data.work.UriSource
+import com.deathknell.vellumnovel.data.work.WorkAlerts
 import com.deathknell.vellumnovel.ui.navigation.Routes
 import com.deathknell.vellumnovel.ui.navigation.VellumNavGraph
 import com.deathknell.vellumnovel.ui.screens.reader.VolumeKeys
@@ -67,6 +68,8 @@ class MainActivity : ComponentActivity() {
     private val openTick = mutableIntStateOf(0)
 
     private val askStorage = registerForActivityResult(ActivityResultContracts.RequestPermission()) { refreshFileAccess() }
+
+    private val askToNotify = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     private val openFileAccessSettings = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { refreshFileAccess() }
 
@@ -124,6 +127,14 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(busy) {
                 if (busy) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+
+            // The one moment to ask: something long has just begun, and a notification can say when it is done.
+            val work by container.alerts.now.collectAsStateWithLifecycle()
+            LaunchedEffect(work != null) {
+                if (work != null && Build.VERSION.SDK_INT >= 33 && !WorkAlerts.mayNotify(this@MainActivity)) {
+                    container.preferencesStore.runOnce("asked_for_work_notifications") { askToNotify.launch(Manifest.permission.POST_NOTIFICATIONS) }
+                }
             }
 
             LaunchedEffect(opening) {
@@ -188,6 +199,8 @@ class MainActivity : ComponentActivity() {
     private fun handleIntent(intent: Intent?) {
         when (intent?.action) {
             ACTION_OPEN_RECENT -> go(Routes.RECENT)
+            ACTION_OPEN_LIBRARY -> go(Routes.LIBRARY)
+            ACTION_OPEN_MOVES -> go(Routes.FIND_SOURCES)
             Intent.ACTION_VIEW -> {
                 val uri = intent.data ?: return
                 if (uri.scheme.equals("vellumnovel", ignoreCase = true)) openSourceLink(uri) else openBook(uri)
@@ -302,6 +315,8 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val ACTION_OPEN_RECENT = "com.deathknell.vellumnovel.OPEN_RECENT"
+        const val ACTION_OPEN_LIBRARY = "com.deathknell.vellumnovel.OPEN_LIBRARY"
+        const val ACTION_OPEN_MOVES = "com.deathknell.vellumnovel.OPEN_MOVES"
         private const val KEY_LINK_NOVEL = "link_novel"
         private const val MAX_SOURCE_FILE = 4_000_000
     }

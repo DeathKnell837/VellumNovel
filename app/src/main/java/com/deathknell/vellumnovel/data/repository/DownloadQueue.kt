@@ -65,6 +65,9 @@ internal class DownloadQueue(
         var ended = false
     }
 
+    /** Told once about every novel it is done with, unless the reader stopped it. */
+    var onEnded: ((DownloadProgress) -> Unit)? = null
+
     private val lock = Any()
     private val waiting = ArrayList<Request>()
     private var worker: Job? = null
@@ -134,7 +137,11 @@ internal class DownloadQueue(
             val end = save(request.novelId, request.config, range) {
                 synchronized(lock) {
                     request.ended = !it.isActive
-                    if (!request.cancelled) show(it)
+                    if (!request.cancelled) {
+                        // First, so whoever sees that nothing runs anymore also knows how it went.
+                        if (!it.isActive) onEnded?.invoke(it)
+                        show(it)
+                    }
                 }
             }
             synchronized(lock) { if (end.isFailure) request.ranges.clear() else request.ranges.removeFirst() }
