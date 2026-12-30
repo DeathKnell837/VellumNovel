@@ -91,7 +91,7 @@ internal object PluginLists {
     }
 
     /** A GitHub project is called "owner/project", which is too long for the top of a page. */
-    fun title(list: PluginList): String = list.title.trimEnd('/').substringAfterLast('/').ifEmpty { list.title }
+    fun title(list: PluginList): String = if (list.id == PluginManager.OWN_LIST.id) "LNReader plugins" else list.title.trimEnd('/').substringAfterLast('/').ifEmpty { list.title }
 
     fun host(site: String): String = site.trim().toHttpUrlOrNull()?.host?.removePrefix("www.") ?: site
 
@@ -122,7 +122,7 @@ internal object PluginLists {
 
 @Composable
 internal fun AddRepositorySheet(onOpen: suspend (String) -> Result<String>, onOpened: (String) -> Unit, onDismiss: () -> Unit) =
-    VellumSheet(title = "Add a repository", onDismiss = onDismiss) { AddRepositoryBody(onOpen, onOpened) }
+    VellumSheet(title = "Add another list", onDismiss = onDismiss) { AddRepositoryBody(onOpen, onOpened) }
 
 /** [onOpen] keeps the list behind a link and gives back its id. */
 @Composable
@@ -136,7 +136,7 @@ internal fun AddRepositoryBody(onOpen: suspend (String) -> Result<String>, onOpe
             .padding(start = Dimens.Page, end = Dimens.Page, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        HelpText("A repository is a list of plugins, and each plugin reads one site. Paste the link of one made for LNReader: its GitHub page, its list file, or a single plugin.")
+        HelpText("Each plugin of a list reads one site. Paste the link of a list made for LNReader: its GitHub page, its list file, or a single plugin.")
         OutlinedTextField(
             value = link,
             onValueChange = { link = it; problem = null },
@@ -176,7 +176,7 @@ fun PluginListScreen(container: AppContainer, listId: String, onBack: () -> Unit
     var problem by remember { mutableStateOf<String?>(null) }
     var askRemove by remember { mutableStateOf(false) }
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
-    val list = lists.firstOrNull { it.id == listId } ?: return BackHeader("Repository", onBack)
+    val list = lists.firstOrNull { it.id == listId } ?: return BackHeader("Plugins", onBack)
     val installed = remember(mine) { mine.associateBy { it.id } }
 
     suspend fun look(quiet: Boolean) {
@@ -228,8 +228,8 @@ fun PluginListScreen(container: AppContainer, listId: String, onBack: () -> Unit
     }
     if (askRemove) {
         ConfirmDialog(
-            title = "Remove this repository?",
-            text = "Only the list goes away. Plugins you added from it, and your novels, stay. Those plugins get no new versions until you add the repository again.",
+            title = "Remove this list?",
+            text = "Only the list goes away. Plugins you added from it, and your novels, stay. Those plugins get no new versions until you add the list again.",
             confirmLabel = "Remove",
             danger = true,
             onConfirm = {
@@ -272,7 +272,7 @@ internal fun PluginListPage(
             } else {
                 IconButton(onClick = onRefresh) { Icon(Icons.Rounded.Refresh, contentDescription = "Look for new versions") }
             }
-            if (onRemove != null) IconButton(onClick = onRemove) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove this repository") }
+            if (onRemove != null) IconButton(onClick = onRemove) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove this list") }
         }
         if (list.entries.isEmpty()) {
             Column(modifier = Modifier.padding(horizontal = Dimens.Page), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -456,7 +456,7 @@ internal fun PluginBody(
     ask?.let { a ->
         val text = listOfNotNull(
             "It is now for $host. The one you have is for ${PluginLists.host(a.installed.site)}.".takeIf { PluginQuestion.OTHER_SITE in a.questions },
-            "The one you have came from another repository. This one takes its place and starts without what the old one had stored.".takeIf { PluginQuestion.OTHER_LIST in a.questions }
+            "The one you have came from another list. This one takes its place and starts without what the old one had stored.".takeIf { PluginQuestion.OTHER_LIST in a.questions }
         ).joinToString(" ")
         ConfirmDialog(
             title = "Replace ${a.installed.name}?", text = text, confirmLabel = "Replace",

@@ -92,7 +92,7 @@ class PluginPicturesTest : PictureTestBase() {
 
     @Test
     fun adding() {
-        show { SheetBody("Add a repository") { AddRepositoryBody({ Result.failure(PlainException("There is no list of plugins at that link.")) }, {}) } }
+        show { SheetBody("Add another list") { AddRepositoryBody({ Result.failure(PlainException("There is no list of plugins at that link.")) }, {}) } }
         compose.onNodeWithText("Link").performTextInput("https://github.com/someone/something")
         compose.onNodeWithText("Show its plugins").performClick()
         waitForText("There is no list")

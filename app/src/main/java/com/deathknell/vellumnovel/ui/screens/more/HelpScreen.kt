@@ -104,7 +104,7 @@ internal val HELP: List<Pair<String, List<HelpItem>>> = listOf(
             "Open Sources", Routes.SOURCES
         ),
         HelpItem(
-            "What is a repository?",
+            "What is a plugin list?",
             "A list of plugins that other people keep, and each plugin reads one site. LNReader's list is built in, and you can add another one by its link. Pick single plugins, or let the app test a whole language and choose from what works. A plugin can't see your library or your files. Backups don't hold plugins, so add them again on a new phone.",
             "Open Sources", Routes.SOURCES
         ),

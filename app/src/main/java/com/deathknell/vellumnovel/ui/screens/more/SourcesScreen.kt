@@ -163,7 +163,7 @@ fun SourcesScreen(
             GroupCard {
                 SwitchRow(
                     title = "Pinned sources only",
-                    subtitle = if (has) "Search and lists in Discover show only what your ${countOf(pinned.size, "pinned source")} found"
+                    subtitle = if (has) "Discover shows novels from the ones you pinned, and no others"
                     else "Tap the pin next to a source first",
                     checked = has && prefs.pinnedOnly,
                     enabled = has,

@@ -700,7 +700,7 @@ class Run:
         self.p.picture("new-many-added")
         self.home()
         self.sources()
-        n = self.p.scroll_to(["text=lnreader-plugins"])
+        n = self.p.scroll_to(["text=LNReader plugins"])
         self.p.tap_at(n.cx, n.cy)
         self.p.wait(["text~^Name or site"], 90)
         self.p.pause(1)

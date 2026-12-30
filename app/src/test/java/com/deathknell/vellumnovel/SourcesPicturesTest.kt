@@ -89,7 +89,7 @@ class SourcesPicturesTest : PictureTestBase() {
     fun light() {
         seed(mine = true)
         page(theme = AppThemeMode.entries.first { "LIGHT" in it.name || "PAPER" in it.name || "SEPIA" in it.name })
-        waitForText("Authors' own sites")
+        waitForText("Added by you")
         capture("sources_light")
     }
 

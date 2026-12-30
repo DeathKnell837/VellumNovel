@@ -243,6 +243,7 @@ private fun State(ui: AddPluginsUi, actions: AddPluginsActions) {
                 if (ui.tests.isEmpty()) "Test ${countOf(n, "plugin")}" else "Test the other $n",
                 { actions.onTest(ui.untested) }, Modifier.fillMaxWidth()
             )
+            if (ui.tests.isEmpty()) HelpText("Three at a time, so a long list takes a while and some data. You can pause it, and what it found is kept.", Modifier.padding(top = 12.dp))
         }
     }
 }
