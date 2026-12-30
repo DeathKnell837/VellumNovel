@@ -357,14 +357,14 @@ internal fun TrialResult(found: AddedSource.Doubtful) {
                 val name = when (step) {
                     SourceTrial.Step.LIST -> "List of novels"
                     SourceTrial.Step.BOOK -> "A novel's page"
-                    SourceTrial.Step.CHAPTERS -> "Its chapters"
-                    SourceTrial.Step.TEXT -> "A chapter to read"
+                    SourceTrial.Step.CHAPTERS -> "The chapter list"
+                    SourceTrial.Step.TEXT -> "A chapter's text"
                 }
                 val at = trial.failedAt ?: SourceTrial.Step.CHAPTERS
                 val (icon, tint, word) = when {
                     step < at -> Triple(Icons.Rounded.CheckCircle, MaterialTheme.colorScheme.primary, "works")
                     step == at -> Triple(Icons.Rounded.ErrorOutline, MaterialTheme.colorScheme.error, "doesn't work")
-                    else -> Triple(Icons.Rounded.RemoveCircleOutline, MaterialTheme.colorScheme.onSurfaceVariant, "not tried")
+                    else -> Triple(Icons.Rounded.RemoveCircleOutline, MaterialTheme.colorScheme.onSurfaceVariant, "wasn't tried")
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
