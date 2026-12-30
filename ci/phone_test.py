@@ -170,7 +170,7 @@ class Run:
                 self.p.pause(1.5)
                 continue
             n = s.find(TAB["library"], BAR)
-            if n:
+            if n and s.find(TAB["discover"], BAR):  # both, as a page can have a row called Library down there
                 self.p.tap_at(n.cx, n.cy)
                 return
             self.p.back()
