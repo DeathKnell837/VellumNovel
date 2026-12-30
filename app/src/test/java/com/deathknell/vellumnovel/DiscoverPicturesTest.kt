@@ -15,6 +15,8 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextReplacement
@@ -272,14 +274,10 @@ class DiscoverPicturesTest : PictureTestBase() {
         capture("already-read-paste")
     }
 
-    /** The real page with the real database. The sites' answers are remembered ones, so nothing goes online. */
-    @Test fun aNovelLeavesTheSearchOnceItsPageShowedAnUnwantedTag() {
-        setTaste(TastePrefs(avoidedTags = listOf("yaoi")))
+    /** Every site's answer to a search, as the app keeps it, so nothing goes online. */
+    private fun remembered(words: String, found: List<FoundNovel>) {
         val sites = container.sourceRegistry.allSources.map { it.meta.id }
-        val found = listOf("Garden", "Quiet Rain and Snow", "Quiet Rain").mapIndexed { i, t ->
-            FoundNovel(NovelEntity(id = "royalroad_9$i", sourceId = "royalroad", externalId = "9$i", title = t), rank = i + 1)
-        }
-        val key = "SEARCH|quiet rain|all"
+        val key = "SEARCH|$words|all"
         val saved = buildJsonObject {
             put("key", key)
             put("savedAt", System.currentTimeMillis() - 2 * 3_600_000L)
@@ -288,6 +286,15 @@ class DiscoverPicturesTest : PictureTestBase() {
             put("finished", Json.encodeToJsonElement(sites))
         }
         File(app.cacheDir, "discover").apply { mkdirs() }.resolve("list_" + Integer.toHexString(key.hashCode()) + ".json").writeText(saved.toString())
+    }
+
+    /** The real page with the real database. The sites' answers are remembered ones, so nothing goes online. */
+    @Test fun aNovelLeavesTheSearchOnceItsPageShowedAnUnwantedTag() {
+        setTaste(TastePrefs(avoidedTags = listOf("yaoi")))
+        val found = listOf("Garden", "Quiet Rain and Snow", "Quiet Rain").mapIndexed { i, t ->
+            FoundNovel(NovelEntity(id = "royalroad_9$i", sourceId = "royalroad", externalId = "9$i", title = t), rank = i + 1)
+        }
+        remembered("quiet rain", found)
         show(Routes.DISCOVER) { DiscoverScreen(container, {}, {}, {}, {}) }
         settle()
         compose.runOnUiThread { container.sessionState.discoverAsk = DiscoverAsk.Search("quiet rain") }
@@ -313,5 +320,18 @@ class DiscoverPicturesTest : PictureTestBase() {
         compose.runOnUiThread { container.sessionState.pendingSharedText = "Look at this! https://books.example/novel/12." }
         waitForText("This site isn't supported")
         assertNull(container.sessionState.pendingSharedText)
+    }
+
+    /** What happens with the link is told at the top of the page, so the page has to go there. */
+    @Test fun aLinkSharedOverALongListIsAnsweredInSight() {
+        remembered("lantern", (1..20).map { FoundNovel(NovelEntity(id = "royalroad_8$it", sourceId = "royalroad", externalId = "8$it", title = "Lantern $it"), rank = it) })
+        show(Routes.DISCOVER) { DiscoverScreen(container, {}, {}, {}, {}) }
+        settle()
+        compose.runOnUiThread { container.sessionState.discoverAsk = DiscoverAsk.Search("lantern") }
+        waitForText("Lantern 1")
+        compose.runOnUiThread { container.sessionState.pendingSharedText = "https://books.example/novel/12" }
+        waitForText("This site isn't supported")
+        compose.onNodeWithText("This site isn't supported").assertIsDisplayed()
+        compose.runOnUiThread { container.discover.close() }
     }
 }

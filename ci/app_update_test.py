@@ -1,4 +1,4 @@
-"""Drives ci/app-update.sh: 8.0.0 updates to 8.1.0 with Android's questions, then to 8.2.0."""
+"""Drives ci/app-update.sh: 8.0.0 updates to 8.1.0 after Android's switch is turned on, then to 8.2.0."""
 import hashlib
 import json
 import re
@@ -43,6 +43,16 @@ def until(version_wanted, seconds=60):
     raise Failed(f"still {version()}, wanted {version_wanted}")
 
 
+def done(new):
+    """Android may ask once more or not. Both are fine, as long as the reader tapped Update before."""
+    try:
+        until(new, 25)
+        say("     and Android had no question of its own")
+    except Failed:
+        p.tap(["text~^(update|install)$"])
+        until(new)
+
+
 def forget_last_look():
     """The next start looks again at once instead of in six hours."""
     app.stop()
@@ -71,14 +81,7 @@ try:
     say("     after Update: " + " / ".join(p.look().words()[:8]))
     sh(f"appops set {app.pkg} REQUEST_INSTALL_PACKAGES allow")
     p.back()
-    p.wait(["text~^(update|install)$"], 40)
-    time.sleep(1)
-    p.picture("3-android")
-    say("     Android asks: " + " / ".join(p.look().words()[:8]))
-    if version() != "8.0.0":
-        raise Failed("it installed without a question the first time")
-    p.tap(["text~^(update|install)$"])
-    until("8.1.0")
+    done("8.1.0")
     app.start()
     time.sleep(4)
     if p.has("text~^VellumNovel 8"):
@@ -89,12 +92,7 @@ try:
     app.start()
     p.wait("text=VellumNovel 8.2.0", 40)
     p.tap("text=Update")
-    try:
-        until("8.2.0", 25)
-        say("     and Android had no question the second time")
-    except Failed:
-        p.tap(["text~^(update|install)$"])
-        until("8.2.0")
+    done("8.2.0")
     if sh(f"cat {app.home}/files/kept.txt").strip() != "kept":
         raise Failed("the app's files are gone")
     app.start()

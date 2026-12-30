@@ -212,6 +212,9 @@ fun DiscoverScreen(
         }
     }
 
+    // What happens with a link is told at the top, which can be out of sight.
+    LaunchedEffect(link) { if (link != null) (if (open == null) homeList else resultsList).requestScrollToItem(0) }
+
     // Both are watched, not read once, so a link shared while this page is open is noticed too.
     val shared = session.pendingSharedText
     LaunchedEffect(shared, taste != null) {
