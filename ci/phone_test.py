@@ -673,6 +673,11 @@ class Run:
         self.p.picture("new-categories")
         self.home()
         self.tab("library")
+        for spec in (["desc~^clear the search"], ["text=Dismiss"], ["desc=Not now"]):  # left there by earlier steps
+            n = self.p.look().find(spec)
+            if n:
+                self.p.tap_at(n.cx, n.cy)
+                self.p.pause(1)
         self.p.tap(["text=NSFW"], area=(130, 320))
         self.p.wait(["text=Harem"], area=(200, 420))
         self.p.pause(1)
@@ -681,7 +686,7 @@ class Run:
         self.p.hold(first)
         self.p.wait(["text=1 selected"])
         self.p.tap(["text=Category"], area=(1300, 1612))
-        n = self.p.wait(["text=Harem"], area=(500, 1450))
+        n = self.p.wait(["text=Harem"], area=(385, 1450))
         self.p.tap_at(n.cx, n.cy)
         self.p.pause(1)
         self.p.picture("new-category-picker")
@@ -692,7 +697,7 @@ class Run:
         first = self.p.wait(["text~chapter"], area=(740, 1330))  # below the Continue card
         self.p.tap_at(first.cx, first.cy)
         self.p.pause(1.5)
-        self.p.scroll_to(["text=Harem"])
+        self.p.scroll_to(["text~^Harem"])
         self.p.picture("new-book-nsfw")
         self.p.back()
         self.p.wait(["text=Harem"], area=(200, 420))
