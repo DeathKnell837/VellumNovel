@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -170,7 +171,11 @@ class StorageCare(
                 // Freed room inside the library file is used again by the app before the file gets smaller.
                 won = maxOf(before - after.total, removed)
             } catch (e: Exception) {
-                runCatching { _report.value = measure() }
+                // Often only busy for a moment. Without an answer the page would say "Measuring" for good.
+                for (wait in longArrayOf(0L, 400L, 1_500L)) {
+                    delay(wait)
+                    if (runCatching { _report.value = measure() }.isSuccess) break
+                }
             } finally {
                 _job.value = null
             }
