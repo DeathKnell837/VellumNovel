@@ -1,0 +1,40 @@
+Starting a Gradle Daemon (subsequent builds will be faster)
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :jsengine:compileJava FROM-CACHE
+> Task :app:generateDebugBuildConfig FROM-CACHE
+> Task :jsengine:processResources NO-SOURCE
+> Task :jsengine:classes UP-TO-DATE
+> Task :jsengine:jar
+> Task :app:generateDebugResValues FROM-CACHE
+> Task :app:checkDebugAarMetadata
+> Task :app:mapDebugSourceSetPaths
+> Task :app:generateDebugResources FROM-CACHE
+> Task :app:mergeDebugResources FROM-CACHE
+> Task :app:packageDebugResources FROM-CACHE
+> Task :app:parseDebugLocalResources FROM-CACHE
+> Task :app:createDebugCompatibleScreenManifests
+> Task :app:extractDeepLinksDebug FROM-CACHE
+> Task :app:processDebugMainManifest FROM-CACHE
+> Task :app:processDebugManifest FROM-CACHE
+> Task :app:processDebugManifestForPackage FROM-CACHE
+> Task :app:processDebugResources FROM-CACHE
+> Task :app:javaPreCompileDebug FROM-CACHE
+> Task :app:kspDebugKotlin
+> Task :app:compileDebugKotlin
+w: file:///home/runner/work/VellumNovel/VellumNovel/app/src/main/java/com/deathknell/vellumnovel/data/engine/ChapterHtml.kt:125:9 Override 'fun tail(node: Node?, depth: Int): NodeFilter.FilterResult' has incorrect nullability in its signature compared to the overridden declaration 'fun tail(p0: Node, p1: Int): NodeFilter.FilterResult'.
+w: file:///home/runner/work/VellumNovel/VellumNovel/app/src/main/java/com/deathknell/vellumnovel/ui/screens/more/SourcesScreen.kt:221:50 'val Icons.Rounded.FormatListBulleted: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.FormatListBulleted.
+w: file:///home/runner/work/VellumNovel/VellumNovel/app/src/main/java/com/deathknell/vellumnovel/ui/screens/more/SourcesScreen.kt:258:50 'val Icons.Rounded.FormatListBulleted: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.FormatListBulleted.
+w: file:///home/runner/work/VellumNovel/VellumNovel/app/src/main/java/com/deathknell/vellumnovel/ui/screens/more/StorageScreen.kt:118:46 'val Icons.Rounded.Notes: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.Notes.
+w: file:///home/runner/work/VellumNovel/VellumNovel/app/src/main/java/com/deathknell/vellumnovel/ui/screens/novel/NovelHeader.kt:117:43 'val Icons.Rounded.MenuBook: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.MenuBook.
+w: file:///home/runner/work/VellumNovel/VellumNovel/app/src/main/java/com/deathknell/vellumnovel/ui/screens/novel/NovelSheets.kt:88:57 'val Icons.Rounded.DriveFileMove: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.DriveFileMove.
+
+> Task :app:compileDebugJavaWithJavac
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:kspDebugUnitTestKotlin
+> Task :app:compileDebugUnitTestKotlin FROM-CACHE
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1798604850006.json
+
+BUILD SUCCESSFUL in 1m 28s
+23 actionable tasks: 9 executed, 14 from cache

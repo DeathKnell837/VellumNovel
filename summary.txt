@@ -1,0 +1,89 @@
+== compile: ./gradlew compileDebugKotlin compileDebugUnitTestKotlin --continue --stacktrace
+OK   compile
+== tests: ./gradlew testDebugUnitTest -Dvellum.captureScreenshots=true --continue
+FAIL tests
+ReaderPicturesTest > pages FAILED
+    java.lang.IllegalStateException at ReaderPicturesTest.kt:122
+> Task :app:testDebugUnitTest FAILED
+* What went wrong:
+BUILD FAILED in 2m 59s
+== preview: ./gradlew assemblePreview
+OK   preview
+AutoFixEngineTest 25 fail 0 skip 0 1.742s
+BackupPhoneTest 6 fail 0 skip 0 10.306s
+BookTagsTest 4 fail 0 skip 0 0.006s
+CareLogicTest 12 fail 0 skip 0 0.066s
+CarePicturesTest 12 fail 0 skip 0 13.464s
+ChapterAutoSplitterTest 2 fail 0 skip 0 0.026s
+ChapterMatcherTest 7 fail 0 skip 0 0.078s
+ChapterMergeTest 8 fail 0 skip 0 0.005s
+CleanupPhoneTest 5 fail 0 skip 0 0.385s
+ContentClassifierTest 17 fail 0 skip 0 0.137s
+ContentPicturesTest 5 fail 0 skip 0 5.909s
+ContentRatingPhoneTest 8 fail 0 skip 0 14.614s
+DirectStorageScannerTest 1 fail 0 skip 0 0.006s
+DiscoverPicturesTest 22 fail 0 skip 0 9.605s
+DiscoverRepositoryTest 11 fail 0 skip 0 0.647s
+EpubReadingTest 6 fail 0 skip 0 5.831s
+EpubRoundTripTest 5 fail 0 skip 0 0.59s
+ExtensionEngineTest 8 fail 0 skip 0 1.033s
+ImportLogicTest 6 fail 0 skip 0 0.01s
+ImportPhoneTest 2 fail 0 skip 0 0.371s
+KindFinderTest 7 fail 0 skip 0 0.007s
+LibraryCleanupEngineTest 4 fail 0 skip 0 0.022s
+LibraryModelTest 6 fail 0 skip 0 0.01s
+LibraryPicturesTest 13 fail 0 skip 0 18.515s
+LibrarySyncPhoneTest 8 fail 0 skip 0 7.132s
+MoveBookPhoneTest 7 fail 0 skip 0 0.626s
+NewSourcesTest 13 fail 0 skip 0 0.155s
+NovelPageModelTest 9 fail 0 skip 0 0.009s
+NovelPicturesTest 5 fail 0 skip 0 6.854s
+NsfwKindsPhoneTest 5 fail 0 skip 0 6.864s
+OpenedSitesTest 7 fail 0 skip 0 0.033s
+PagesPhoneTest 3 fail 0 skip 0 0.116s
+PagesPicturesTest 6 fail 0 skip 0 7.035s
+PagesTest 9 fail 0 skip 0 0.008s
+PluginBoxTest 17 fail 0 skip 0 14.562s
+PluginFilesTest 13 fail 0 skip 0 1.011s
+PluginLiveCheck 1 fail 0 skip 1 0.005s
+PluginPicturesTest 5 fail 0 skip 0 2.392s
+PluginScreensTest 3 fail 0 skip 0 0.347s
+PluginSourceTest 6 fail 0 skip 0 3.948s
+QuickNovelMigrationTest 5 fail 0 skip 0 0.02s
+ReadTitleMatcherTest 8 fail 0 skip 0 0.014s
+RecentModelTest 3 fail 0 skip 0 0.005s
+ShellPicturesTest 2 fail 0 skip 0 0.7s
+SourceDiscoverTest 5 fail 0 skip 0 0.031s
+SourceMigrationTest 2 fail 0 skip 0 0.001s
+SourceParsersTest 6 fail 0 skip 0 0.022s
+SourceStatusTest 2 fail 0 skip 0 0.001s
+SourceTrialTest 6 fail 0 skip 0 1.492s
+SourcesPicturesTest 8 fail 0 skip 0 3.651s
+TasteEngineTest 11 fail 0 skip 0 0.003s
+TitleCleanerTest 3 fail 0 skip 0 0.002s
+WebNovelPhonePagesTest 3 fail 0 skip 0 0.009s
+ReadAloudPlayerTest 5 fail 0 skip 0 0.005s
+ReaderPicturesTest 12 fail 1 skip 0 35.467s
+  FAILED pages java.lang.IllegalStateException: Never saw the text 'Chapter '
+	at com.deathknell.vellumnovel.PictureTestBase.waitForText(PictureTestBase.kt:107)
+	at com.deathknell.vellumnovel.PictureTestBase.waitForText$default(PictureTestBase.kt:98)
+	at com.deathknell.vellumnovel.reader.ReaderPicturesTest.open(ReaderPicturesTest.kt:122)
+	at com.deathknell.vellumnovel.reader.ReaderPicturesTest.open$default(ReaderPicturesTest.kt:107)
+	at com.deathknell.vellumnovel.reader.ReaderPicturesTest.pages(ReaderPicturesTest.kt:191)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.rules.ExternalResource$1.evaluate(ExternalResource.java:54)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule$apply$1$evaluate$1.invoke(AndroidComposeTestRule.android.kt:272)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule$apply$1$evaluate$1.invoke(AndroidComposeTestRule.android.kt:271)
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.withDisposableContent(ComposeUiTest.android.kt:505)
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$runTest$1$1$1$1$1$1.invoke(ComposeUiTest.android.kt:333)
+	at 
+ReaderTextTest 18 fail 0 skip 0 0.012s
+ReaderWordsTest 5 fail 0 skip 0 0.016s
+TOTAL 423 failed 1 skipped 1
