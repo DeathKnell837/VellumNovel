@@ -1,0 +1,10 @@
+     after Update: Install unknown apps / Navigate up / VellumNovel / 8.0.0 / Allow from this source / Your phone and personal data are more vulnerable to attack by unknown apps. By installing apps from this source, you agree that you are responsible for any damage to your phone or loss of data that may result from their use.
+OK   8.1.0 is installed
+     and Android had no question of its own
+OK   8.2.0 is installed
+OK   its files are still there and it opens
+OK   it works on after the app was left
+OK   a notification shows how far it is
+OK   it tells when it ended
+OK   and Android's service is gone
+OK   the app updated itself twice
