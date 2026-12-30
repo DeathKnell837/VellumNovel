@@ -66,10 +66,11 @@ enum class NsfwCoverMode(val displayName: String) {
 }
 
 /** Which part of the library is on screen. */
-enum class LibraryContentView(val displayName: String) {
-    ALL("All"),
-    SAFE("Not NSFW"),
-    NSFW("NSFW")
+enum class LibraryContentView {
+    ALL,
+    /** Everything but NSFW books, for who wants them out of sight. */
+    SAFE,
+    NSFW
 }
 
 data class ContentPrefs(

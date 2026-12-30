@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -46,6 +47,7 @@ import com.deathknell.vellumnovel.ui.components.WaysBody
 import com.deathknell.vellumnovel.ui.navigation.Routes
 import com.deathknell.vellumnovel.ui.screens.BookMenuBody
 import com.deathknell.vellumnovel.ui.screens.FilterSheetBody
+import com.deathknell.vellumnovel.ui.screens.KindPickerBody
 import com.deathknell.vellumnovel.ui.screens.LibraryChoices
 import com.deathknell.vellumnovel.ui.screens.LibraryScreen
 import com.deathknell.vellumnovel.ui.screens.RecentScreen
@@ -139,6 +141,40 @@ class LibraryPicturesTest : PictureTestBase() {
         capture("library-search-nothing")
     }
 
+    /** Tap NSFW, and the reader's categories show under it. */
+    @Test
+    fun nsfwCategories() {
+        fill(LibraryLayoutMode.LIST)
+        runBlocking {
+            val kinds = container.nsfwKinds
+            val ids = (0 until 200).filter { it % 4 == 1 }.map { "local_demo_$it" }
+            val byName = container.database.nsfwKindDao().getKinds().associate { it.name to it.id }
+            kinds.put(ids.filterIndexed { i, _ -> i % 3 == 0 }, byName.getValue("Harem"), true)
+            kinds.put(ids.filterIndexed { i, _ -> i % 4 == 0 }, byName.getValue("Romance"), true)
+            kinds.put(ids.filterIndexed { i, _ -> i % 7 == 1 }, byName.getValue("Dark"), true)
+            kinds.put(ids.filterIndexed { i, _ -> i % 5 != 4 }, byName.getValue("A few scenes"), true)
+        }
+        showLibrary()
+        waitForText("Continue reading")
+        compose.onAllNodes(hasText("NSFW") and hasClickAction())[0].performClick()
+        waitForText("Harem")
+        settle(1_500L)
+        capture("library-nsfw")
+        compose.onAllNodes(hasText("Harem") and hasClickAction())[0].performClick()
+        settle(1_000L)
+        capture("library-nsfw-harem")
+        showLibrary(AppThemeMode.entries.first { !it.isDark }, fontScale = 1.3f)
+        waitForText("Harem")
+        settle(1_000L)
+        capture("library-nsfw-light-big-letters")
+
+        val all = runBlocking { container.database.nsfwKindDao().getKinds() }
+        showSheet("Categories for 6 books") {
+            KindPickerBody(all, { listOf(ToggleableState.On, ToggleableState.Off, ToggleableState.Indeterminate)[(it.id % 3).toInt()] }, { _, _ -> }, {}, {})
+        }
+        capture("library-nsfw-picker")
+    }
+
     @Test
     fun listLight() {
         fill(LibraryLayoutMode.LIST)
@@ -201,15 +237,15 @@ class LibraryPicturesTest : PictureTestBase() {
     @Test
     fun sheets() {
         showSheet("Sort and filter") {
-            FilterSheetBody(LibraryChoices(offlineOnly = true), LibraryLayoutMode.GRID, listOf("royalroad", "scribblehub"), true, false, {}, {}, {})
+            FilterSheetBody(LibraryChoices(offlineOnly = true), LibraryLayoutMode.GRID, listOf("royalroad", "scribblehub"), true, false, false, {}, {}, {}, {})
         }
         capture("library-filters")
         showSheet("Sort and filter", fontScale = 1.3f) {
-            FilterSheetBody(LibraryChoices(), LibraryLayoutMode.LIST, listOf("royalroad"), false, false, {}, {}, {})
+            FilterSheetBody(LibraryChoices(), LibraryLayoutMode.LIST, listOf("royalroad"), false, false, true, {}, {}, {}, {})
         }
         capture("library-filters-big-letters")
         showSheet("The Ashen Archivist") {
-            BookMenuBody(DemoLibrary.novel(0), false, {}, {}, {}, {}, {}, {}, {}, {}, {})
+            BookMenuBody(DemoLibrary.novel(0), true, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
         }
         capture("library-book-menu")
     }

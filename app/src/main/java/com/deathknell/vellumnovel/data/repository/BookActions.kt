@@ -82,6 +82,7 @@ object BookActions {
             db.highlightDao().deleteByNovelId(novelId)
             db.replaceRuleDao().deleteByNovelId(novelId)
             db.contentRatingDao().deleteById(novelId)
+            db.nsfwKindDao().deleteMarksOf(novelId)
             db.chapterUpdateDao().deleteByNovelId(novelId)
             db.importLedgerDao().deleteByNovelId(novelId)
             db.chapterDao().deleteByNovelId(novelId)

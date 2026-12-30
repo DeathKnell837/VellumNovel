@@ -4,11 +4,13 @@ import com.deathknell.vellumnovel.data.local.CategoryEntity
 import com.deathknell.vellumnovel.data.local.ContentRating
 import com.deathknell.vellumnovel.data.local.LibraryContentView
 import com.deathknell.vellumnovel.data.local.NovelEntity
+import com.deathknell.vellumnovel.data.local.NsfwKindEntity
 import com.deathknell.vellumnovel.ui.screens.LibraryChoices
 import com.deathknell.vellumnovel.ui.screens.LibrarySort
 import com.deathknell.vellumnovel.ui.screens.buildLibraryPage
 import com.deathknell.vellumnovel.ui.screens.continueReading
 import com.deathknell.vellumnovel.ui.screens.factsLine
+import com.deathknell.vellumnovel.ui.screens.kindNames
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -32,19 +34,39 @@ class LibraryModelTest {
     )
     private val ratings = mapOf("Ash" to ContentRating.SAFE, "Birch" to ContentRating.NSFW, "Cedar" to ContentRating.SAFE, "Dune grass" to ContentRating.UNSURE)
 
+    private val kinds = listOf(NsfwKindEntity(1, "Harem"), NsfwKindEntity(2, "Dark"), NsfwKindEntity(3, "Empty kind"))
+    /** Cedar is not NSFW, and 9 was deleted. */
+    private val kindsOf = mapOf("Ash" to setOf(2L, 1L), "Birch" to setOf(1L), "Cedar" to setOf(2L), "Elm" to setOf(9L))
+
     private fun page(view: LibraryContentView = LibraryContentView.ALL, choices: LibraryChoices = LibraryChoices(), search: String = "") =
-        buildLibraryPage(books, { ratings[it] ?: ContentRating.UNCHECKED }, shelves, view, choices, search)
+        buildLibraryPage(books, { ratings[it] ?: ContentRating.UNCHECKED }, shelves, view, choices, search, kinds) { kindsOf[it].orEmpty() }
 
     @Test
     fun countsAreTrue() {
         val all = page()
-        assertEquals(mapOf(LibraryContentView.ALL to 5, LibraryContentView.SAFE to 2, LibraryContentView.NSFW to 1), all.viewCounts)
+        assertEquals(5 to 1, all.allCount to all.nsfwCount)
+        assertEquals("categories only show with the NSFW books", 0, all.kinds.size)
         assertEquals(listOf("All" to 5, "Reading" to 1, "Want to read" to 2, "Finished" to 1, "Night reads" to 1), all.shelves.map { it.name to it.count })
         assertEquals(1, all.unchecked)
         assertEquals(1, all.unsure)
         assertEquals(listOf("royalroad"), all.sites)
         val safe = page(LibraryContentView.SAFE)
-        assertEquals(listOf(2, 1, 0, 0, 1), safe.shelves.map { it.count })
+        assertEquals("hiding NSFW hides nothing else", listOf(4, 1, 1, 1, 1), safe.shelves.map { it.count })
+        assertEquals(4, safe.allCount)
+    }
+
+    @Test
+    fun nsfwCategories() {
+        val rated = mapOf("Ash" to ContentRating.NSFW, "Birch" to ContentRating.NSFW, "Elm" to ContentRating.NSFW)
+        fun nsfw(kind: Long = 0, search: String = "", view: LibraryContentView = LibraryContentView.NSFW) =
+            buildLibraryPage(books, { rated[it] ?: ContentRating.SAFE }, shelves, view, LibraryChoices(kind = kind), search, kinds) { kindsOf[it].orEmpty() }
+        assertEquals(listOf("Harem" to 2, "Dark" to 1, "Empty kind" to 0, "No category" to 1), nsfw().kinds.map { it.name to it.count })
+        assertEquals(setOf("Ash", "Birch"), nsfw(1).books.map { it.id }.toSet())
+        assertEquals(listOf("Elm"), nsfw(LibraryChoices.NO_KIND).books.map { it.id })
+        assertEquals("a deleted category falls back to all of them", 3, nsfw(77).books.size)
+        assertEquals("the choice does not touch the other books", 5, nsfw(1, view = LibraryContentView.ALL).books.size)
+        assertEquals("the name can be searched", listOf("Ash"), nsfw(search = "dark", view = LibraryContentView.ALL).books.map { it.id })
+        assertEquals("Harem, Dark", kindNames(kinds, kindsOf.getValue("Ash")))
     }
 
     @Test
@@ -61,7 +83,7 @@ class LibraryModelTest {
 
     @Test
     fun choicesSurviveARestart() {
-        val c = LibraryChoices(shelf = 9, sort = LibrarySort.AUTHOR, offlineOnly = true, needsFile = false, site = "royalroad")
+        val c = LibraryChoices(shelf = 9, sort = LibrarySort.AUTHOR, offlineOnly = true, needsFile = false, site = "royalroad", kind = 4)
         assertEquals(c, LibraryChoices.decode(c.encode()))
         assertEquals(LibraryChoices(), LibraryChoices.decode(""))
         assertEquals(LibraryChoices(), LibraryChoices.decode("sort=GONE;shelf=x"))

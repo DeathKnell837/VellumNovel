@@ -10,6 +10,7 @@ import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.deathknell.vellumnovel.audio.TtsController
 import com.deathknell.vellumnovel.data.content.ContentRatingRepository
+import com.deathknell.vellumnovel.data.content.NsfwKinds
 import com.deathknell.vellumnovel.data.edits.NovelEdits
 import com.deathknell.vellumnovel.data.engine.DictionaryService
 import com.deathknell.vellumnovel.data.engine.LibraryTidy
@@ -78,6 +79,7 @@ class AppContainer(application: Application) {
     val ttsController: TtsController by lazy { TtsController(application) }
     val contentRatings: ContentRatingRepository = ContentRatingRepository(database, appScope)
         .also { libraryRepository.onSourceMature = it::saveSourceRating }
+    val nsfwKinds: NsfwKinds = NsfwKinds(database, contentRatings, appScope)
     val novelEdits: NovelEdits = NovelEdits(preferencesStore).also { own -> libraryRepository.onDetailsWritten = { own.reapply(database, it) } }
     val readTitles: ReadTitleRepository = ReadTitleRepository(database, appScope)
     val care: CareCenter = CareCenter(application, database, preferencesStore, libraryRepository, localBookImporter, bulkImportCoordinator, appScope)
@@ -95,9 +97,11 @@ class VellumApplication : Application(), ImageLoaderFactory {
         ResilientHttpClient.initFromContext(this)
         container = AppContainer(this)
         // Waits for an import to end: both together make the import take much longer.
-        container.contentRatings.keepSorted(
-            combine(container.preferencesStore.preferencesFlow, container.bulkImportCoordinator.state) { p, adding -> p.content.sortAfterImport && !adding.isActive }
-        )
+        val maySort = combine(container.preferencesStore.preferencesFlow, container.bulkImportCoordinator.state) { p, adding ->
+            p.content.sortAfterImport && !adding.isActive
+        }.distinctUntilChanged()
+        container.contentRatings.keepSorted(maySort)
+        container.nsfwKinds.keepFilled(maySort)
         container.appScope.launch {
             SampleLibrarySeeder.seedIfNeeded(container.database)
             LibraryTidy.run(this@VellumApplication, container.database, container.preferencesStore) { container.contentRatings.startScan() }

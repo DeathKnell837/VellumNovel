@@ -228,6 +228,8 @@ object LibraryCleanupEngine {
                 saveRating(db, BackupMerge.mergeRating(mine, theirs, keepId))
                 db.contentRatingDao().deleteById(extraId)
             }
+            (db.nsfwKindDao().getMarksOf(extraId) + db.nsfwKindDao().getMarksOf(keepId)).forEach { lines += BackupLine(nsfwKindMark = it) }
+            db.nsfwKindDao().moveMarks(extraId, keepId)
             val sql = db.openHelper.writableDatabase
             val sessions = db.readingSessionDao().getAllOnce().filter { it.novelId == extraId }.map { it.id }
             sql.execSQL("UPDATE reading_sessions SET novelId = ? WHERE novelId = ?", arrayOf<Any>(keepId, extraId))
@@ -278,6 +280,7 @@ object LibraryCleanupEngine {
                 if (mine == null) db.contentRatingDao().deleteById(undo.keep.id) else saveRating(db, mine)
             }
         }
+        undoKinds(db, undo)
         for (line in undo.lines) {
             line.bookmark?.let { db.bookmarkDao().insert(it) }
             line.highlight?.let { db.highlightDao().insert(it) }
@@ -287,6 +290,20 @@ object LibraryCleanupEngine {
         undo.sessionIds.forEach { sql.execSQL("UPDATE reading_sessions SET novelId = ? WHERE id = ?", arrayOf<Any>(undo.extra.id, it)) }
         undo.fingerprints.forEach { sql.execSQL("UPDATE import_ledger SET novelId = ? WHERE fingerprint = ?", arrayOf<Any>(undo.extra.id, it)) }
         true
+    }
+
+    /** Both books get their categories back. An answer given since the clean up stays. */
+    private suspend fun undoKinds(db: VellumDatabase, undo: JoinUndo) {
+        val dao = db.nsfwKindDao()
+        val left = dao.getKinds().mapTo(HashSet()) { it.id }
+        val (theirs, mine) = undo.lines.mapNotNull { it.nsfwKindMark }.filter { it.kindId in left }.partition { it.novelId == undo.extra.id }
+        dao.saveMarks(theirs)
+        val before = mine.associateBy { it.kindId }
+        val now = dao.getMarksOf(undo.keep.id)
+        val untouched = theirs.filter { t -> now.any { it.kindId == t.kindId && it.state == t.state } && before[t.kindId]?.state != t.state }
+        val back = now.filter { n -> untouched.none { it.kindId == n.kindId } } + untouched.mapNotNull { before[it.kindId] }
+        dao.deleteMarksOf(undo.keep.id)
+        dao.saveMarks(back)
     }
 
     /** The undo is over: the hidden copies go for good. One that came back into the library stays. */

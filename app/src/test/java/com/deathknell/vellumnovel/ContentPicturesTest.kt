@@ -1,9 +1,11 @@
 package com.deathknell.vellumnovel
 
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import com.deathknell.vellumnovel.data.content.ContentClassifier
@@ -12,6 +14,7 @@ import com.deathknell.vellumnovel.data.local.ContentRating
 import com.deathknell.vellumnovel.ui.navigation.Routes
 import com.deathknell.vellumnovel.ui.screens.more.ContentReviewScreen
 import com.deathknell.vellumnovel.ui.screens.more.ContentScreen
+import com.deathknell.vellumnovel.ui.screens.more.NsfwKindsScreen
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -52,7 +55,7 @@ class ContentPicturesTest : PictureTestBase() {
     }
 
     private fun screen(theme: AppThemeMode = AppThemeMode.OBSIDIAN_INK) =
-        show(Routes.MORE, themeMode = theme) { ContentScreen(container, {}, {}, {}, {}) }
+        show(Routes.MORE, themeMode = theme) { ContentScreen(container, {}, {}, {}, {}, {}) }
 
     private fun review(theme: AppThemeMode = AppThemeMode.OBSIDIAN_INK, start: ContentRating = ContentRating.UNSURE) {
         container.contentRatings.reviewStart = start
@@ -103,6 +106,20 @@ class ContentPicturesTest : PictureTestBase() {
         container.contentRatings.cancelScan()
     }
 
+    @Test fun categories() {
+        val ids = seed()
+        runBlocking { container.nsfwKinds.put(ids.filterIndexed { i, _ -> i % 5 == 1 && i % 3 == 0 }, 1L, true) }
+        show(Routes.MORE) { NsfwKindsScreen(container, {}, {}) }
+        waitForText("reverse harem")
+        capture("content_categories")
+        tap("New category")
+        compose.onAllNodes(hasSetTextAction())[0].performTextInput("Vampires")
+        settle()
+        capture("content_category_new")
+        tap("Make it")
+        waitForText("Vampires")
+    }
+
     @Test fun reviewPages() {
         seed()
         review()
@@ -117,8 +134,7 @@ class ContentPicturesTest : PictureTestBase() {
         capture("content_review_light")
         review()
         waitForText("could not decide")
-        // The second one is the button on the first card, after the group at the top.
-        compose.onAllNodes(hasText("Not NSFW"))[1].performClick()
+        compose.onAllNodes(hasText("No tag"))[0].performClick()
         waitForText("Undo")
         capture("content_review_answered")
     }

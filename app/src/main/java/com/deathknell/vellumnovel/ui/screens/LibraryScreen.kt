@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -41,8 +42,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -51,7 +54,6 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -135,7 +137,8 @@ fun LibraryScreen(
     onGoDiscover: () -> Unit,
     onOpenImportHub: () -> Unit,
     onMessage: (String) -> Unit,
-    onOpenSorting: (() -> Unit)? = null
+    onOpenSorting: (() -> Unit)? = null,
+    onOpenKinds: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -148,6 +151,8 @@ fun LibraryScreen(
     val ratings by container.contentRatings.ratings.collectAsStateWithLifecycle()
     val sorting by container.contentRatings.scan.collectAsStateWithLifecycle()
     val importState by container.bulkImportCoordinator.state.collectAsStateWithLifecycle()
+    val kinds by container.nsfwKinds.kinds.collectAsStateWithLifecycle()
+    val kindsOf by container.nsfwKinds.inside.collectAsStateWithLifecycle()
     val newTitles by TitleChanges.toShow.collectAsStateWithLifecycle()
     val downloads by container.libraryRepository.downloads.collectAsStateWithLifecycle()
 
@@ -159,6 +164,7 @@ fun LibraryScreen(
     var showShelves by remember { mutableStateOf(false) }
     var menuBookId by remember { mutableStateOf<String?>(null) }
     var moving by remember { mutableStateOf<List<String>>(emptyList()) }
+    var sortingInto by remember { mutableStateOf<List<String>>(emptyList()) }
     var showMore by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<PendingStep?>(null) }
     var siteCheck by remember { mutableStateOf<DownloadProgress?>(null) }
@@ -172,9 +178,9 @@ fun LibraryScreen(
     val choices = remember(prefs.libraryChoices) { LibraryChoices.decode(prefs.libraryChoices) }
     val view = prefs.content.libraryView
     var worked by remember { mutableStateOf<LibraryPage?>(null) }
-    LaunchedEffect(library, ratings, categories, view, choices, search) {
+    LaunchedEffect(library, ratings, categories, view, choices, search, kinds, kindsOf) {
         worked = withContext(Dispatchers.Default) {
-            buildLibraryPage(library, { ratings[it]?.effective ?: ContentRating.UNCHECKED }, categories, view, choices, search)
+            buildLibraryPage(library, { ratings[it]?.effective ?: ContentRating.UNCHECKED }, categories, view, choices, search, kinds) { kindsOf[it].orEmpty() }
         }
     }
     val page = worked
@@ -205,6 +211,14 @@ fun LibraryScreen(
     fun choose(next: LibraryChoices) {
         scope.launch { container.preferencesStore.updateLibraryChoices(next.encode()) }
     }
+    /** Leaving NSFW never brings back books the reader keeps out of sight. */
+    fun showNsfw(on: Boolean) {
+        scope.launch {
+            container.preferencesStore.updateContent {
+                it.copy(libraryView = if (on) LibraryContentView.NSFW else if (it.libraryView == LibraryContentView.SAFE) LibraryContentView.SAFE else LibraryContentView.ALL)
+            }
+        }
+    }
     fun stopSelecting() {
         selecting = false
         selectedIds = emptyList()
@@ -217,7 +231,7 @@ fun LibraryScreen(
 
     fun rate(ids: List<String>, rating: ContentRating) = scope.launch {
         container.contentRatings.setUserChoice(ids, rating)
-        onMessage("${booksText(ids.size)} marked as ${if (rating == ContentRating.NSFW) "NSFW" else "not NSFW"}")
+        onMessage(if (rating == ContentRating.NSFW) "${booksText(ids.size)} marked as NSFW" else "NSFW tag taken off ${booksText(ids.size)}")
     }
     fun finish(books: List<NovelEntity>) = scope.launch {
         for (book in books) container.database.chapterDao().markAll(book.id, true)
@@ -316,11 +330,22 @@ fun LibraryScreen(
                     view = view,
                     shelf = if (onAllShelf) LibraryChoices.ALL_SHELVES else choices.shelf,
                     onAll = {
-                        choose(choices.copy(shelf = LibraryChoices.ALL_SHELVES))
-                        scope.launch { container.preferencesStore.updateContent { it.copy(libraryView = LibraryContentView.ALL) } }
+                        choose(choices.copy(shelf = LibraryChoices.ALL_SHELVES, kind = LibraryChoices.ALL_KINDS))
+                        showNsfw(false)
                     },
-                    onView = { next -> scope.launch { container.preferencesStore.updateContent { it.copy(libraryView = next) } } },
+                    onNsfw = { on ->
+                        choose(choices.copy(kind = LibraryChoices.ALL_KINDS))
+                        showNsfw(on)
+                    },
                     onShelf = { choose(choices.copy(shelf = it)) }
+                )
+            }
+            wide("kinds", view == LibraryContentView.NSFW && !(selecting && kinds.isEmpty())) {
+                KindPills(
+                    kinds = page.kinds,
+                    kind = choices.kind,
+                    onKind = { choose(choices.copy(kind = it)) },
+                    onEdit = onOpenKinds
                 )
             }
             wide("import", importState.isActive || importState.summaryMessage != null) {
@@ -375,14 +400,14 @@ fun LibraryScreen(
                 wide("nothing") {
                     NothingHere(
                         search = search.trim(),
-                        shelf = page.shelves.firstOrNull { it.id == choices.shelf && !onAllShelf }?.name,
+                        shelf = page.shelves.firstOrNull { it.id == choices.shelf && !onAllShelf }?.name ?: page.kinds.firstOrNull { it.id == choices.kind }?.name,
                         view = view,
                         filtered = choices.filterCount > 0,
                         unsorted = page.unchecked > 0,
                         onShowAll = {
                             search = ""
-                            choose(choices.withoutFilters().copy(shelf = LibraryChoices.ALL_SHELVES))
-                            scope.launch { container.preferencesStore.updateContent { it.copy(libraryView = LibraryContentView.ALL) } }
+                            choose(choices.withoutFilters().copy(shelf = LibraryChoices.ALL_SHELVES, kind = LibraryChoices.ALL_KINDS))
+                            showNsfw(false)
                         }
                     )
                 }
@@ -398,6 +423,7 @@ fun LibraryScreen(
                     BookRow(
                         book = book,
                         showTag = view == LibraryContentView.ALL,
+                        kinds = if (view == LibraryContentView.NSFW) kindNames(kinds, kindsOf[book.id].orEmpty()) else "",
                         showAuthor = choices.sort == LibrarySort.AUTHOR,
                         selecting = selecting,
                         selected = selected,
@@ -424,7 +450,7 @@ fun LibraryScreen(
             SelectionBar(
                 onMove = { moving = selectedIds },
                 onNsfw = { rate(selectedIds, ContentRating.NSFW); stopSelecting() },
-                onNotNsfw = { rate(selectedIds, ContentRating.SAFE); stopSelecting() },
+                onKinds = { sortingInto = selectedIds },
                 onFinished = { finish(selectedBooks()); stopSelecting() },
                 onMore = { showMore = true }
             )
@@ -439,6 +465,8 @@ fun LibraryScreen(
                 sites = page.sites,
                 hasNeedsFile = page.hasNeedsFile,
                 allOffline = page.allOffline,
+                hideNsfw = view == LibraryContentView.SAFE,
+                onHideNsfw = { on -> scope.launch { container.preferencesStore.updateContent { it.copy(libraryView = if (on) LibraryContentView.SAFE else LibraryContentView.ALL) } } },
                 onChange = ::choose,
                 onLayout = { scope.launch { container.preferencesStore.updateLibraryLayout(it) } },
                 onEditShelves = { showFilters = false; showShelves = true }
@@ -458,6 +486,7 @@ fun LibraryScreen(
                 onFinished = { close(); finish(listOf(book)) },
                 onNotStarted = { close(); askOrStartOver(listOf(book)) },
                 onRate = { close(); rate(listOf(book.id), it) },
+                onKinds = { close(); sortingInto = listOf(book.id) },
                 onSaveOffline = { close(); saveOffline(listOf(book)) },
                 onSelect = { close(); selecting = true; selectedIds = listOf(book.id) },
                 onRemove = { close(); pending = PendingStep(PendingStep.Kind.REMOVE, listOf(book)) }
@@ -469,11 +498,21 @@ fun LibraryScreen(
         VellumSheet("${selectedIds.size} selected", onDismiss = { showMore = false }) {
             SelectionMoreBody(
                 canSaveOffline = selectedBooks().any(::canSaveOffline),
+                anyNsfw = selectedIds.any { it in nsfwIds },
+                onNotNsfw = { showMore = false; rate(selectedIds, ContentRating.SAFE); stopSelecting() },
                 onNotStarted = { showMore = false; askOrStartOver(selectedBooks()); if (pending == null) stopSelecting() },
                 onSaveOffline = { showMore = false; saveOffline(selectedBooks()); stopSelecting() },
                 onRemove = { showMore = false; pending = PendingStep(PendingStep.Kind.REMOVE, selectedBooks()) }
             )
         }
+    }
+
+    if (sortingInto.isNotEmpty()) {
+        KindPickerSheet(
+            container = container,
+            novelIds = sortingInto,
+            onDismiss = { sortingInto = emptyList(); stopSelecting() }
+        )
     }
 
     if (moving.isNotEmpty()) {
@@ -766,37 +805,53 @@ private fun DownloadCard(
     }
 }
 
-/** One row for both choices: which kind of book, then which shelf. Tapping a lit one switches it off again. */
+/** A row of pills that runs to both edges of the screen, past the page margin, so it is clear that it scrolls. */
+@Composable
+private fun PillRow(content: LazyListScope.() -> Unit) = LazyRow(
+    contentPadding = PaddingValues(horizontal = Side),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    modifier = Modifier.layout { measurable, constraints ->
+        val margin = Side.roundToPx()
+        val width = constraints.maxWidth + margin * 2
+        val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+        layout(constraints.maxWidth, placeable.height) { placeable.place(-margin, 0) }
+    },
+    content = content
+)
+
+/** The reader's own categories, under the first row while NSFW is on. */
+@Composable
+private fun KindPills(kinds: List<ShelfPill>, kind: Long, onKind: (Long) -> Unit, onEdit: () -> Unit) = PillRow {
+    items(kinds, key = { it.id }) { k ->
+        Pill(k.name, selected = k.id == kind, onClick = { onKind(if (k.id == kind) LibraryChoices.ALL_KINDS else k.id) }, count = k.count)
+    }
+    item(key = "edit") {
+        Pill(if (kinds.isEmpty()) "Add a category" else "Edit categories", selected = false, onClick = onEdit, leadingIcon = if (kinds.isEmpty()) Icons.Rounded.Add else Icons.Rounded.Edit)
+    }
+}
+
+/** One row for both choices: NSFW or not, then which shelf. Tapping a lit one switches it off again. */
 @Composable
 private fun LibraryPills(
     page: LibraryPage,
     view: LibraryContentView,
     shelf: Long,
     onAll: () -> Unit,
-    onView: (LibraryContentView) -> Unit,
+    onNsfw: (Boolean) -> Unit,
     onShelf: (Long) -> Unit
 ) {
-    // Runs to both edges of the screen, past the page margin, so it is clear that it scrolls.
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = Side),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.layout { measurable, constraints ->
-            val margin = Side.roundToPx()
-            val width = constraints.maxWidth + margin * 2
-            val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
-            layout(constraints.maxWidth, placeable.height) { placeable.place(-margin, 0) }
-        }
-    ) {
+    PillRow {
         item(key = "all") {
             Pill(
                 "All",
-                selected = view == LibraryContentView.ALL && shelf == LibraryChoices.ALL_SHELVES,
+                selected = view != LibraryContentView.NSFW && shelf == LibraryChoices.ALL_SHELVES,
                 onClick = onAll,
-                count = page.viewCounts[LibraryContentView.ALL]
+                count = page.allCount
             )
         }
-        items(listOf(LibraryContentView.SAFE, LibraryContentView.NSFW), key = { it.name }) { kind ->
-            Pill(kind.displayName, selected = view == kind, onClick = { onView(if (view == kind) LibraryContentView.ALL else kind) }, count = page.viewCounts[kind])
+        if (view != LibraryContentView.SAFE) item(key = "nsfw") {
+            val on = view == LibraryContentView.NSFW
+            Pill("NSFW", selected = on, onClick = { onNsfw(!on) }, count = page.nsfwCount)
         }
         items(page.shelves.filter { it.id != LibraryChoices.ALL_SHELVES }, key = { it.id }) { s ->
             Pill(s.name, selected = s.id == shelf, onClick = { onShelf(if (s.id == shelf) LibraryChoices.ALL_SHELVES else s.id) }, count = s.count)
@@ -874,6 +929,8 @@ private fun ContinueCard(book: NovelEntity, onRead: () -> Unit) {
 private fun BookRow(
     book: NovelEntity,
     showTag: Boolean,
+    /** The names of its categories, or nothing. */
+    kinds: String,
     showAuthor: Boolean,
     selecting: Boolean,
     selected: Boolean,
@@ -911,6 +968,7 @@ private fun BookRow(
                 QuietLine(rowFactsLine(book), Modifier.align(Alignment.CenterVertically))
                 if (showTag) NsfwTag(book.id, Modifier.align(Alignment.CenterVertically))
             }
+            if (kinds.isNotEmpty()) QuietLine(kinds)
             if (showsProgress(book)) ProgressLine(book.progressFraction, Modifier.padding(top = 2.dp, end = 8.dp))
             if (!SourceNames.isOnPhone(book.sourceId)) QuietLine(SourceNames.of(book.sourceId))
         }
@@ -1008,7 +1066,7 @@ private fun NothingHere(
     unsorted: Boolean,
     onShowAll: () -> Unit
 ) {
-    val place = shelf ?: if (view == LibraryContentView.ALL) "your library" else view.displayName
+    val place = shelf ?: if (view == LibraryContentView.NSFW) "NSFW" else "your library"
     Column(
         modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp, horizontal = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1022,10 +1080,12 @@ private fun NothingHere(
         )
         Text(
             when {
+                search.isNotEmpty() && view == LibraryContentView.SAFE -> "NSFW books are hidden, so they were not searched."
                 search.isNotEmpty() && shelf == null && view == LibraryContentView.ALL -> "Check the spelling, or look for it in Discover."
                 search.isNotEmpty() -> "Only $place was searched."
                 filtered -> "No book in $place fits your filters."
-                view != LibraryContentView.ALL && unsorted -> "Some books are not sorted yet, so they only show under All."
+                view == LibraryContentView.NSFW && unsorted -> "Some books are not sorted yet, so they only show under All."
+                view == LibraryContentView.NSFW -> "Open the menu of a book, or select several, to put them here."
                 else -> "Books you move to $place show up here."
             },
             style = MaterialTheme.typography.bodyMedium,
@@ -1053,12 +1113,12 @@ private fun SelectionHeader(count: Int, allSelected: Boolean, onSelectAll: (Bool
 }
 
 @Composable
-private fun SelectionBar(onMove: () -> Unit, onNsfw: () -> Unit, onNotNsfw: () -> Unit, onFinished: () -> Unit, onMore: () -> Unit) {
+private fun SelectionBar(onMove: () -> Unit, onNsfw: () -> Unit, onKinds: () -> Unit, onFinished: () -> Unit, onMore: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface) {
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp)) {
-            BarAction("Move", Icons.AutoMirrored.Rounded.DriveFileMove, onMove, Modifier.weight(1f))
+            BarAction("Shelf", Icons.AutoMirrored.Rounded.DriveFileMove, onMove, Modifier.weight(1f))
             BarAction("NSFW", Icons.Rounded.VisibilityOff, onNsfw, Modifier.weight(1f))
-            BarAction("Not NSFW", Icons.Rounded.Visibility, onNotNsfw, Modifier.weight(1f))
+            BarAction("Category", Icons.Rounded.Category, onKinds, Modifier.weight(1f))
             BarAction("Finished", Icons.Rounded.TaskAlt, onFinished, Modifier.weight(1f))
             BarAction("More", Icons.Rounded.MoreHoriz, onMore, Modifier.weight(1f))
         }

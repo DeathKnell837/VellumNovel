@@ -80,6 +80,8 @@ data class NovelPageUi(
     val stats: NovelRichStats? = null,
     val shelfName: String? = null,
     val rating: ContentRatingEntity? = null,
+    /** Names of its NSFW categories. */
+    val nsfwKinds: List<String> = emptyList(),
     val download: DownloadProgress? = null,
     val job: BookJob? = null,
     val fileName: String? = null,
@@ -168,9 +170,9 @@ fun ratingText(rating: ContentRatingEntity?): String {
     val detected = ContentRating.of(rating?.detected) ?: ContentRating.UNCHECKED
     return when {
         rating?.userChoice == ContentRating.NSFW.name -> "You marked this as NSFW"
-        rating?.userChoice == ContentRating.SAFE.name -> "You marked this as not NSFW"
+        rating?.userChoice == ContentRating.SAFE.name -> "You took the NSFW tag off"
         detected == ContentRating.NSFW -> "Looks NSFW"
-        detected == ContentRating.SAFE -> "Looks not NSFW"
+        detected == ContentRating.SAFE -> "No NSFW tag"
         detected == ContentRating.UNSURE -> "Is this NSFW?"
         else -> "Is this NSFW?"
     }

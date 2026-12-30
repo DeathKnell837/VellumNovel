@@ -95,7 +95,7 @@ fun ContentReviewScreen(
         val name = if (ids.size == 1) books?.firstOrNull { it.id in ids }?.title.orEmpty() else "${ids.size} books"
         scope.launch {
             val before = repo.setUserChoice(ids, choice)
-            answered = Answered(if (choice == null) "Back to the app's answer" else "Marked as ${choice.label()}", name, before)
+            answered = Answered(if (choice == null) "Back to the app's answer" else if (choice == ContentRating.NSFW) "Marked as NSFW" else "No NSFW tag", name, before)
         }
         leaveSelecting()
     }
@@ -298,11 +298,13 @@ private fun AnswerButtons(
                 modifier = Modifier.weight(1f).heightIn(min = 52.dp)
             ) {
                 Icon(Icons.Rounded.Check, contentDescription = "Now", modifier = Modifier.size(20.dp))
-                Text(r.label(), style = MaterialTheme.typography.labelLarge, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
-            } else SecondButton(r.label(), { onAnswer(r) }, Modifier.weight(1f), enabled = enabled)
+                Text(answerText(r), style = MaterialTheme.typography.labelLarge, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
+            } else SecondButton(answerText(r), { onAnswer(r) }, Modifier.weight(1f), enabled = enabled)
         }
     }
 }
+
+private fun answerText(r: ContentRating) = if (r == ContentRating.NSFW) "NSFW" else "No tag"
 
 @Composable
 private fun BottomPanel(content: @Composable () -> Unit) {

@@ -90,7 +90,7 @@ class NovelPageModelTest {
         val seen = ContentRatingEntity("n", ContentRating.NSFW.name, 90, "The tags say Adult.\nSeveral chapters are explicit.\nThird.", null, 1, 1L)
         assertEquals("Looks NSFW", ratingText(seen))
         assertEquals("The tags say Adult. Several chapters are explicit.", ratingReason(seen))
-        assertEquals("You marked this as not NSFW", ratingText(seen.copy(userChoice = ContentRating.SAFE.name)))
+        assertEquals("You took the NSFW tag off", ratingText(seen.copy(userChoice = ContentRating.SAFE.name)))
         assertEquals("The app hasn't checked it yet.", ratingReason(null))
     }
 

@@ -62,6 +62,7 @@ import com.deathknell.vellumnovel.ui.screens.more.BackupScreen
 import com.deathknell.vellumnovel.ui.screens.more.CleanupScreen
 import com.deathknell.vellumnovel.ui.screens.more.ContentReviewScreen
 import com.deathknell.vellumnovel.ui.screens.more.ContentScreen
+import com.deathknell.vellumnovel.ui.screens.more.NsfwKindsScreen
 import com.deathknell.vellumnovel.ui.screens.more.HelpScreen
 import com.deathknell.vellumnovel.ui.screens.more.MORE_IMPORT
 import com.deathknell.vellumnovel.ui.screens.more.MoreScreen
@@ -185,7 +186,8 @@ fun VellumNavGraph(
                                 onGoDiscover = { nav.openTab(Routes.DISCOVER) },
                                 onOpenImportHub = { showImport = true },
                                 onMessage = message,
-                                onOpenSorting = { nav.navigate(Routes.CONTENT_REVIEW) }
+                                onOpenSorting = { nav.navigate(Routes.CONTENT_REVIEW) },
+                                onOpenKinds = { nav.navigate(Routes.NSFW_KINDS) }
                             )
                         }
                         composable(Routes.DISCOVER) {
@@ -216,9 +218,11 @@ fun VellumNavGraph(
                             ContentScreen(
                                 container, back, message,
                                 onReview = { nav.navigate(Routes.CONTENT_REVIEW) },
+                                onOpenKinds = { nav.navigate(Routes.NSFW_KINDS) },
                                 onOpenNovel = openNovel
                             )
                         }
+                        composable(Routes.NSFW_KINDS) { NsfwKindsScreen(container, back, message) }
                         composable(Routes.CONTENT_REVIEW) { ContentReviewScreen(container, back, message, onOpenNovel = openNovel) }
                         composable(Routes.TASTE) {
                             TasteScreen(container, back, message, onOpenAlreadyRead = { nav.navigate(Routes.ALREADY_READ) })

@@ -63,6 +63,9 @@ class ContentRatingRepository(
 
     fun effective(novelId: String): ContentRating = ratings.value[novelId]?.effective ?: ContentRating.UNCHECKED
 
+    /** Straight from the database, for when [ratings] may be a moment behind. */
+    suspend fun effectiveNow(novelId: String): ContentRating = db.contentRatingDao().getById(novelId)?.effective ?: ContentRating.UNCHECKED
+
     /**
      * The reader's own answer. [choice] null goes back to what the app worked out.
      * Returns the answers from before, for [undoChoices].
@@ -219,6 +222,7 @@ class ContentRatingRepository(
     /** Keeps the reader's choice when a book moves to another source. */
     suspend fun moveRating(fromId: String, toId: String) {
         if (fromId == toId) return
+        db.nsfwKindDao().moveMarks(fromId, toId)
         val old = db.contentRatingDao().getById(fromId) ?: return
         if (old.userChoice != null && db.contentRatingDao().getById(toId)?.userChoice == null) {
             db.contentRatingDao().saveUserChoice(listOf(toId), old.userChoice)
@@ -247,7 +251,7 @@ class ContentRatingRepository(
         private const val SETTLE_MS = 2_500L
         private const val WORK_NS = 100_000_000L
 
-        private val quietThread = Executors.newSingleThreadExecutor { task ->
+        internal val quietThread = Executors.newSingleThreadExecutor { task ->
             Thread(task, "content-sorting").apply { priority = Thread.MIN_PRIORITY; isDaemon = true }
         }.asCoroutineDispatcher()
     }

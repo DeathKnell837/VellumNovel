@@ -46,6 +46,7 @@ import com.deathknell.vellumnovel.ui.components.SectionTitle
 import com.deathknell.vellumnovel.ui.components.Segments
 import com.deathknell.vellumnovel.ui.components.SwitchRow
 import com.deathknell.vellumnovel.ui.components.label
+import com.deathknell.vellumnovel.ui.screens.booksText
 import kotlinx.coroutines.launch
 
 @Composable
@@ -54,11 +55,13 @@ fun ContentScreen(
     onBack: () -> Unit,
     onMessage: (String) -> Unit,
     onReview: () -> Unit,
+    onOpenKinds: () -> Unit,
     onOpenNovel: (String) -> Unit
 ) {
     val repo = container.contentRatings
     val books by remember { container.database.novelDao().observeLibrary() }.collectAsStateWithLifecycle(null)
     val ratings by repo.ratings.collectAsStateWithLifecycle()
+    val kinds by container.nsfwKinds.kinds.collectAsStateWithLifecycle()
     val scan by repo.scan.collectAsStateWithLifecycle()
     val waiting by repo.waiting.collectAsStateWithLifecycle(0)
     val prefs by container.preferencesStore.preferencesFlow.collectAsStateWithLifecycle(AppPreferences())
@@ -96,9 +99,29 @@ fun ContentScreen(
                 else MainButton(text, open, Modifier.fillMaxWidth())
             }
         }
+        item(key = "kinds") {
+            GroupCard {
+                ListRow(
+                    title = "NSFW categories",
+                    subtitle = kinds.joinToString(", ") { it.name }.ifEmpty { "Split up your NSFW books your own way." },
+                    onClick = onOpenKinds
+                )
+            }
+        }
         settings(prefs.content, ::change)
         if (books?.isNotEmpty() == true) item(key = "again") {
             GroupCard {
+                if (counts.safe > 0) {
+                    ListRow(
+                        title = "Find NSFW books it missed",
+                        subtitle = "The ${booksText(counts.safe)} without the tag, the least sure first.",
+                        onClick = {
+                            repo.reviewStart = ContentRating.SAFE
+                            onReview()
+                        }
+                    )
+                    RowDivider()
+                }
                 ListRow(
                     title = "Check all books again",
                     subtitle = "Your own answers stay as they are.",
@@ -224,7 +247,6 @@ private fun Counts(counts: RatingCounts, showUnchecked: Boolean, onOpen: (Conten
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Count(counts.nsfw, ContentRating.NSFW, Modifier.weight(1f), onOpen)
-            Count(counts.safe, ContentRating.SAFE, Modifier.weight(1f), onOpen)
             Count(counts.unsure, ContentRating.UNSURE, Modifier.weight(1f), onOpen)
         }
         if (showUnchecked && counts.unchecked > 0) HelpText("${counts.unchecked} not checked yet.")

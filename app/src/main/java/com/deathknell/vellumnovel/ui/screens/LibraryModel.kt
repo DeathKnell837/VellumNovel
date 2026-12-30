@@ -4,6 +4,7 @@ import com.deathknell.vellumnovel.data.local.CategoryEntity
 import com.deathknell.vellumnovel.data.local.ContentRating
 import com.deathknell.vellumnovel.data.local.LibraryContentView
 import com.deathknell.vellumnovel.data.local.NovelEntity
+import com.deathknell.vellumnovel.data.local.NsfwKindEntity
 import com.deathknell.vellumnovel.data.local.Shelves
 import com.deathknell.vellumnovel.data.local.shelfName
 import com.deathknell.vellumnovel.data.local.wasOpened
@@ -28,16 +29,21 @@ data class LibraryChoices(
     val offlineOnly: Boolean = false,
     val needsFile: Boolean = false,
     /** A source id, or empty for every site. */
-    val site: String = ""
+    val site: String = "",
+    /** One of the reader's NSFW categories. Only counts while the NSFW books are on screen. */
+    val kind: Long = ALL_KINDS
 ) {
     val filterCount: Int get() = listOf(notStarted, offlineOnly, needsFile, site.isNotEmpty()).count { it }
 
     fun withoutFilters() = copy(notStarted = false, offlineOnly = false, needsFile = false, site = "")
 
-    fun encode(): String = "shelf=$shelf;sort=${sort.name};new=$notStarted;offline=$offlineOnly;file=$needsFile;site=$site"
+    fun encode(): String = "shelf=$shelf;sort=${sort.name};new=$notStarted;offline=$offlineOnly;file=$needsFile;site=$site;kind=$kind"
 
     companion object {
         const val ALL_SHELVES = 0L
+        const val ALL_KINDS = 0L
+        /** NSFW books that are in no category yet. */
+        const val NO_KIND = -1L
 
         fun decode(text: String): LibraryChoices {
             val values = text.split(';').associate { it.substringBefore('=') to it.substringAfter('=', "") }
@@ -47,7 +53,8 @@ data class LibraryChoices(
                 notStarted = values["new"] == "true",
                 offlineOnly = values["offline"] == "true",
                 needsFile = values["file"] == "true",
-                site = values["site"].orEmpty()
+                site = values["site"].orEmpty(),
+                kind = values["kind"]?.toLongOrNull() ?: ALL_KINDS
             )
         }
     }
@@ -59,7 +66,11 @@ data class ShelfPill(val id: Long, val name: String, val count: Int)
 data class LibraryPage(
     val books: List<NovelEntity>,
     val shelves: List<ShelfPill>,
-    val viewCounts: Map<LibraryContentView, Int>,
+    /** Books under All, and how many NSFW ones the same filters find. */
+    val allCount: Int,
+    val nsfwCount: Int,
+    /** Only filled while the NSFW books are on screen. */
+    val kinds: List<ShelfPill>,
     val sites: List<String>,
     val unchecked: Int,
     val unsure: Int,
@@ -73,17 +84,40 @@ fun buildLibraryPage(
     categories: List<CategoryEntity>,
     view: LibraryContentView,
     choices: LibraryChoices,
-    search: String
+    search: String,
+    kinds: List<NsfwKindEntity> = emptyList(),
+    kindsOf: (String) -> Set<Long> = { emptySet() }
 ): LibraryPage {
     val query = search.trim()
+    val namedKinds = if (query.isEmpty()) emptySet() else kinds.filter { it.name.contains(query, true) }.mapTo(HashSet()) { it.id }
+    fun inNamedKind(id: String) = namedKinds.isNotEmpty() && ratingOf(id) == ContentRating.NSFW && kindsOf(id).any { it in namedKinds }
     val found = novels.filter { book ->
         (!choices.notStarted || (!book.wasOpened && book.categoryId != Shelves.FINISHED)) &&
             (!choices.offlineOnly || isSavedOffline(book)) &&
             (!choices.needsFile || book.isTrackedOnly) &&
             (choices.site.isEmpty() || book.sourceId == choices.site) &&
-            (query.isEmpty() || book.title.contains(query, true) || book.author.contains(query, true) || book.tagsCsv.contains(query, true))
+            (query.isEmpty() || book.title.contains(query, true) || book.author.contains(query, true) || book.tagsCsv.contains(query, true) || inNamedKind(book.id))
     }
-    val inView = found.filter { matchesView(ratingOf(it.id), view) }
+    val inEveryKind = found.filter { matchesView(ratingOf(it.id), view) }
+    val known = kinds.mapTo(HashSet()) { it.id }
+    val kindPills = if (view != LibraryContentView.NSFW) emptyList() else {
+        val counts = HashMap<Long, Int>()
+        var none = 0
+        for (book in inEveryKind) {
+            val mine = kindsOf(book.id).filter { it in known }
+            if (mine.isEmpty()) none++ else mine.forEach { counts.merge(it, 1, Int::plus) }
+        }
+        buildList {
+            kinds.forEach { add(ShelfPill(it.id, it.name, counts[it.id] ?: 0)) }
+            if (kinds.isNotEmpty() && (none > 0 || choices.kind == LibraryChoices.NO_KIND)) add(ShelfPill(LibraryChoices.NO_KIND, "No category", none))
+        }
+    }
+    val kind = choices.kind.takeIf { id -> kindPills.any { it.id == id } } ?: LibraryChoices.ALL_KINDS
+    val inView = when (kind) {
+        LibraryChoices.ALL_KINDS -> inEveryKind
+        LibraryChoices.NO_KIND -> inEveryKind.filter { book -> kindsOf(book.id).none { it in known } }
+        else -> inEveryKind.filter { kind in kindsOf(it.id) }
+    }
     val byShelf = inView.groupingBy { it.categoryId }.eachCount()
     val shelves = buildList {
         add(ShelfPill(LibraryChoices.ALL_SHELVES, "All", inView.size))
@@ -96,11 +130,9 @@ fun buildLibraryPage(
     return LibraryPage(
         books = sortBooks(if (shelf == LibraryChoices.ALL_SHELVES) inView else inView.filter { it.categoryId == shelf }, choices.sort),
         shelves = shelves,
-        viewCounts = mapOf(
-            LibraryContentView.ALL to found.size,
-            LibraryContentView.SAFE to found.count { ratingOf(it.id) == ContentRating.SAFE },
-            LibraryContentView.NSFW to found.count { ratingOf(it.id) == ContentRating.NSFW }
-        ),
+        allCount = if (view == LibraryContentView.SAFE) inEveryKind.size else found.size,
+        nsfwCount = found.count { ratingOf(it.id) == ContentRating.NSFW },
+        kinds = kindPills,
         sites = novels.map { it.sourceId }.distinct().filterNot { SourceNames.isOnPhone(it) }.sortedBy { SourceNames.of(it).lowercase() },
         unchecked = novels.count { ratingOf(it.id) == ContentRating.UNCHECKED },
         unsure = novels.count { ratingOf(it.id) == ContentRating.UNSURE },
@@ -113,7 +145,7 @@ private val ALWAYS_SHOWN = setOf(Shelves.READING, Shelves.PLAN_TO_READ, Shelves.
 
 private fun matchesView(rating: ContentRating, view: LibraryContentView) = when (view) {
     LibraryContentView.ALL -> true
-    LibraryContentView.SAFE -> rating == ContentRating.SAFE
+    LibraryContentView.SAFE -> rating != ContentRating.NSFW
     LibraryContentView.NSFW -> rating == ContentRating.NSFW
 }
 

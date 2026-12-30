@@ -324,6 +324,7 @@ object SourceMigrationEngine {
             db.contentRatingDao().saveUserChoice(listOf(newId), choice)
         }
         db.contentRatingDao().deleteById(oldNovelId)
+        db.nsfwKindDao().moveMarks(oldNovelId, newId)
         db.chapterUpdateDao().deleteByNovelId(oldNovelId)
         db.chapterDao().deleteByNovelId(oldNovelId)
         db.novelDao().deleteById(oldNovelId)

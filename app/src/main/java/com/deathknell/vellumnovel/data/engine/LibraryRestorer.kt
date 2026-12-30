@@ -6,6 +6,7 @@ import com.deathknell.vellumnovel.data.local.CategoryEntity
 import com.deathknell.vellumnovel.data.local.ChapterEntity
 import com.deathknell.vellumnovel.data.local.HighlightNoteEntity
 import com.deathknell.vellumnovel.data.local.NovelEntity
+import com.deathknell.vellumnovel.data.local.NsfwKindEntity
 import com.deathknell.vellumnovel.data.local.ReplaceRuleEntity
 import com.deathknell.vellumnovel.data.local.VellumDatabase
 import kotlinx.coroutines.NonCancellable
@@ -70,6 +71,8 @@ class LibraryRestorer(
     private var sourceIds: HashSet<String>? = null
     private var readKeys: HashSet<String>? = null
     private var importKeys: HashSet<String>? = null
+    private val kinds = HashMap<Long, Long>()
+    private var kindsHere: MutableList<NsfwKindEntity>? = null
 
     suspend fun run(source: BackupSource, onProgress: (Float) -> Unit = {}): RestoreResult {
         try {
@@ -271,6 +274,12 @@ class LibraryRestorer(
             db.contentRatingDao().saveDetected(id, joined.detected, joined.confidence, joined.reasons, joined.rulesVersion, joined.checkedAt)
             if (joined.userChoice != null && mine?.userChoice == null) db.contentRatingDao().saveUserChoice(listOf(id), joined.userChoice)
         }
+        line.nsfwKind?.let { addKind(it) }
+        line.nsfwKindMark?.let { m ->
+            val mark = m.copy(kindId = kinds[m.kindId] ?: return, novelId = newId[m.novelId] ?: return)
+            val mine = db.nsfwKindDao().getMarksOf(mark.novelId).firstOrNull { it.kindId == mark.kindId }
+            if (mine == null || mark.isAnswer && !mine.isAnswer) db.nsfwKindDao().saveMarks(listOf(mark))
+        }
         line.readTitle?.let { t ->
             val keys = readKeys ?: db.readTitleDao().getAllOnce().mapTo(HashSet()) { it.titleKey }.also { readKeys = it }
             if (keys.add(t.titleKey)) db.readTitleDao().upsertAll(listOf(t))
@@ -303,6 +312,20 @@ class LibraryRestorer(
         line.ownSource?.let { s ->
             val ids = sourceIds ?: db.installedExtensionDao().getAllOnce().mapTo(HashSet()) { it.id }.also { sourceIds = it }
             if (ids.add(s.id)) db.installedExtensionDao().upsert(s)
+        }
+    }
+
+    /** Backups from before 2.1 have no categories. Then the ones on the phone stay, also when the library is replaced. */
+    private suspend fun addKind(saved: NsfwKindEntity) {
+        val here = kindsHere ?: run {
+            if (mode == RestoreMode.REPLACE) db.nsfwKindDao().getKinds().forEach { db.nsfwKindDao().deleteKind(it.id) }
+            db.nsfwKindDao().getKinds().toMutableList().also { kindsHere = it }
+        }
+        val same = here.firstOrNull { it.name.trim().equals(saved.name.trim(), ignoreCase = true) }
+        kinds[saved.id] = same?.id ?: run {
+            val order = if (mode == RestoreMode.REPLACE) saved.sortOrder else (here.maxOfOrNull { it.sortOrder } ?: -1) + 1
+            val new = saved.copy(id = 0L, sortOrder = order)
+            db.nsfwKindDao().insertKind(new).also { here += new.copy(id = it) }
         }
     }
 
@@ -348,6 +371,6 @@ class LibraryRestorer(
             "chapters", "novels", "categories", "bookmarks", "highlights", "replace_rules",
             "custom_feeds", "extension_repos", "installed_extensions"
         )
-        val NEWER_TABLES = listOf("reading_sessions", "import_ledger", "content_ratings", "read_titles", "chapter_updates")
+        val NEWER_TABLES = listOf("reading_sessions", "import_ledger", "content_ratings", "read_titles", "chapter_updates", "nsfw_kind_marks")
     }
 }

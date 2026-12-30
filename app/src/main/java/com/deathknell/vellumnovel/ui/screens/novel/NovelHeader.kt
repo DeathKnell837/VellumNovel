@@ -15,11 +15,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.BookmarkAdded
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Downloading
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.OpenInBrowser
@@ -157,13 +159,20 @@ internal fun NovelHeader(ui: NovelPageUi, button: ReadButton, on: NovelPageActio
         Notices(ui, on)
         Synopsis(novel.id, novel.synopsis)
         TagRows(ShownTags.of(novel.tags), on)
-        NsfwAnswer(ui.rating, on.setRating)
+        NsfwAnswer(ui.rating, on.setRating, kinds = ui.nsfwKinds, onKinds = on.openNsfwKinds)
     }
 }
 
 /** What the app thinks and why, with the other answer one tap away. */
 @Composable
-internal fun NsfwAnswer(rating: ContentRatingEntity?, onChoose: (ContentRating?) -> Unit, modifier: Modifier = Modifier) {
+@OptIn(ExperimentalLayoutApi::class)
+internal fun NsfwAnswer(
+    rating: ContentRatingEntity?,
+    onChoose: (ContentRating?) -> Unit,
+    modifier: Modifier = Modifier,
+    kinds: List<String> = emptyList(),
+    onKinds: () -> Unit = {}
+) {
     val chosen = rating?.userChoice != null
     val answer = rating?.effective ?: ContentRating.UNCHECKED
     val open = answer == ContentRating.UNSURE || answer == ContentRating.UNCHECKED
@@ -184,6 +193,16 @@ internal fun NsfwAnswer(rating: ContentRatingEntity?, onChoose: (ContentRating?)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.offset(x = (-12).dp)) {
                     TextButton(onClick = { onChoose(ContentRating.NSFW) }) { Text("Yes, NSFW") }
                     TextButton(onClick = { onChoose(ContentRating.SAFE) }) { Text("No") }
+                }
+            }
+            if (answer == ContentRating.NSFW) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(top = 12.dp, end = 8.dp)
+                ) {
+                    kinds.forEach { Pill(it, selected = true, onClick = onKinds) }
+                    Pill(if (kinds.isEmpty()) "Add a category" else "Change", selected = false, onClick = onKinds, leadingIcon = if (kinds.isEmpty()) Icons.Rounded.Add else Icons.Rounded.Edit)
                 }
             }
         }

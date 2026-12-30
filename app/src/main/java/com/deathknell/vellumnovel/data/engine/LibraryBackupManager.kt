@@ -74,6 +74,8 @@ object LibraryBackupManager {
             } + buildList {
                 db.replaceRuleDao().getAllOnce().forEach { add(BackupLine(rule = it)) }
                 db.contentRatingDao().getAllOnce().forEach { if (it.novelId in ids) add(BackupLine(rating = it)) }
+                db.nsfwKindDao().getKinds().forEach { add(BackupLine(nsfwKind = it)) }
+                db.nsfwKindDao().getMarks().forEach { if (it.novelId in ids) add(BackupLine(nsfwKindMark = it)) }
                 db.readTitleDao().getAllOnce().forEach { add(BackupLine(readTitle = it)) }
                 db.readingSessionDao().getAllOnce().forEach { add(BackupLine(session = it)) }
                 db.importLedgerDao().getAllOnce().forEach { if (it.novelId in ids) add(BackupLine(imported = it)) }

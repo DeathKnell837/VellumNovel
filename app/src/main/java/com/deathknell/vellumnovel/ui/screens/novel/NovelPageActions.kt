@@ -30,6 +30,7 @@ class NovelPageActions(
     val openEdit: () -> Unit = {},
     val openSite: () -> Unit = {},
     val setRating: (ContentRating?) -> Unit = {},
+    val openNsfwKinds: () -> Unit = {},
     val setAlreadyRead: (Boolean) -> Unit = {},
     val markFinished: () -> Unit = {},
     val markNotStarted: () -> Unit = {},

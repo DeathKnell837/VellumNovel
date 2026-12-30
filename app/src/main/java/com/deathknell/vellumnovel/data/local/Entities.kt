@@ -265,6 +265,47 @@ enum class ContentRating {
     }
 }
 
+/** One of the reader's own categories for NSFW books, such as Harem. All of them can be renamed, changed and deleted. */
+@Serializable
+@Entity(tableName = "nsfw_kinds")
+data class NsfwKindEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val name: String,
+    /** The app puts a book here when it says one of these, with commas between them. Empty: only the reader fills it. */
+    val words: String = "",
+    /** "FEW" or "MANY" goes by how much of the book is explicit. Empty for all others. */
+    val rule: String = "",
+    val sortOrder: Int = 0
+) {
+    val fillsItself: Boolean get() = words.isNotBlank() || rule.isNotEmpty()
+
+    companion object {
+        const val FEW = "FEW"
+        const val MANY = "MANY"
+    }
+}
+
+/** What is known about one book and one category. A book can be in several. No row: nobody has looked yet. */
+@Serializable
+@Entity(tableName = "nsfw_kind_marks", primaryKeys = ["kindId", "novelId"], indices = [Index(value = ["novelId"])])
+data class NsfwKindMarkEntity(
+    val kindId: Long,
+    val novelId: String,
+    val state: String
+) {
+    val isIn: Boolean get() = state == YES || state == APP
+    val isAnswer: Boolean get() = state == YES || state == NO
+
+    companion object {
+        /** The reader's own answers. The app never changes these two. */
+        const val YES = "YES"
+        const val NO = "NO"
+        /** What the app found. */
+        const val APP = "APP"
+        const val MISS = "MISS"
+    }
+}
+
 /** Novels the reader has already read, so Discover can leave them out. */
 @Serializable
 @Entity(tableName = "read_titles")

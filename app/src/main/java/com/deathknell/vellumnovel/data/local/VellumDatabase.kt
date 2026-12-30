@@ -24,9 +24,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ImportLedgerEntity::class,
         ContentRatingEntity::class,
         ReadTitleEntity::class,
-        ChapterUpdateEntity::class
+        ChapterUpdateEntity::class,
+        NsfwKindEntity::class,
+        NsfwKindMarkEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class VellumDatabase : RoomDatabase() {
@@ -44,6 +46,7 @@ abstract class VellumDatabase : RoomDatabase() {
     abstract fun dictionaryCacheDao(): DictionaryCacheDao
     abstract fun importLedgerDao(): ImportLedgerDao
     abstract fun contentRatingDao(): ContentRatingDao
+    abstract fun nsfwKindDao(): NsfwKindDao
     abstract fun readTitleDao(): ReadTitleDao
     abstract fun chapterUpdateDao(): ChapterUpdateDao
 
@@ -70,7 +73,26 @@ abstract class VellumDatabase : RoomDatabase() {
         }
 
         val ALL_MIGRATIONS: Array<Migration>
-            get() = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+            get() = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+
+        /** Only adds tables, and puts the first categories in. */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `nsfw_kinds` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `words` TEXT NOT NULL, `rule` TEXT NOT NULL, `sortOrder` INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `nsfw_kind_marks` (`kindId` INTEGER NOT NULL, `novelId` TEXT NOT NULL, `state` TEXT NOT NULL, PRIMARY KEY(`kindId`, `novelId`))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_nsfw_kind_marks_novelId` ON `nsfw_kind_marks` (`novelId`)")
+                addFirstKinds(db)
+            }
+        }
+
+        /** Once, when the table is new. A category the reader deletes later stays deleted. */
+        private fun addFirstKinds(db: SupportSQLiteDatabase) = FirstNsfwKinds.all.forEach {
+            db.execSQL("INSERT INTO nsfw_kinds (name, words, rule, sortOrder) VALUES (?, ?, ?, ?)", arrayOf<Any>(it.name, it.words, it.rule, it.sortOrder))
+        }
+
+        val FIRST_KINDS = object : Callback() {
+            override fun onCreate(db: SupportSQLiteDatabase) = addFirstKinds(db)
+        }
 
         val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -132,6 +154,7 @@ abstract class VellumDatabase : RoomDatabase() {
                     .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
                     // No destructive fallback: a missing migration must stop the app, never wipe the library.
                     .addMigrations(*ALL_MIGRATIONS)
+                    .addCallback(FIRST_KINDS)
                     .build()
                     .also { INSTANCE = it }
             }

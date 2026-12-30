@@ -580,6 +580,77 @@ interface ContentRatingDao {
     suspend fun deleteById(novelId: String)
 }
 
+/** The reader's categories for NSFW books, and which book is in which. */
+@Dao
+interface NsfwKindDao {
+    @Query("SELECT * FROM nsfw_kinds ORDER BY sortOrder, id")
+    fun observeKinds(): Flow<List<NsfwKindEntity>>
+
+    @Query("SELECT * FROM nsfw_kinds ORDER BY sortOrder, id")
+    suspend fun getKinds(): List<NsfwKindEntity>
+
+    @Insert
+    suspend fun insertKind(kind: NsfwKindEntity): Long
+
+    @Update
+    suspend fun updateKinds(kinds: List<NsfwKindEntity>)
+
+    @Query("DELETE FROM nsfw_kinds WHERE id = :kindId")
+    suspend fun deleteKindRow(kindId: Long)
+
+    @Query("DELETE FROM nsfw_kind_marks WHERE kindId = :kindId")
+    suspend fun deleteMarksOfKind(kindId: Long)
+
+    /** The books stay where they are, only the category goes. */
+    @Transaction
+    suspend fun deleteKind(kindId: Long) {
+        deleteMarksOfKind(kindId)
+        deleteKindRow(kindId)
+    }
+
+    @Query("SELECT * FROM nsfw_kind_marks WHERE state IN ('YES', 'APP')")
+    fun observeInside(): Flow<List<NsfwKindMarkEntity>>
+
+    @Query("SELECT * FROM nsfw_kind_marks")
+    suspend fun getMarks(): List<NsfwKindMarkEntity>
+
+    @Query("SELECT * FROM nsfw_kind_marks WHERE novelId = :novelId")
+    suspend fun getMarksOf(novelId: String): List<NsfwKindMarkEntity>
+
+    @Upsert
+    suspend fun saveMarks(marks: List<NsfwKindMarkEntity>)
+
+    /** For what the app finds: an answer the reader gave in the meantime stays. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addMarks(marks: List<NsfwKindMarkEntity>)
+
+    /** Lets the app look again. The reader's own answers stay. */
+    @Query("DELETE FROM nsfw_kind_marks WHERE state IN ('APP', 'MISS') AND (:kindId = 0 OR kindId = :kindId)")
+    suspend fun forgetFound(kindId: Long)
+
+    @Query("DELETE FROM nsfw_kind_marks WHERE novelId = :novelId")
+    suspend fun deleteMarksOf(novelId: String)
+
+    /** The books that go into categories: NSFW ones in the library. */
+    @Query(
+        """
+        SELECT n.id FROM novels n JOIN content_ratings r ON r.novelId = n.id
+        WHERE n.inLibrary = 1 AND (r.userChoice = 'NSFW' OR (r.userChoice IS NULL AND r.detected = 'NSFW'))
+        ORDER BY n.lastReadAt DESC, n.addedAt DESC
+        """
+    )
+    fun observeNsfwBooks(): Flow<List<String>>
+
+    /** When a book becomes another one. The reader's answers win over what the app found, on both sides. */
+    @Transaction
+    suspend fun moveMarks(fromId: String, toId: String) {
+        if (fromId == toId) return
+        val there = getMarksOf(toId).associateBy { it.kindId }
+        saveMarks(getMarksOf(fromId).filter { there[it.kindId] == null || it.isAnswer && !there.getValue(it.kindId).isAnswer }.map { it.copy(novelId = toId) })
+        deleteMarksOf(fromId)
+    }
+}
+
 @Dao
 interface ReadTitleDao {
     @Query("SELECT * FROM read_titles ORDER BY title COLLATE NOCASE ASC")

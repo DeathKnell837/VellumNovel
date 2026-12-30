@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
@@ -71,6 +72,8 @@ internal fun ColumnScope.FilterSheetBody(
     sites: List<String>,
     hasNeedsFile: Boolean,
     allOffline: Boolean,
+    hideNsfw: Boolean,
+    onHideNsfw: (Boolean) -> Unit,
     onChange: (LibraryChoices) -> Unit,
     onLayout: (LibraryLayoutMode) -> Unit,
     onEditShelves: () -> Unit
@@ -105,6 +108,7 @@ internal fun ColumnScope.FilterSheetBody(
     if (showNeedsFile) {
         SwitchRow("Needs its file", choices.needsFile, { onChange(choices.copy(needsFile = it)) }, subtitle = "Came from another app without the book itself")
     }
+    SwitchRow("Hide NSFW books", hideNsfw, onHideNsfw, subtitle = "They stay on your phone, out of sight")
     if (showSites) {
         HelpText("From one place", margin.padding(top = 8.dp, bottom = 10.dp))
         Pills(margin) {
@@ -137,6 +141,7 @@ internal fun ColumnScope.BookMenuBody(
     onFinished: () -> Unit,
     onNotStarted: () -> Unit,
     onRate: (ContentRating) -> Unit,
+    onKinds: () -> Unit,
     onSaveOffline: () -> Unit,
     onSelect: () -> Unit,
     onRemove: () -> Unit
@@ -150,8 +155,10 @@ internal fun ColumnScope.BookMenuBody(
     if (book.wasOpened || book.categoryId == Shelves.FINISHED) {
         ListRow("Mark as not started", icon = Icons.Rounded.RestartAlt, onClick = onNotStarted, trailing = {})
     }
-    if (isNsfw) ListRow("Mark as not NSFW", icon = Icons.Rounded.Visibility, onClick = { onRate(ContentRating.SAFE) }, trailing = {})
-    else ListRow("Mark as NSFW", icon = Icons.Rounded.VisibilityOff, onClick = { onRate(ContentRating.NSFW) }, trailing = {})
+    if (isNsfw) {
+        ListRow("NSFW categories", icon = Icons.Rounded.Category, onClick = onKinds, trailing = {})
+        ListRow("Take the NSFW tag off", icon = Icons.Rounded.Visibility, onClick = { onRate(ContentRating.SAFE) }, trailing = {})
+    } else ListRow("Mark as NSFW", icon = Icons.Rounded.VisibilityOff, onClick = { onRate(ContentRating.NSFW) }, trailing = {})
     if (canSaveOffline(book)) ListRow("Save for offline reading", icon = Icons.Rounded.Download, onClick = onSaveOffline, trailing = {})
     ListRow("Select more books", icon = Icons.Rounded.Checklist, onClick = onSelect, trailing = {})
     ListRow(
@@ -165,7 +172,15 @@ internal fun ColumnScope.BookMenuBody(
 }
 
 @Composable
-internal fun ColumnScope.SelectionMoreBody(canSaveOffline: Boolean, onNotStarted: () -> Unit, onSaveOffline: () -> Unit, onRemove: () -> Unit) {
+internal fun ColumnScope.SelectionMoreBody(
+    canSaveOffline: Boolean,
+    anyNsfw: Boolean,
+    onNotNsfw: () -> Unit,
+    onNotStarted: () -> Unit,
+    onSaveOffline: () -> Unit,
+    onRemove: () -> Unit
+) {
+    if (anyNsfw) ListRow("Take the NSFW tag off", icon = Icons.Rounded.Visibility, onClick = onNotNsfw, trailing = {})
     ListRow("Mark as not started", icon = Icons.Rounded.RestartAlt, onClick = onNotStarted, trailing = {})
     if (canSaveOffline) ListRow("Save for offline reading", icon = Icons.Rounded.Download, onClick = onSaveOffline, trailing = {})
     ListRow(

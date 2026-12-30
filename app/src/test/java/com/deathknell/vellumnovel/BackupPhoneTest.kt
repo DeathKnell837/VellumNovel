@@ -19,6 +19,8 @@ import com.deathknell.vellumnovel.data.local.HighlightNoteEntity
 import com.deathknell.vellumnovel.data.local.ImportLedgerEntity
 import com.deathknell.vellumnovel.data.local.InstalledExtensionEntity
 import com.deathknell.vellumnovel.data.local.PreferencesStore
+import com.deathknell.vellumnovel.data.local.NsfwKindEntity
+import com.deathknell.vellumnovel.data.local.NsfwKindMarkEntity
 import com.deathknell.vellumnovel.data.local.ReadTitleEntity
 import com.deathknell.vellumnovel.data.local.ReadingSessionEntity
 import com.deathknell.vellumnovel.data.local.ReplaceRuleEntity
@@ -68,7 +70,7 @@ class BackupPhoneTest {
 
     private val tables = listOf(
         "novels", "chapters", "categories", "bookmarks", "highlights", "replace_rules", "reading_sessions", "import_ledger",
-        "content_ratings", "read_titles", "chapter_updates", "custom_feeds", "extension_repos", "installed_extensions"
+        "content_ratings", "read_titles", "chapter_updates", "custom_feeds", "extension_repos", "installed_extensions", "nsfw_kinds", "nsfw_kind_marks"
     )
 
     /** Every value of every row, as text. Long texts by length and hash. Row numbers and paths may change. */
@@ -112,6 +114,9 @@ class BackupPhoneTest {
         db.readingSessionDao().insertAll((1..40).map { ReadingSessionEntity(novelId = ids[1], dateIso = "2026-01-${10 + it % 20}", durationSeconds = 60L * it, wordsRead = 100 * it, chaptersCompleted = 1, timestamp = 7000L + it) })
         db.importLedgerDao().upsertAll(ids.map { ImportLedgerEntity(fingerprint = "file:///$it.epub|1|2", contentSha256 = "hash$it", novelId = it, fileName = "$it.epub", updatedAt = 3L) })
         db.contentRatingDao().saveUserChoice(listOf(ids[5], ids[6]), ContentRating.SAFE.name)
+        db.nsfwKindDao().insertKind(NsfwKindEntity(id = 3, name = "My kind", words = "vampire", sortOrder = 1))
+        db.nsfwKindDao().insertKind(NsfwKindEntity(id = 4, name = "Few", rule = "FEW", sortOrder = 0))
+        db.nsfwKindDao().saveMarks(listOf(NsfwKindMarkEntity(3, ids[5], "YES"), NsfwKindMarkEntity(4, ids[5], "NO"), NsfwKindMarkEntity(3, ids[6], "APP")))
         db.readTitleDao().upsertAll((1..25).map { ReadTitleEntity("read $it", "Read $it", addedAt = 4L) })
         db.chapterUpdateDao().insertAll(listOf(ChapterUpdateEntity("rr_1_4", "rr_1", 55L)))
         db.customFeedDao().insertAll(listOf(CustomFeedEntity(name = "My shelf", url = "https://example.org/feed", username = "me", password = "secret")))
@@ -137,7 +142,8 @@ class BackupPhoneTest {
         File(files, "covers").deleteRecursively()
     }
 
-    private val pathOnly = mapOf("novels" to setOf("localCoverPath", "categoryId"), "categories" to setOf("id", "sortOrder"), "custom_feeds" to setOf("password"))
+    private val pathOnly = mapOf("novels" to setOf("localCoverPath", "categoryId"), "categories" to setOf("id", "sortOrder"), "custom_feeds" to setOf("password"),
+        "nsfw_kinds" to setOf("id", "sortOrder"), "nsfw_kind_marks" to setOf("kindId"))
 
     /** A shelf may get another number, the book must stand on the shelf with the same name. */
     private suspend fun shelfOfEachBook(): Map<String, String?> {

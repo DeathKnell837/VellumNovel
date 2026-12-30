@@ -16,6 +16,7 @@ object Routes {
     const val READING = "more/reading"
     const val CONTENT = "more/content"
     const val CONTENT_REVIEW = "more/content/review"
+    const val NSFW_KINDS = "more/content/categories"
     const val TASTE = "more/taste"
     const val ALREADY_READ = "more/taste/already-read"
     const val SOURCES = "more/sources"

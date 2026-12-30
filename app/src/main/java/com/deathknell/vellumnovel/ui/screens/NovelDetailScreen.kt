@@ -86,7 +86,7 @@ import kotlinx.coroutines.withContext
 /** Told apart from "not loaded yet", so a deleted book doesn't look like one that is loading. */
 private class Found(val novel: NovelEntity?)
 
-private enum class Sheet { MENU, SHELVES, OFFLINE, TAGS, MOVE }
+private enum class Sheet { MENU, SHELVES, OFFLINE, TAGS, KINDS, MOVE }
 
 private val bookFiles = arrayOf("application/epub+zip", "text/plain", "text/html", "application/octet-stream", "*/*")
 private enum class Form { NONE, EDIT, NOTES }
@@ -118,6 +118,8 @@ fun NovelDetailScreen(
     val downloads by container.libraryRepository.downloads.collectAsStateWithLifecycle()
     val stats by container.libraryRepository.richStats.collectAsStateWithLifecycle()
     val jobs by BookActions.jobs.collectAsStateWithLifecycle()
+    val kinds by container.nsfwKinds.kinds.collectAsStateWithLifecycle()
+    val kindsOf by container.nsfwKinds.inside.collectAsStateWithLifecycle()
     val ratings by container.contentRatings.ratings.collectAsStateWithLifecycle()
     val readTitles by container.readTitles.index.collectAsStateWithLifecycle()
     val sources by container.sourceRegistry.sourcesFlow.collectAsStateWithLifecycle()
@@ -343,6 +345,7 @@ fun NovelDetailScreen(
         stats = stats[novelId],
         shelfName = shelves.firstOrNull { it.id == novel.categoryId }?.shelfName,
         rating = ratings[novelId],
+        nsfwKinds = kindsOf[novelId].orEmpty().let { mine -> kinds.filter { it.id in mine }.map { it.name } },
         download = downloads[novelId],
         job = jobs[novelId],
         fileName = fileName,
@@ -400,6 +403,7 @@ fun NovelDetailScreen(
         openEdit = { sheet = null; pickedCover = null; form = Form.EDIT },
         openSite = { sheet = null; browser = novel.sourceUrl to site.name },
         setRating = { choice -> scope.launch { container.contentRatings.setUserChoice(listOf(novelId), choice) } },
+        openNsfwKinds = { sheet = Sheet.KINDS },
         setAlreadyRead = { yes ->
             scope.launch {
                 if (yes) container.readTitles.add(listOf(ListedTitle(novel.title, novel.author))) else container.readTitles.removeTitle(novel.title)
@@ -511,6 +515,7 @@ fun NovelDetailScreen(
         Sheet.OFFLINE -> VellumSheet("Save offline", onDismiss = { sheet = null }) {
             Column(Modifier.padding(bottom = Dimens.Gap)) { OfflineChoices(ui, on, onRemoveAll = { sheet = null; removingSaved = true }) }
         }
+        Sheet.KINDS -> KindPickerSheet(container, listOf(novelId), onDismiss = { sheet = null })
         Sheet.TAGS -> VellumSheet("Tags", onDismiss = { sheet = null }) { AllTags(ShownTags.of(novel.tags), on.searchTag) }
         Sheet.MOVE -> MigrateSourceSheet(
             container = container,

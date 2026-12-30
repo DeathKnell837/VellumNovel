@@ -549,7 +549,7 @@ fun SmallTag(text: String, modifier: Modifier = Modifier, color: Color = Materia
 }
 
 fun ContentRating.label(): String = when (this) {
-    ContentRating.SAFE -> "Not NSFW"
+    ContentRating.SAFE -> "The rest"
     ContentRating.NSFW -> "NSFW"
     ContentRating.UNSURE -> "Not sure"
     ContentRating.UNCHECKED -> "Not checked yet"

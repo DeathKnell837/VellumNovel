@@ -11,6 +11,8 @@ import com.deathknell.vellumnovel.data.local.HighlightNoteEntity
 import com.deathknell.vellumnovel.data.local.ImportLedgerEntity
 import com.deathknell.vellumnovel.data.local.InstalledExtensionEntity
 import com.deathknell.vellumnovel.data.local.NovelEntity
+import com.deathknell.vellumnovel.data.local.NsfwKindEntity
+import com.deathknell.vellumnovel.data.local.NsfwKindMarkEntity
 import com.deathknell.vellumnovel.data.local.ReadTitleEntity
 import com.deathknell.vellumnovel.data.local.ReadingSessionEntity
 import com.deathknell.vellumnovel.data.local.ReplaceRuleEntity
@@ -106,7 +108,10 @@ data class BackupLine(
     val newChapter: ChapterUpdateEntity? = null,
     val feed: CustomFeedEntity? = null,
     val repo: ExtensionRepoEntity? = null,
-    val ownSource: InstalledExtensionEntity? = null
+    val ownSource: InstalledExtensionEntity? = null,
+    /** Written before the marks that point at it. */
+    val nsfwKind: NsfwKindEntity? = null,
+    val nsfwKindMark: NsfwKindMarkEntity? = null
 )
 
 /** What a backup file holds, for the page to show before anything is changed. */
