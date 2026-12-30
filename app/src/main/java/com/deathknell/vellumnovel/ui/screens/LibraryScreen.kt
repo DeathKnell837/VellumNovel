@@ -32,7 +32,9 @@ import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -807,7 +809,8 @@ private fun DownloadCard(
 
 /** A row of pills that runs to both edges of the screen, past the page margin, so it is clear that it scrolls. */
 @Composable
-private fun PillRow(content: LazyListScope.() -> Unit) = LazyRow(
+private fun PillRow(state: LazyListState = rememberLazyListState(), content: LazyListScope.() -> Unit) = LazyRow(
+    state = state,
     contentPadding = PaddingValues(horizontal = Side),
     horizontalArrangement = Arrangement.spacedBy(8.dp),
     modifier = Modifier.layout { measurable, constraints ->
@@ -821,12 +824,22 @@ private fun PillRow(content: LazyListScope.() -> Unit) = LazyRow(
 
 /** The reader's own categories, under the first row while NSFW is on. */
 @Composable
-private fun KindPills(kinds: List<ShelfPill>, kind: Long, onKind: (Long) -> Unit, onEdit: () -> Unit) = PillRow {
-    items(kinds, key = { it.id }) { k ->
-        Pill(k.name, selected = k.id == kind, onClick = { onKind(if (k.id == kind) LibraryChoices.ALL_KINDS else k.id) }, count = k.count)
+private fun KindPills(kinds: List<ShelfPill>, kind: Long, onKind: (Long) -> Unit, onEdit: () -> Unit) {
+    val row = rememberLazyListState()
+    val lit = kinds.indexOfFirst { it.id == kind }
+    LaunchedEffect(lit) {
+        // A category that is still on from last time must not hide past the edge.
+        if (lit > 0 && row.layoutInfo.visibleItemsInfo.none { it.index == lit }) row.scrollToItem(lit)
     }
-    item(key = "edit") {
-        Pill(if (kinds.isEmpty()) "Add a category" else "Edit categories", selected = false, onClick = onEdit, leadingIcon = if (kinds.isEmpty()) Icons.Rounded.Add else Icons.Rounded.Edit)
+    PillRow(row) {
+        // Without keys on purpose: with them the row holds on to "Edit categories" while the categories
+        // are still loading, and so opens at its end.
+        items(kinds) { k ->
+            Pill(k.name, selected = k.id == kind, onClick = { onKind(if (k.id == kind) LibraryChoices.ALL_KINDS else k.id) }, count = k.count)
+        }
+        item {
+            Pill(if (kinds.isEmpty()) "Add a category" else "Edit categories", selected = false, onClick = onEdit, leadingIcon = if (kinds.isEmpty()) Icons.Rounded.Add else Icons.Rounded.Edit)
+        }
     }
 }
 

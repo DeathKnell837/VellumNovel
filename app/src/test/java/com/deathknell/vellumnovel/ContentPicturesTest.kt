@@ -110,8 +110,7 @@ class ContentPicturesTest : PictureTestBase() {
         show(Routes.MORE) { NsfwKindsScreen(container, {}, {}) }
         waitForText("reverse harem")
         capture("content_categories")
-        tap("New category")
-        capture("content_category_new") // typing in it is tested on the emulator
+        tap("New category") // making one is tried and pictured on the emulator, see ci/phone_test.py
     }
 
     @Test fun reviewPages() {

@@ -689,6 +689,13 @@ class Run:
         self.p.tap(["text=Harem"], area=(200, 420))
         self.p.pause(1.5)
         self.p.picture("new-library-nsfw-harem")
+        first = self.p.wait(["text~chapter"], area=(420, 1300))
+        self.p.tap_at(first.cx, first.cy)
+        self.p.pause(1.5)
+        self.p.scroll_to(["text=Harem"])
+        self.p.picture("new-book-nsfw")
+        self.p.back()
+        self.p.wait(["text=Harem"], area=(200, 420))
         self.p.tap(["text=NSFW"], area=(130, 320))  # off again
         self.p.pause(1)
         self.app.stop()
