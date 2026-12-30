@@ -128,6 +128,11 @@ ksp {
     arg("room.generateKotlin", "true")
 }
 
+// Tests run on a computer, which needs the engine built for computers.
+configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configureEach {
+    exclude(group = "io.github.dokar3", module = "quickjs-kt-android")
+}
+
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2025.02.00")
     implementation(composeBom)
@@ -166,6 +171,18 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+
+    // The script engine for added plugins. Only :jsengine talks to it, and it uses the app's own Kotlin
+    // libraries (see SpillingKt.java there) instead of bringing newer ones along.
+    implementation(project(":jsengine"))
+    runtimeOnly("io.github.dokar3:quickjs-kt-android:1.1.5") {
+        exclude(group = "org.jetbrains.kotlin")
+        exclude(group = "org.jetbrains.kotlinx")
+    }
+    testRuntimeOnly("io.github.dokar3:quickjs-kt-jvm:1.1.5") {
+        exclude(group = "org.jetbrains.kotlin")
+        exclude(group = "org.jetbrains.kotlinx")
+    }
 
     // Unit testing & headless Compose screenshot capture
     testImplementation("junit:junit:4.13.2")

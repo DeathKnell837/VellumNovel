@@ -1,0 +1,22 @@
+{
+  "name": "vellumnovel-plugin-libs",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Builds the helper code that added plugins may ask for. Run: npm ci --ignore-scripts && npm run build",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "@noble/ciphers": "2.2.0",
+    "cheerio": "1.0.0-rc.12",
+    "core-js": "3.45.1",
+    "dayjs": "1.11.21",
+    "htmlparser2": "12.0.0",
+    "protobufjs": "8.8.0",
+    "urlencode": "2.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.10"
+  }
+}
