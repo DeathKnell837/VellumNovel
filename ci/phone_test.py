@@ -653,6 +653,46 @@ class Run:
             raise Missing("; ".join(missed))
         return ", ".join(names)
 
+    def plugins(self):
+        """Pastes the link of a repository, adds a plugin for AO3 and lets the app try it down to a chapter. Needs the net."""
+        self.tab("more")
+        n = self.p.scroll_to(["text=Sources"])
+        self.p.tap_at(n.cx, n.cy)
+        n = self.p.scroll_to(["text=Add a repository"])
+        self.p.tap_at(n.cx, n.cy)
+        field = self.p.wait(["class=EditText"])
+        self.p.tap_at(field.cx, field.cy)
+        self.p.type("https://github.com/lnreader/lnreader-plugins")
+        self.p.picture("new-repository-link")
+        self.p.tap(["text=Show its plugins"])
+        self.p.wait(["text~^Name or site"], 60)
+        self.p.pause(2)
+        self.p.picture("new-repository")
+        field = self.p.wait(["class=EditText"])
+        self.p.tap_at(field.cx, field.cy)
+        self.p.type("archiveofourown")
+        self.p.tap(["text=Add"], area=(500, 1500))
+        self.p.wait(["text=What it can do"])
+        self.p.pause(1)
+        self.p.picture("new-plugin")
+        n = self.p.wait(["text=Add"], 12, (self.p.last.find(["text=What it can do"]).y2, 1612))
+        self.p.tap_at(n.cx, n.cy)
+        self.p.pause(2)
+        self.p.wait(["text~^(Adding it|Trying a novel)"], 150, gone=True)
+        self.p.picture("new-plugin-added")
+        if self.p.last.find(["text=Keep it"]):
+            raise Missing("the plugin was added, but the site did not give a chapter: see new-plugin-added")
+        if self.p.last.find(["text=What it can do"]):
+            raise Failed("the plugin was not added, see new-plugin-added")
+        self.home()
+        self.tab("more")
+        n = self.p.scroll_to(["text=Sources"])
+        self.p.tap_at(n.cx, n.cy)
+        self.p.scroll_to(["text=Archive Of Our Own"])  # the built-in one is written with a small "of"
+        self.p.picture("new-sources-plugins")
+        self.home()
+        return "added, and it read a chapter"
+
     def categories(self):
         """Makes an NSFW category, sees it fill itself, and puts one more book in by hand."""
         self.tab("more")
@@ -1078,9 +1118,10 @@ class Run:
         s("nothing is lost", self.compare_all, 300, need="update in place")
         for title in (i["read"], EXT_BOOK, i["suffixed_opened"]):
             s(f"open {title}", self.open_after(title), 120)
-        s("books from the five retired sites", self.retired, 300)
+        s("books from sites the old version read", self.retired, 300)
         s("a book that still needs its file", self.file_missing)
         s("NSFW categories", self.categories, 240)
+        s("a repository and one of its plugins", self.plugins, 420)
 
         if os.environ.get("PHONE_SHORT"):  # only: does this update keep a library?
             self.write_speed()

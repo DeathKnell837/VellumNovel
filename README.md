@@ -62,6 +62,8 @@ The novels belong to their writers, and each site has its own rules. Whoever use
 
 Some sites check that a person is there. The app shows you that check in its own browser window and you pass it by hand. It never goes around it.
 
+You can add plugins made for [LNReader](https://github.com/lnreader/lnreader) by the link of their repository. The app comes with no repository. Each plugin is closed in: it can't reach your library, your files, other plugins or your logins on other sites. After adding one, the app tries it down to a chapter and says what works. Only add sites that share novels with their writers' okay.
+
 You can also follow a story feed, open your own book collection from a home server, or add a source file for a site that has the right to show its novels. See [docs/extensions](docs/extensions/README.md).
 
 ## Build it

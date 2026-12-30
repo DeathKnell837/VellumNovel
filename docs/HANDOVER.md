@@ -34,6 +34,7 @@ Pages in `ui/screens/more/`:
 | Backup | `BackupScreen.kt` |
 | My taste, already read | `TasteScreen.kt`, `AlreadyReadScreen.kt` |
 | Sources | `SourcesScreen.kt`, `SourceSheets.kt`, `SourceStatus.kt` |
+| A repository of plugins | `PluginScreens.kt` |
 | New chapter checks | `UpdateChecksScreen.kt` |
 | Reading settings | `ReadingSettingsScreen.kt`, the same settings as the reader's own panel in `reader/TextPanel.kt` |
 | Text fixes | `TextFixesScreen.kt`, `WordChange.kt` |
@@ -92,6 +93,17 @@ Settings are in DataStore (`PreferencesStore.kt`). `runOnce(name)` is for a repa
 - Project Gutenberg (`GutenbergSource.kt`) is finished but off while `CONTACT` is empty. Its terms want an address where the app's makers can be reached. It expects to end this feed in 2027.
 - `ASKED_GAPS_MS` in the web client holds the pause a site wants between requests.
 
+**Plugins of other apps.** `data/plugins/`, ids start with `ext_js_`. `PluginManager` is the one way in: lists by link, adding, updating, removing, and the sources they become. `PluginBox` runs each plugin in a QuickJS runtime of its own, with limits on memory, time and stack. The script has one door to the app, and every rule is enforced on the Kotlin side of it. Keep these:
+
+- `PluginNetwork.kt` and `PublicAddresses.kt`: public web addresses only, checked again after each redirect. The reader's cookies go only to the plugin's own site.
+- `PluginPictures.kt`: covers of plugins are marked behind a `#` in their address and load without cookies.
+- An update comes only from the list the plugin came from. Another site or another list asks the reader first.
+- The app names no repository. Test only with sites whose writers publish there themselves.
+- Files are in `filesDir/added_plugins`, not in the database, and not in backups.
+- The helpers that plugins expect are built in `tools/plugin-libs` into `assets/plugin-libs`. The module `:jsengine` exists because Kotlin 2.0 can't read the engine's library; `SpillingKt` can go once the app is on Kotlin 2.2 or later.
+
+Not done: pages for a plugin's own settings and filters (`PluginSource.settings`, `filters`), and plugins that need a web page of their own. `PluginLiveCheck` tries real plugins by hand, and `PluginOnPhoneTest` does it on Android.
+
 **A site's check for humans.** The client recognises it and stops. The reader opens the site in `SourceBrowserDialog` and passes the check by hand, then the app goes on with the same cookies. Some sites let that page in but still turn plain requests away. For those `OpenedSites.kt` reads through an unseen page of the site, only after the reader opened it, and it stops at once when a check shows up. `ci/web-page.sh` tries this on a real Android: put `[web page]` in the commit message. Keep it that way: no solving, no tricks, no retries against it.
 
 **Read aloud.** `audio/`. `ReadAloudService` is a media service, so it goes on with the screen off.
@@ -148,7 +160,7 @@ All releases since 1.1.0 are signed with the certificate `SHA-256 e929d0932a4b48
 
 ## Open points
 
-- The sites were not tried from the build computer, because they turn away data centers. Only a phone can show that browsing, search and chapters work today.
+- Scribble Hub, Royal Road and WebNovel show their human check to build computers. Only a phone can show that browsing, search and chapters work there today.
 - NSFW sorting was measured on made-up and simple texts. Translated novels with unusual words will be missed more often.
 - Speeds were measured on a build computer. The slow phone may need ten times as long.
 - WebNovel and feeds have no reviews in the app.
