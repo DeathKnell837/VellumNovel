@@ -677,7 +677,7 @@ class Run:
         self.p.wait(["text=Harem"], area=(200, 420))
         self.p.pause(1)
         self.p.picture("new-library-nsfw")
-        first = self.p.wait(["text~chapter"], area=(420, 1300))
+        first = self.p.wait(["text~chapter"], area=(740, 1330))  # below the Continue card
         self.p.hold(first)
         self.p.wait(["text=1 selected"])
         self.p.tap(["text=Category"], area=(1300, 1612))
@@ -689,7 +689,7 @@ class Run:
         self.p.tap(["text=Harem"], area=(200, 420))
         self.p.pause(1.5)
         self.p.picture("new-library-nsfw-harem")
-        first = self.p.wait(["text~chapter"], area=(420, 1300))
+        first = self.p.wait(["text~chapter"], area=(740, 1330))  # below the Continue card
         self.p.tap_at(first.cx, first.cy)
         self.p.pause(1.5)
         self.p.scroll_to(["text=Harem"])
