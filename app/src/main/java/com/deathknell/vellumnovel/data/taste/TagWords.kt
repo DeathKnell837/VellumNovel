@@ -18,6 +18,7 @@ object TagWords {
     const val MEDIEVAL = "medieval"
     const val FANTASY = "fantasy"
     const val ADULT = "adult"
+    const val BOYS_LOVE = "boys love"
     /** Written in the language it is read in. */
     const val ORIGINAL = "original"
 
@@ -79,6 +80,8 @@ object TagWords {
         means(MALE_LEAD, words = "male lead;male protagonist;male mc;male main character;male main lead;strong male lead;male pov")
         means(FEMALE_LEAD, words = "female lead;female protagonist;female mc;female main character;female main lead;strong female lead;strong female protagonist;female pov;heroine lead")
         means(FEMALE_HINT, words = "girls love;girl love;gl;yuri;shoujo ai;otome;otome game;villainess;villainess protagonist;reincarnated as a villainess;lesbian;lesbian protagonist;josei;shoujo;gender bender male to female")
+        means("girls love", words = "girls love;girl love;gl;yuri;shoujo ai")
+        means(BOYS_LOVE, words = "boys love;boy love;boys love bl;bl;bl romance;yaoi;yaoi bl;bl yaoi;shounen ai;shonen ai;danmei;male x male;man x man;boy x boy;mxm;bxb;gay romance")
         means(MACHINE_TRANSLATED, words = "mtl;machine translation;machine translated;machine translate;raw mtl;edited mtl;mtl edited;ai translation;ai translated;google translate")
         means(HISTORICAL, words = "historical;history;historical fiction;historical fantasy;alternate history;historical romance")
         means(HISTORICAL, REAL_PERIOD, words = "ancient china;ancient times;ancient rome;ancient greece;ancient egypt;ancient japan;ancient korea;regency;regency era;regency romance;victorian;victorian era;edwardian;three kingdoms;three kingdoms period;warring states;warring states period;sengoku;sengoku era;edo period;feudal japan;joseon;joseon dynasty;tang dynasty;song dynasty;ming dynasty;qing dynasty;han dynasty;qin dynasty;imperial harem;imperial china;medieval europe;world war i;world war ii;wwi;wwii;wild west;roman empire;roman;napoleonic;tudor;viking age")

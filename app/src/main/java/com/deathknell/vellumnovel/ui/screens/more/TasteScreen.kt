@@ -90,8 +90,8 @@ fun TasteScreen(
         val taste = p.taste
         item(key = "intro") {
             HelpText(
-                if (isNew == true) "Tap what fits you and skip the rest. Each choice counts at once, for every list in Discover. Search still finds everything."
-                else "Counts for every list in Discover. Search still finds everything."
+                if (isNew == true) "Tap what fits you and skip the rest. Each choice counts at once, for every list in Discover. A search follows only Never show."
+                else "Counts for every list in Discover. A search follows only Never show."
             )
         }
 
@@ -99,6 +99,7 @@ fun TasteScreen(
             Tags(seenLiked, taste.likedTags, { toggle(TagList.LIKED, it) }) { picking = TagList.LIKED }
         }
         part("never", "Never show") {
+            HelpText("In searches too. Many sites show no tags in their lists, so a novel can still turn up until you open its page once.", Modifier.padding(bottom = 10.dp))
             Tags(seenNever, taste.avoidedTags, { toggle(TagList.NEVER, it) }) { picking = TagList.NEVER }
         }
         part("lead", "Main character") {

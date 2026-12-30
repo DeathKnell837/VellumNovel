@@ -16,8 +16,8 @@ android {
         applicationId = "com.deathknell.vellumnovel"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "2.2.0"
+        versionCode = 10
+        versionName = "2.2.1"
         buildConfigField("boolean", "TEST_APP", "false")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

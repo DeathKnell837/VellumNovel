@@ -2,6 +2,7 @@ package com.deathknell.vellumnovel.data.taste
 
 import com.deathknell.vellumnovel.data.local.LeadWish
 import com.deathknell.vellumnovel.data.local.NovelEntity
+import com.deathknell.vellumnovel.data.local.TaggedNovel
 import com.deathknell.vellumnovel.data.local.TastePrefs
 import com.deathknell.vellumnovel.data.sources.DiscoverSort
 import com.deathknell.vellumnovel.data.sources.Pins
@@ -110,6 +111,12 @@ data class ResultsState(
     /** Sites with nothing more to give. */
     val finished: Set<String> = emptySet(),
     val loading: Set<String> = emptySet(),
+    /** Those of [loading] that are being asked right now. The others wait for their turn. */
+    val asking: Set<String> = emptySet(),
+    /** Every site of the round that is under way or came last: a first page, a next page or a second try. */
+    val round: Set<String> = emptySet(),
+    /** The round is about further pages. */
+    val nextPage: Boolean = false,
     val problems: List<SiteProblem> = emptyList(),
     val savedAt: Long = 0L,
     val sites: List<String> = emptyList(),
@@ -120,6 +127,35 @@ data class ResultsState(
     val hasMore: Boolean get() = sites.any { it !in finished && problems.none { p -> p.sourceId == it } }
 }
 
+/**
+ * The tags the app read on novels' own pages. Many lists show none, so without this a novel would come back
+ * every time although its page said it has a tag the reader never wants.
+ */
+class SeenTags(private val novels: List<TaggedNovel> = emptyList()) {
+    class Never(val ids: Set<String> = emptySet(), val titles: Set<String> = emptySet())
+
+    @Volatile private var last: Pair<List<String>, Never>? = null
+
+    fun never(avoided: List<String>): Never {
+        if (avoided.isEmpty() || novels.isEmpty()) return NOTHING
+        last?.let { (tags, never) -> if (tags == avoided) return never }
+        val prefs = TastePrefs(avoidedTags = avoided)
+        val hits = novels.filter { n ->
+            TasteEngine.judge(NovelFacts(n.title, tags = n.tagsCsv.split(',')), prefs).reason == DropReason.AVOIDED_TAG
+        }
+        return Never(
+            ids = hits.flatMapTo(HashSet()) { listOf(it.id, idOnSite(it.sourceId, it.externalId)) },
+            titles = hits.mapTo(HashSet()) { ReadTitleMatcher.keyOf(it.title) }
+        ).also { last = avoided to it }
+    }
+
+    companion object {
+        private val NOTHING = Never()
+        /** A saved novel can have another id than the one in a list. */
+        fun idOnSite(sourceId: String, externalId: String) = "$sourceId|$externalId"
+    }
+}
+
 /** What the reader already knows, by title and by id. */
 data class KnownNovels(
     val read: TitleIndex = TitleIndex(),
@@ -127,7 +163,8 @@ data class KnownNovels(
     val library: TitleIndex = TitleIndex(),
     val hideNsfw: Boolean = false,
     /** What the app already knows about saved novels: id to NSFW or not. */
-    val nsfwById: Map<String, Boolean> = emptyMap()
+    val nsfwById: Map<String, Boolean> = emptyMap(),
+    val seenTags: SeenTags = SeenTags()
 ) {
     fun isInLibrary(n: NovelEntity) = n.id in libraryIds || n.title in library
     fun isNsfw(f: FoundNovel) = nsfwById[f.novel.id] ?: f.looksNsfw
@@ -138,7 +175,9 @@ data class JudgedNovel(
     val verdict: TasteVerdict,
     val alreadyRead: Boolean = false,
     val inLibrary: Boolean = false,
-    val nsfw: Boolean = false
+    val nsfw: Boolean = false,
+    /** Search only: how close the title is to the words, 0 to 100. */
+    val closeness: Int = 0
 ) {
     val novel: NovelEntity get() = found.novel
 }
@@ -148,10 +187,17 @@ data class ShownList(
     val novels: List<JudgedNovel> = emptyList(),
     val leftOut: Map<DropReason, Int> = emptyMap(),
     /** How many each site found, before the reader picks one of them. */
-    val perSite: Map<String, Int> = emptyMap()
+    val perSite: Map<String, Int> = emptyMap(),
+    /** Search only: titles further down that are closer than some above them, because those above were kept in place. */
+    val closer: Int = 0
 ) {
     /** Left out because of My taste, so one tap can bring them back. NSFW novels are their own choice. */
     val leftOutByTaste: Int get() = leftOut.entries.sumOf { (r, n) -> if (r == DropReason.NSFW || r == DropReason.MISSING_TAG) 0 else n }
+}
+
+/** A list the page has drawn, and what it was made for. Only the same list again keeps its rows in place. */
+data class DrawnList(val list: ShownList = ShownList(), val ticket: Int = 0, val request: ResultsRequest? = null, val taste: TastePrefs? = null) {
+    fun isFor(ticket: Int, request: ResultsRequest?, taste: TastePrefs) = this.ticket == ticket && this.request == request && this.taste == taste
 }
 
 /** Turns what the sites gave into what the page shows. No network and no Android, so it can be tested. */
@@ -166,19 +212,53 @@ object DiscoverPicker {
         fun drop(r: DropReason) = JudgedNovel(f, TasteVerdict(Fit.DROP, r), read, inLibrary, nsfw)
         if (known.hideNsfw && nsfw) return drop(DropReason.NSFW)
         if (f.novel.id !in keep) {
+            val never = known.seenTags.never(prefs.avoidedTags)
+            if (f.novel.id in never.ids || SeenTags.idOnSite(f.novel.sourceId, f.novel.externalId) in never.ids) return drop(DropReason.AVOIDED_TAG)
+            if (f.novel.tagsCsv.isBlank() && ReadTitleMatcher.keyOf(f.novel.title) in never.titles) return drop(DropReason.AVOIDED_TAG)
             if (prefs.hideAlreadyRead && read) return drop(DropReason.ALREADY_READ)
             if (prefs.hideInLibrary && inLibrary) return drop(DropReason.IN_LIBRARY)
         }
         return JudgedNovel(f, TasteEngine.judge(f.facts, prefs), read, inLibrary, nsfw)
     }
 
-    fun forYou(found: List<FoundNovel>, prefs: TastePrefs, known: KnownNovels, keep: Set<String> = emptySet()): ShownList {
+    /** Judges all of them. A novel without tags is left out too when another site here shows an unwanted tag for that title. */
+    private fun judgeAll(found: List<FoundNovel>, prefs: TastePrefs, known: KnownNovels, keep: Set<String>): List<JudgedNovel> {
         val all = found.map { judge(it, prefs, known, keep) }
+        if (prefs.avoidedTags.isEmpty()) return all
+        val never = all.filter { it.verdict.reason == DropReason.AVOIDED_TAG }.mapTo(HashSet()) { ReadTitleMatcher.keyOf(it.novel.title) }
+        if (never.isEmpty()) return all
+        return all.map { j ->
+            if (j.verdict.fit == Fit.DROP || j.novel.id in keep || j.novel.tagsCsv.isNotBlank() || ReadTitleMatcher.keyOf(j.novel.title) !in never) j
+            else j.copy(verdict = TasteVerdict(Fit.DROP, DropReason.AVOIDED_TAG))
+        }
+    }
+
+    /** The rows the reader has [seen] stay where they are. The others line up below them in their own order. */
+    private fun held(sorted: List<JudgedNovel>, seen: List<String>): Pair<List<JudgedNovel>, List<JudgedNovel>> {
+        if (seen.isEmpty()) return emptyList<JudgedNovel>() to sorted
+        val byId = sorted.associateBy { it.novel.id }
+        val above = seen.distinct().mapNotNull(byId::get)
+        val ids = above.mapTo(HashSet()) { it.novel.id }
+        return above to sorted.filter { it.novel.id !in ids }
+    }
+
+    /** [seen] are the ids of the rows to keep in place, from the top. [pinned] sites win when two novels fit equally well. */
+    fun forYou(
+        found: List<FoundNovel>, prefs: TastePrefs, known: KnownNovels, keep: Set<String> = emptySet(),
+        pinned: Set<String> = emptySet(), seen: List<String> = emptyList()
+    ): ShownList {
+        val all = judgeAll(found, prefs, known, keep)
         val good = all.filter { j ->
             j.verdict.fit != Fit.DROP && (prefs.likedTags.isEmpty() || j.verdict.matched.isNotEmpty() ||
                 j.verdict.mentioned.isNotEmpty() || "tags" in j.found.applied)
-        }.sortedWith(compareByDescending<JudgedNovel> { it.verdict.score }.thenBy { it.found.rank }.thenBy { it.novel.id })
-        return ShownList(mixSites(onePerTitle(good)).take(FOR_YOU_SIZE), all.mapNotNull { it.verdict.reason }.groupingBy { it }.eachCount())
+        }.sortedWith(
+            compareByDescending<JudgedNovel> { it.verdict.score }.thenBy { it.novel.sourceId !in pinned }.thenBy { it.found.rank }.thenBy { it.novel.id }
+        )
+        val (above, below) = held(good, seen)
+        val single = onePerTitle(above + below)
+        val stay = above.mapTo(HashSet()) { it.novel.id }
+        val (top, rest) = single.partition { it.novel.id in stay }
+        return ShownList((top + mixSites(rest)).take(FOR_YOU_SIZE), all.mapNotNull { it.verdict.reason }.groupingBy { it }.eachCount())
     }
 
     /** Best first, but one site cannot fill the top when another has something nearly as good. */
@@ -196,34 +276,50 @@ object DiscoverPicker {
         return sorted.filter { seen.add(ReadTitleMatcher.keyOf(it.novel.title)) }
     }
 
-    /** The reader's wishes for this list. A search finds everything, so there they only explain a hit. */
+    /** The reader's wishes for this list. A search follows only "Never show". The liked tags just explain a hit there. */
     fun wishesFor(request: ResultsRequest, taste: TastePrefs): TastePrefs =
         if (request.followsTaste) taste.copy(completedOnly = taste.completedOnly || request.way == Way.FINISHED)
-        else TastePrefs(completedOnly = request.way == Way.FINISHED, lead = LeadWish.ANY, hideAlreadyRead = false, likedTags = taste.likedTags)
+        else TastePrefs(
+            completedOnly = request.way == Way.FINISHED, lead = LeadWish.ANY, hideAlreadyRead = false, likedTags = taste.likedTags,
+            avoidedTags = if (request.way == Way.SEARCH && !request.showAll) taste.avoidedTags else emptyList()
+        )
 
-    fun arrange(found: List<FoundNovel>, request: ResultsRequest, taste: TastePrefs, known: KnownNovels, keep: Set<String> = emptySet()): ShownList {
+    /** For [pinned] and [seen] see [forYou]. */
+    fun arrange(
+        found: List<FoundNovel>, request: ResultsRequest, taste: TastePrefs, known: KnownNovels, keep: Set<String> = emptySet(),
+        pinned: Set<String> = emptySet(), seen: List<String> = emptyList()
+    ): ShownList {
+        val searching = request.way == Way.SEARCH
+        val wanted = Wanted(if (searching) request.text else "")
         val prefs = wishesFor(request, taste)
         val leftOut = HashMap<DropReason, Int>()
         val rows = ArrayList<JudgedNovel>()
-        for (f in found) {
-            var j = judge(f, prefs, known, keep)
+        for (judged in judgeAll(found, prefs, known, keep)) {
+            var j = judged
             if (request.way == Way.TAG && j.verdict.fit != Fit.DROP) j = checkTag(j, request.text)
             val reason = j.verdict.reason
-            if (reason != null) leftOut.merge(reason, 1, Int::plus) else rows += j
+            if (reason != null) leftOut.merge(reason, 1, Int::plus) else rows += if (searching) j.copy(closeness = wanted.closeness(j.novel.title)) else j
         }
         val inPage = when (request.way) {
-            Way.SEARCH -> compareByDescending<JudgedNovel> { likeness(it.novel.title, request.text) }
             Way.TAG -> compareBy<JudgedNovel> { NOTE_TAGS in it.verdict.notes }.thenByDescending { it.verdict.score }
             else -> compareBy { 0 }
         }
-        val sorted = rows.sortedWith(compareBy<JudgedNovel> { it.found.page }.then(inPage).thenBy { it.found.rank }.thenBy { it.novel.sourceId })
+        // A search puts the closest title on top, whatever page it came with. Rows already seen are kept in place by [seen].
+        val order = if (searching) compareByDescending<JudgedNovel> { it.closeness } else compareBy<JudgedNovel> { it.found.page }.then(inPage)
+        val sorted = rows.sortedWith(
+            (if (searching) order.thenBy { it.novel.sourceId !in pinned }.thenBy { it.found.rank } else order.thenBy { it.found.rank }.thenBy { it.novel.sourceId !in pinned })
+                .thenBy { it.novel.sourceId }.thenBy { it.novel.id }
+        )
         // In a search the same title on two sites is a choice the reader makes. In a list it is only clutter.
-        if (request.way != Way.SEARCH) return ShownList(onePerTitle(sorted), leftOut)
+        if (!searching) return held(sorted, seen).let { (above, below) -> ShownList(onePerTitle(above + below), leftOut) }
         val hits = sorted.distinctBy { it.novel.id }
+        val (above, below) = held(if (request.onlySites.isEmpty()) hits else hits.filter { it.novel.sourceId in request.onlySites }, seen)
+        val least = above.minOfOrNull { step(it.closeness) } ?: Int.MAX_VALUE
         return ShownList(
-            novels = if (request.onlySites.isEmpty()) hits else hits.filter { it.novel.sourceId in request.onlySites },
+            novels = above + below,
             leftOut = leftOut,
-            perSite = hits.groupingBy { it.novel.sourceId }.eachCount()
+            perSite = hits.groupingBy { it.novel.sourceId }.eachCount(),
+            closer = below.count { step(it.closeness) >= 2 && step(it.closeness) > least }
         )
     }
 
@@ -236,17 +332,33 @@ object DiscoverPicker {
         else -> j.copy(verdict = j.verdict.copy(fit = Fit.UNKNOWN, notes = j.verdict.notes + NOTE_TAGS))
     }
 
-    /** 4 for the very title, 0 when no word is in it. */
-    fun likeness(title: String, wanted: String): Int {
-        val w = ReadTitleMatcher.keyOf(wanted)
-        val keys = ReadTitleMatcher.keysOf(title)
-        return when {
-            w.isEmpty() -> 0
-            w in keys -> 4
-            keys.any { it.startsWith("$w ") } -> 3
-            keys.any { " $it ".contains(" $w ") } -> 2
-            w.split(' ').all { word -> keys.any { it.contains(word) } } -> 1
-            else -> 0
+    /** Steps worth telling the reader about: 4 the very title, 3 begins with the words, 2 has them together. */
+    private fun step(closeness: Int) = when { closeness >= 90 -> 4; closeness >= 70 -> 3; closeness >= 50 -> 2; closeness > 0 -> 1; else -> 0 }
+
+    /** The words of a search, worked out once for a whole list. */
+    class Wanted(text: String) {
+        private val key = ReadTitleMatcher.keyOf(text)
+        private val words = key.split(' ').filter { it.isNotEmpty() }
+        private val index = TitleIndex(listOf(text))
+
+        /** 100 for the very title, 90 when only the spelling differs, 0 when none of the words are in it. */
+        fun closeness(title: String): Int {
+            if (words.isEmpty()) return 0
+            val keys = ReadTitleMatcher.keysOf(title)
+            if (key in keys) return 100
+            if (title in index) return 90
+            return keys.maxOfOrNull { k ->
+                val own = k.split(' ')
+                // Of two titles with the same words in it, the shorter one is closer.
+                val more = (own.size - words.size).coerceIn(0, 9)
+                when {
+                    k.startsWith("$key ") -> 80 - more
+                    " $k ".contains(" $key ") -> 60 - more
+                    words.all { it in own } -> 45 - more
+                    words.all { w -> own.any { it.startsWith(w) } } -> 35 - more
+                    else -> words.count { it in own } * 20 / words.size
+                }
+            } ?: 0
         }
     }
 

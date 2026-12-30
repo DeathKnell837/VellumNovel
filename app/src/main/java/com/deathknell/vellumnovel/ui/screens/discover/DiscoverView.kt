@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Link
@@ -46,6 +47,7 @@ import com.deathknell.vellumnovel.data.taste.Way
 import com.deathknell.vellumnovel.ui.components.GroupCard
 import com.deathknell.vellumnovel.ui.components.HelpText
 import com.deathknell.vellumnovel.ui.components.ListRow
+import com.deathknell.vellumnovel.ui.components.MainButton
 import com.deathknell.vellumnovel.ui.components.Notice
 import com.deathknell.vellumnovel.ui.components.Pill
 import com.deathknell.vellumnovel.ui.components.RowDivider
@@ -70,6 +72,12 @@ internal data class DiscoverUi(
     val names: Map<String, String> = emptyMap(),
     /** Sites that have not answered yet. */
     val loading: Set<String> = emptySet(),
+    /** The same, but true from the first moment: [loading] also stands for the app itself being busy. */
+    val stillOut: Set<String> = emptySet(),
+    /** Those being asked right now, and all of this round. See ResultsState. */
+    val asking: Set<String> = emptySet(),
+    val round: Set<String> = emptySet(),
+    val nextPage: Boolean = false,
     val problems: List<SiteProblem> = emptyList(),
     val onlySites: Set<String> = emptySet(),
     val pinned: Set<String> = emptySet(),
@@ -106,6 +114,10 @@ internal class DiscoverActions(
     /** Asks only the sites again that gave no answer. */
     val onRetry: () -> Unit = {},
     val onNextPage: () -> Unit = {},
+    /** Shows what each site is doing. */
+    val onSites: () -> Unit = {},
+    /** Puts the closest titles on top, also when that moves rows. */
+    val onClosest: () -> Unit = {},
     val onOpenSite: (SiteProblem) -> Unit = {},
     val onShowAll: () -> Unit = {},
     val onStopLinking: () -> Unit = {},
@@ -134,6 +146,7 @@ internal fun DiscoverView(ui: DiscoverUi, actions: DiscoverActions, listState: L
         val searching = ui.way == Way.SEARCH
         DiscoverSearchBar(if (searching) ui.text else "", ui.tasteIsSet, actions.onSubmit, actions.onTaste, actions.onBack.takeIf { searching })
         if (searching) SitePills(ui, actions) else WayPills(ui, actions)
+        if (ui.way != null && (ui.sites.size > 1 || (searching && ui.sites.isNotEmpty()))) ProgressStrip(ui, actions.onSites)
         PullToRefreshBox(isRefreshing = false, onRefresh = actions.onRefresh, modifier = Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(
                 state = listState,
@@ -143,7 +156,8 @@ internal fun DiscoverView(ui: DiscoverUi, actions: DiscoverActions, listState: L
             ) {
                 linkNotices(ui, actions)
                 val offline = isOffline(ui.problems, ui.sites.size)
-                val troubles = if (offline && novels.isEmpty()) emptyList() else problemTexts(ui.problems, ui.sites.size)
+                // While sites still answer the strip on top counts the failures. A message here would push the list around.
+                val troubles = if ((offline && novels.isEmpty()) || ui.stillOut.isNotEmpty()) emptyList() else problemTexts(ui.problems, ui.sites.size)
                 items(troubles, key = { "trouble_" + it.title }, contentType = { "notice" }) { ProblemNotice(it, actions.onOpenSite, actions.onRetry) }
                 if (ui.way == null && !ui.tasteIsSet && novels.isNotEmpty()) item(key = "start", contentType = "start") {
                     StartCard("What do you like to read?", "Tap a few tags and this page fills with novels that fit. It takes less than a minute.", "Set my taste", actions.onTaste)
@@ -162,6 +176,10 @@ internal fun DiscoverView(ui: DiscoverUi, actions: DiscoverActions, listState: L
                 }
                 foot(ui, offline, troubles.isNotEmpty(), actions)
             }
+            if (searching && ui.list.closer > 0) MainButton(
+                if (ui.list.closer == 1) "Show 1 closer title" else "Show ${ui.list.closer} closer titles", actions.onClosest,
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp), icon = Icons.Rounded.ArrowUpward
+            )
         }
     }
 }
@@ -175,14 +193,20 @@ private fun LazyListScope.foot(ui: DiscoverUi, offline: Boolean, hasTroubles: Bo
             else PlainState("No sites are switched on", "Discover shows novels from the sites you switch on under Sources.", "Open Sources", actions.onSources)
         }
         ui.loading.isNotEmpty() && empty -> items(4, key = { "wait_$it" }, contentType = { "wait" }) { WaitingCard() }
+        ui.loading.isNotEmpty() && ui.way != null -> item(key = "looking", contentType = "foot") {
+            HelpText("More may come while sites are still answering.", Modifier.padding(horizontal = 6.dp, vertical = 14.dp))
+        }
         ui.loading.isNotEmpty() -> item(key = "looking", contentType = "foot") {
             Row(modifier = Modifier.padding(horizontal = 6.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
-                HelpText((if (ui.loading.size > 5) "${ui.loading.size} sites are still looking: " else "Still looking on ") + joinNames(ui.loading.map { ui.names[it] ?: it }.sorted()))
+                HelpText("Still looking on " + joinNames(ui.loading.map { ui.names[it] ?: it }.sorted()))
             }
         }
         empty && offline -> item(key = "offline", contentType = "state") {
             PlainState("No connection", "New novels come from the internet. Your library still opens without it.", "Try again", actions.onRetry)
+        }
+        empty && ui.way == Way.SEARCH && leftOut > 0 -> item(key = "none", contentType = "state") {
+            PlainState("Hidden by Never show", if (leftOut == 1) "The one novel found has a tag you never want to see." else "All $leftOut novels found have a tag you never want to see.", "Show them anyway", actions.onShowAll)
         }
         empty && ui.way == Way.SEARCH && ui.onlySites.isEmpty() -> if (!hasTroubles) item(key = "none", contentType = "state") {
             PlainState("No novel found", "Check the spelling, or try just one or two words of the title.", null, {})
@@ -212,7 +236,7 @@ private fun LazyListScope.foot(ui: DiscoverUi, offline: Boolean, hasTroubles: Bo
         }
         leftOut > 0 && !ui.showAll -> item(key = "end", contentType = "foot") {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 6.dp)) {
-                HelpText("My taste left out $leftOut.", Modifier.padding(horizontal = 6.dp))
+                HelpText(if (ui.way == Way.SEARCH) "Never show hides $leftOut." else "My taste left out $leftOut.", Modifier.padding(horizontal = 6.dp))
                 SecondButton("Show them too", actions.onShowAll, Modifier.fillMaxWidth())
             }
         }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -84,6 +86,14 @@ internal val Side: Dp = 16.dp
 internal fun DiscoverSearchBar(text: String, tasteIsSet: Boolean, onSubmit: (String) -> Unit, onTaste: () -> Unit, onBack: (() -> Unit)?) {
     var typed by rememberSaveable(text) { mutableStateOf(text) }
     val focus = LocalFocusManager.current
+    // Words that were not looked for yet. A pasted title does nothing by itself, so then there is a button that says so.
+    val isNew = typed.isNotBlank() && typed.trim() != text.trim()
+    val submit = {
+        if (typed.isNotBlank()) {
+            focus.clearFocus()
+            onSubmit(typed)
+        }
+    }
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -91,10 +101,10 @@ internal fun DiscoverSearchBar(text: String, tasteIsSet: Boolean, onSubmit: (Str
         modifier = Modifier.fillMaxWidth().padding(start = Side, end = Side, top = 12.dp, bottom = 8.dp).height(54.dp)
     ) {
         Row(modifier = Modifier.padding(start = if (onBack == null) 18.dp else 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (onBack == null) {
+            if (onBack == null && !isNew) {
                 Icon(Icons.Rounded.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(12.dp))
-            } else {
+            } else if (onBack != null) {
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back to Discover") }
             }
             BasicTextField(
@@ -104,12 +114,7 @@ internal fun DiscoverSearchBar(text: String, tasteIsSet: Boolean, onSubmit: (Str
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = {
-                    if (typed.isNotBlank()) {
-                        focus.clearFocus()
-                        onSubmit(typed)
-                    }
-                }),
+                keyboardActions = KeyboardActions(onSearch = { submit() }),
                 modifier = Modifier.weight(1f).semantics { contentDescription = "Search novels or paste a link" },
                 decorationBox = { field ->
                     Box(contentAlignment = Alignment.CenterStart) {
@@ -129,7 +134,9 @@ internal fun DiscoverSearchBar(text: String, tasteIsSet: Boolean, onSubmit: (Str
             if (typed.isNotEmpty()) {
                 IconButton(onClick = { typed = "" }) { Icon(Icons.Rounded.Close, contentDescription = "Clear the search") }
             }
-            if (onBack == null) {
+            if (isNew) {
+                Button(onClick = submit, contentPadding = PaddingValues(horizontal = 16.dp), modifier = Modifier.height(46.dp)) { Text("Search", maxLines = 1) }
+            } else if (onBack == null) {
                 IconButton(onClick = onTaste) {
                     Icon(Icons.Rounded.Tune, contentDescription = "My taste", tint = if (tasteIsSet) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                 }

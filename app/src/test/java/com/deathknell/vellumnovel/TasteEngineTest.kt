@@ -38,6 +38,21 @@ class TasteEngineTest {
     }
 
     @Test
+    fun yaoiBlAndBoysLoveAreOneTag() {
+        val names = listOf("Yaoi", "BL", "Boys Love", "Boys' Love", "Boy's Love", "Shounen Ai", "Danmei")
+        for (never in names) for (tag in names) {
+            assertEquals("$never hides $tag", DropReason.AVOIDED_TAG, judge(novel(tag, "Romance"), TastePrefs(avoidedTags = listOf(never.lowercase()))).reason)
+        }
+        val yaoi = TastePrefs(avoidedTags = listOf("yaoi"))
+        assertEquals("romance alone stays", Fit.KEEP, judge(novel("Romance"), yaoi).fit)
+        assertEquals("the title says it when there are no tags", DropReason.AVOIDED_TAG, judge(novel(title = "The BL System Won't Let Me Go"), yaoi).reason)
+        for (t in listOf("Blade of Dawn", "No BL System", "The Bl Files")) assertEquals(t, Fit.KEEP, judge(novel(title = t), yaoi).fit)
+        assertEquals("it is only about that tag", Fit.KEEP, judge(novel(title = "The BL System"), TastePrefs(avoidedTags = listOf("harem"))).fit)
+        assertEquals("girls love is not every novel for women", Fit.KEEP, judge(novel("Villainess", "Josei"), TastePrefs(avoidedTags = listOf("girls love"))).fit)
+        assertEquals(DropReason.AVOIDED_TAG, judge(novel("Yuri"), TastePrefs(avoidedTags = listOf("girls love"))).reason)
+    }
+
+    @Test
     fun keepsWhatTheReaderWants() {
         val v = judge(novel("Male Lead", "Time Loop", "Horror"))
         assertEquals(Fit.KEEP, v.fit)

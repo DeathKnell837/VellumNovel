@@ -10,10 +10,16 @@ import androidx.room.Update
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
+data class TaggedNovel(val id: String, val sourceId: String, val externalId: String, val title: String, val tagsCsv: String)
+
 @Dao
 interface NovelDao {
     @Query("SELECT * FROM novels WHERE inLibrary = 1 ORDER BY lastReadAt DESC, updatedAt DESC")
     fun observeLibrary(): Flow<List<NovelEntity>>
+
+    /** The tags of every novel the reader ever opened, also of those that never came into the library. */
+    @Query("SELECT id, sourceId, externalId, title, tagsCsv FROM novels WHERE tagsCsv != ''")
+    fun observeTags(): Flow<List<TaggedNovel>>
 
     @Query("SELECT * FROM novels WHERE inLibrary = 1")
     suspend fun getLibraryOnce(): List<NovelEntity>

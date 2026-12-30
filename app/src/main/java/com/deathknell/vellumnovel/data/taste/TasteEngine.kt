@@ -93,7 +93,7 @@ object TasteEngine {
                 true -> return drop(DropReason.AVOIDED_TAG)
                 null -> { notes += NOTE_HISTORICAL; penalty += 12 }
                 false -> Unit
-            } else if (TagWords.has(means, tag)) return drop(DropReason.AVOIDED_TAG)
+            } else if (TagWords.has(means, tag) || saidByTitle(facts.title, tag)) return drop(DropReason.AVOIDED_TAG)
         }
         if (prefs.minChapters > 0) {
             if (facts.chapters in 1 until prefs.minChapters) return drop(DropReason.TOO_SHORT)
@@ -113,6 +113,13 @@ object TasteEngine {
             score = score(facts, matched, mentioned, penalty)
         )
     }
+
+    // "BL" only in capitals: it is a word of its own then, and not a slip.
+    private val boysLoveTitle = Regex("(?<![Nn]o |NO |[Nn]ot |NOT |[Nn]on[- ]|NON[- ])(?:\\bBL\\b|(?i:\\b(?:yaoi|danmei|boys['\\u2019]? love)\\b))")
+
+    /** Many lists show no tags at all, but "The BL System" says enough. */
+    private fun saidByTitle(title: String, tag: String) =
+        TagWords.meaningsOf(tag) == setOf(TagWords.BOYS_LOVE) && boysLoveTitle.containsMatchIn(title)
 
     /** Liked tags count, but together they count for more: two of them in one novel beat either alone. */
     private fun score(facts: NovelFacts, matched: List<String>, mentioned: List<String>, penalty: Int): Int {

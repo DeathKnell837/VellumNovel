@@ -10,18 +10,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
 import com.deathknell.vellumnovel.data.local.AppThemeMode
 import com.deathknell.vellumnovel.data.local.LeadWish
 import com.deathknell.vellumnovel.data.local.NovelEntity
 import com.deathknell.vellumnovel.data.local.TastePrefs
+import com.deathknell.vellumnovel.data.taste.DiscoverAsk
 import com.deathknell.vellumnovel.data.taste.DiscoverPicker
 import com.deathknell.vellumnovel.data.taste.DiscoverRepository.Touch
+import com.deathknell.vellumnovel.data.taste.DropReason
 import com.deathknell.vellumnovel.data.taste.FoundNovel
 import com.deathknell.vellumnovel.data.taste.KnownNovels
 import com.deathknell.vellumnovel.data.taste.ListedTitle
@@ -39,6 +44,7 @@ import com.deathknell.vellumnovel.ui.screens.discover.DiscoverUi
 import com.deathknell.vellumnovel.ui.screens.discover.DiscoverView
 import com.deathknell.vellumnovel.ui.screens.discover.LinkNote
 import com.deathknell.vellumnovel.ui.screens.discover.NovelMenuBody
+import com.deathknell.vellumnovel.ui.screens.discover.SitesBody
 import com.deathknell.vellumnovel.ui.screens.discover.TagPicker
 import com.deathknell.vellumnovel.ui.screens.more.AddWaysBody
 import com.deathknell.vellumnovel.ui.screens.more.AlreadyReadScreen
@@ -46,6 +52,10 @@ import com.deathknell.vellumnovel.ui.screens.more.PasteBody
 import com.deathknell.vellumnovel.ui.screens.more.TasteScreen
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -130,20 +140,58 @@ class DiscoverPicturesTest : PictureTestBase() {
 
     @Test fun searchWithOneSiteFailing() {
         val known = KnownNovels(read = TitleIndex(listOf(DemoLibrary.title(1))), libraryIds = setOf("scribblehub_7"))
-        draw(searching("the", twoSites, known).copy(problems = listOf(SiteProblem("webnovel", "WebNovel", ProblemKind.CHECK, "https://site.example")), hasMore = true))
+        draw(searching("the", twoSites, known).copy(problems = listOf(SiteProblem("webnovel", "WebNovel", ProblemKind.CHECK, "https://site.example")), hasMore = true, round = names.keys))
         capture("discover-search")
     }
 
     @Test fun searchStillLooking() {
-        draw(searching("ashen", found("royalroad", 0..1)).copy(loading = setOf("scribblehub"), problems = listOf(SiteProblem("webnovel", "WebNovel", ProblemKind.OTHER))))
+        draw(manySites())
+        compose.onNode(hasText("34 of 120 sites checked")).assertExists()
+        compose.onNode(hasText("Show 1 closer title")).assertExists()
         capture("discover-search-looking")
+        draw(manySites(), AppThemeMode.VELLUM_PAPER, fontScale = 1.3f)
+        capture("discover-search-looking-large")
+    }
+
+    private val many = (1..120).map { "ext_$it" to "Novel Site $it" }
+
+    /** A search on 120 sites, 34 of them done and 3 of those without an answer. */
+    private fun manySites(): DiscoverUi {
+        val found = found("ext_1", 0..3) + found("ext_9", 4..5)
+        val ui = searching(DemoLibrary.title(5), found)
+        val list = DiscoverPicker.arrange(found, ResultsRequest(Way.SEARCH, DemoLibrary.title(5)), wishes, KnownNovels(), seen = found.take(5).map { it.novel.id })
+        val out = many.drop(34).mapTo(HashSet()) { it.first }
+        return ui.copy(
+            list = list, sites = many, loading = out, stillOut = out, round = many.mapTo(HashSet()) { it.first }, asking = many.drop(34).take(5).mapTo(HashSet()) { it.first },
+            problems = listOf(SiteProblem("ext_4", "Novel Site 4", ProblemKind.OTHER), SiteProblem("ext_6", "Novel Site 6", ProblemKind.CHECK, "https://site.example"), SiteProblem("ext_7", "Novel Site 7", ProblemKind.OTHER))
+        )
+    }
+
+    @Test fun everySite() {
+        sheet("Sites") { SitesBody(manySites(), {}, {}, {}, {}, {}) }
+        compose.onNode(hasText("Checking now (5)")).assertExists()
+        capture("discover-sites")
+        sheet("Sites") { SitesBody(manySites().let { it.copy(loading = emptySet(), stillOut = emptySet(), asking = emptySet(), list = it.list.copy(leftOut = mapOf(DropReason.AVOIDED_TAG to 2))) }, {}, {}, {}, {}, {}) }
+        compose.onNode(hasText("Ask those 3 again")).assertExists()
+        capture("discover-sites-done")
+    }
+
+    @Test fun aPastedTitleShowsTheSearchButton() {
+        var asked = ""
+        DemoCovers.loadAtOnce(app)
+        show(Routes.DISCOVER) { DiscoverView(home.copy(names = names, sites = names.toList()), DiscoverActions(onSubmit = { asked = it })) }
+        compose.onNode(hasSetTextAction()).performTextReplacement("The BL System")
+        settle()
+        capture("discover-search-button")
+        compose.onNode(hasText("Search") and hasClickAction()).performClick()
+        assertEquals("The BL System", asked)
     }
 
     @Test fun nothingFound() { draw(searching("glas towr", emptyList())); capture("discover-search-none") }
 
     @Test fun oneTag() {
         val list = DiscoverPicker.arrange(twoSites, ResultsRequest(Way.TAG, "magic"), wishes.copy(minChapters = 100), KnownNovels())
-        draw(DiscoverUi(Way.TAG, "magic", list, touched = mapOf(list.novels[1].novel.id to Touch.HIDDEN, list.novels[0].novel.id to Touch.SAVED)))
+        draw(DiscoverUi(Way.TAG, "magic", list, round = names.keys, touched = mapOf(list.novels[1].novel.id to Touch.HIDDEN, list.novels[0].novel.id to Touch.SAVED)))
         capture("discover-tag")
     }
 
@@ -222,6 +270,40 @@ class DiscoverPicturesTest : PictureTestBase() {
         sheet("Paste a list") { PasteBody(text, {}, TitleIndex(listOf("Clockwork Garden"))) {} }
         waitForText("Add 4 titles")
         capture("already-read-paste")
+    }
+
+    /** The real page with the real database. The sites' answers are remembered ones, so nothing goes online. */
+    @Test fun aNovelLeavesTheSearchOnceItsPageShowedAnUnwantedTag() {
+        setTaste(TastePrefs(avoidedTags = listOf("yaoi")))
+        val sites = container.sourceRegistry.allSources.map { it.meta.id }
+        val found = listOf("Garden", "Quiet Rain and Snow", "Quiet Rain").mapIndexed { i, t ->
+            FoundNovel(NovelEntity(id = "royalroad_9$i", sourceId = "royalroad", externalId = "9$i", title = t), rank = i + 1)
+        }
+        val key = "SEARCH|quiet rain|all"
+        val saved = buildJsonObject {
+            put("key", key)
+            put("savedAt", System.currentTimeMillis() - 2 * 3_600_000L)
+            put("found", Json.encodeToJsonElement(found))
+            put("pages", Json.encodeToJsonElement(sites.associateWith { 1 }))
+            put("finished", Json.encodeToJsonElement(sites))
+        }
+        File(app.cacheDir, "discover").apply { mkdirs() }.resolve("list_" + Integer.toHexString(key.hashCode()) + ".json").writeText(saved.toString())
+        show(Routes.DISCOVER) { DiscoverScreen(container, {}, {}, {}, {}) }
+        settle()
+        compose.runOnUiThread { container.sessionState.discoverAsk = DiscoverAsk.Search("quiet rain") }
+        waitForText("Quiet Rain and Snow")
+        assertEquals(
+            "the closest title first", listOf("Quiet Rain", "Quiet Rain and Snow", "Garden"),
+            container.discover.shownResults!!.list.novels.map { it.novel.title }
+        )
+        compose.onNode(hasText("sites checked, 2 hours ago", substring = true)).assertExists()
+
+        runBlocking { container.database.novelDao().upsert(found[2].novel.copy(tagsCsv = "Yaoi,Romance")) }
+        waitForText("1 hidden by Never show")
+        assertEquals(listOf("Quiet Rain and Snow", "Garden"), container.discover.shownResults!!.list.novels.map { it.novel.title })
+        runBlocking { container.database.novelDao().deleteById(found[2].novel.id) }
+        compose.runOnUiThread { container.discover.close() }
+        setTaste(TastePrefs())
     }
 
     /** The page is open already when a link is shared: it has to notice. */

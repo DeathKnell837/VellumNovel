@@ -1,6 +1,6 @@
 # VellumNovel: map for the next developer
 
-Written for 2.2.0 (`versionCode` 9). It says where things are and why they are that way. For what the app does, read the [README](../README.md).
+Written for 2.2.1 (`versionCode` 10). It says where things are and why they are that way. For what the app does, read the [README](../README.md).
 
 ## In short
 
@@ -103,6 +103,9 @@ Settings are in DataStore (`PreferencesStore.kt`). `runOnce(name)` is for a repa
 - `PluginTests` tries many plugins before any is added: three at a time, each site at the usual pace, no going round a human check. Results are kept in `added_plugins/tests.json`, and the code that passed is kept too, so adding uses exactly what was tested.
 - Only four resting plugin engines stay in memory (`PluginLibs.rests`), and a search asks at most five plugins at the same time.
 - Pins (`Pins` in `SourceRegistry.kt`) order the sources. With "Pinned sources only" they also limit search, lists and moving a book, unless no pinned source fits, because an empty page helps nobody.
+- `ResultsState.round`, `loading` and `asking` say how far the sites are; `ui/screens/discover/SiteProgress.kt` shows it. The strip keeps its height, because rows must not move while sites answer.
+- For the same reason `DiscoverPicker` gets the ids of the rows on the screen (`seen`) and puts new ones below them. When every site answered and the reader is still at the top, the list is sorted afresh.
+- "Never show" counts in searches too. Lists often come without tags, so `SeenTags` also uses the tags of every novel page the reader opened, by id, and by title for rows without tags.
 - Files are in `filesDir/added_plugins`, not in the database, and not in backups.
 - The helpers that plugins expect are built in `tools/plugin-libs` into `assets/plugin-libs`. The module `:jsengine` exists because Kotlin 2.0 can't read the engine's library; `SpillingKt` can go once the app is on Kotlin 2.2 or later.
 

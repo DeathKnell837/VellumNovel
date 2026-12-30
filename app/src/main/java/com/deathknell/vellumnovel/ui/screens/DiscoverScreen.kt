@@ -8,6 +8,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -25,6 +26,7 @@ import com.deathknell.vellumnovel.data.taste.DiscoverAsk
 import com.deathknell.vellumnovel.data.taste.DiscoverPicker
 import com.deathknell.vellumnovel.data.taste.DiscoverRepository.LinkAnswer
 import com.deathknell.vellumnovel.data.taste.DiscoverRepository.Touch
+import com.deathknell.vellumnovel.data.taste.DrawnList
 import com.deathknell.vellumnovel.data.taste.FoundNovel
 import com.deathknell.vellumnovel.data.taste.JudgedNovel
 import com.deathknell.vellumnovel.data.taste.KnownNovels
@@ -32,6 +34,7 @@ import com.deathknell.vellumnovel.data.taste.ListedTitle
 import com.deathknell.vellumnovel.data.taste.NovelLinker
 import com.deathknell.vellumnovel.data.taste.ReadTitleRepository
 import com.deathknell.vellumnovel.data.taste.ResultsRequest
+import com.deathknell.vellumnovel.data.taste.SeenTags
 import com.deathknell.vellumnovel.data.taste.SharedLinks
 import com.deathknell.vellumnovel.data.taste.ShownList
 import com.deathknell.vellumnovel.data.taste.SiteProblem
@@ -46,6 +49,7 @@ import com.deathknell.vellumnovel.ui.screens.discover.DiscoverView
 import com.deathknell.vellumnovel.ui.screens.discover.LinkNote
 import com.deathknell.vellumnovel.ui.screens.discover.NovelMenuBody
 import com.deathknell.vellumnovel.ui.screens.discover.PinPicker
+import com.deathknell.vellumnovel.ui.screens.discover.SitesBody
 import com.deathknell.vellumnovel.ui.screens.discover.TagPicker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -57,7 +61,16 @@ import kotlinx.coroutines.withContext
 
 private class LibraryNames(val ids: Set<String> = emptySet(), val titles: TitleIndex = TitleIndex())
 
-private class Arranged(val from: List<FoundNovel>?, val list: ShownList, val ticket: Int = 0)
+/** [from] tells whether the newest answers are in it yet. */
+private class Arranged(val from: List<FoundNovel>?, val drawn: DrawnList) {
+    val list: ShownList get() = drawn.list
+}
+
+private val LazyListState.isAtTop get() = firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0
+
+/** The ids of the rows from the top down to the last one on the screen. Just after coming back nothing is laid out yet, so then it guesses. */
+private fun LazyListState.rowsSeen(list: ShownList): List<String> =
+    list.novels.take(firstVisibleItemIndex + layoutInfo.visibleItemsInfo.size.coerceAtLeast(6)).map { it.novel.id }
 
 /** Stands in for a site's name while the app itself is still busy. */
 private val STARTING = setOf("")
@@ -94,29 +107,48 @@ fun DiscoverScreen(
             .map { list -> LibraryNames(list.mapTo(HashSet()) { it.first }, TitleIndex(list.map { it.second })) }
             .flowOn(Dispatchers.Default)
     }.collectAsStateWithLifecycle(initialValue = null)
+    val seenTags by remember {
+        container.database.novelDao().observeTags().distinctUntilChanged().map(::SeenTags).flowOn(Dispatchers.Default)
+    }.collectAsStateWithLifecycle<SeenTags?>(initialValue = null)
 
     val names = remember(sources) {
         sources.associate { s -> s.meta.id to if (SourceNames.isBuiltIn(s.meta.id)) SourceNames.of(s.meta.id) else s.meta.displayName }
     }
-    val known = remember(readIndex, library, hideNsfw, ratings) {
-        library?.let { lib ->
-            KnownNovels(
-                readIndex, lib.ids, lib.titles, hideNsfw,
-                ratings.values.filter { it.effective != ContentRating.UNCHECKED }.associate { it.novelId to (it.effective == ContentRating.NSFW) }
-            )
-        }
+    val known = remember(readIndex, library, hideNsfw, ratings, seenTags) {
+        val lib = library
+        val tags = seenTags
+        if (lib == null || tags == null) null else KnownNovels(
+            readIndex, lib.ids, lib.titles, hideNsfw,
+            ratings.values.filter { it.effective != ContentRating.UNCHECKED }.associate { it.novelId to (it.effective == ContentRating.NSFW) },
+            tags
+        )
     }
     val open = results
-    // Worked out beside the screen. [from] tells whether the newest answers are in it yet.
-    val forYou by produceState(Arranged(null, repo.shownPicks), picks.found, taste, known, touched) {
-        if (taste != null && known != null) value = withContext(Dispatchers.Default) {
-            Arranged(picks.found, DiscoverPicker.forYou(picks.found, taste, known, keep = touched.keys))
-        }.also { repo.shownPicks = it.list }
+    val homeList = rememberLazyListState()
+    val resultsList = key(open?.ticket ?: 0) { rememberSaveable(saver = LazyListState.Saver) { LazyListState() } }
+    var sortAgain by remember { mutableIntStateOf(0) }
+
+    // Both are worked out beside the screen. While sites still answer, the rows on the screen stay where they are and
+    // new ones go below them. When all have answered and the reader is still at the top, everything gets its true place.
+    val forYou by produceState(Arranged(null, repo.shownPicks), picks.found, picks.loading.isEmpty(), taste, known, touched, pins.ids) {
+        if (taste == null || known == null) return@produceState
+        val before = repo.shownPicks.takeIf { it.isFor(0, null, taste) }
+        val seen = if (before == null || (picks.loading.isEmpty() && homeList.isAtTop)) emptyList() else homeList.rowsSeen(before.list)
+        val list = withContext(Dispatchers.Default) { DiscoverPicker.forYou(picks.found, taste, known, touched.keys, pins.ids, seen) }
+        // Without this the list would hold on to the row that was first, and hide a better one above it.
+        if (before == null || homeList.isAtTop) homeList.requestScrollToItem(0)
+        repo.shownPicks = DrawnList(list, taste = taste)
+        value = Arranged(picks.found, repo.shownPicks)
     }
-    val shown by produceState(repo.shownResults?.let { Arranged(null, it.second, it.first) }, open?.found, open?.request, open?.ticket, taste, known, touched) {
-        if (open != null && taste != null && known != null) value = withContext(Dispatchers.Default) {
-            Arranged(open.found, DiscoverPicker.arrange(open.found, open.request, taste, known, keep = touched.keys), open.ticket)
-        }.also { repo.shownResults = it.ticket to it.list }
+    val shown by produceState(repo.shownResults?.let { Arranged(null, it) }, open?.found, open?.request, open?.ticket, open?.isLoading, taste, known, touched, pins.ids, sortAgain) {
+        if (open == null || taste == null || known == null) return@produceState
+        val before = repo.shownResults?.takeIf { it.isFor(open.ticket, open.request, taste) }
+        val seen = if (before == null || (!open.isLoading && resultsList.isAtTop)) emptyList() else resultsList.rowsSeen(before.list)
+        val list = withContext(Dispatchers.Default) { DiscoverPicker.arrange(open.found, open.request, taste, known, touched.keys, pins.ids, seen) }
+        if (before == null || resultsList.isAtTop) resultsList.requestScrollToItem(0)
+        val drawn = DrawnList(list, open.ticket, open.request, taste)
+        repo.shownResults = drawn
+        value = Arranged(open.found, drawn)
     }
 
     var link by remember { mutableStateOf<LinkNote?>(null) }
@@ -125,13 +157,11 @@ fun DiscoverScreen(
     var menuFor by remember { mutableStateOf<JudgedNovel?>(null) }
     var pickingTag by rememberSaveable { mutableStateOf(false) }
     var choosingPins by rememberSaveable { mutableStateOf(false) }
+    var showingSites by rememberSaveable { mutableStateOf(false) }
     val pinned = prefs?.sourcesPinned.orEmpty()
     val pinnedOnly = prefs?.pinnedOnly == true && sources.any { it.meta.id in pinned }
 
     LaunchedEffect(taste, sources) { if (taste != null) repo.openPicks(taste) }
-
-    val homeList = rememberLazyListState()
-    val resultsList = key(open?.ticket ?: 0) { rememberSaveable(saver = LazyListState.Saver) { LazyListState() } }
 
     fun openFound(found: FoundNovel) {
         scope.launch {
@@ -157,7 +187,10 @@ fun DiscoverScreen(
         val links = SharedLinks.all(text)
         if (links.isEmpty()) {
             val words = SharedLinks.words(text)
-            if (words.isNotEmpty()) repo.open(ResultsRequest(Way.SEARCH, words), wishes)
+            val before = repo.results.value?.request
+            // Searching for the same words once more means asking the sites once more, not showing what they said before.
+            if (before?.way == Way.SEARCH && before.text == words) repo.refreshResults(wishes)
+            else if (words.isNotEmpty()) repo.open(ResultsRequest(Way.SEARCH, words, showAll = repo.linkTarget.value != null), wishes)
             return
         }
         val found = links.firstNotNullOfOrNull { l -> container.sourceRegistry.routeUrl(l)?.takeIf { it != "rss_serial" }?.let { it to l } }
@@ -195,7 +228,8 @@ fun DiscoverScreen(
         when (ask) {
             is DiscoverAsk.Search -> {
                 repo.setLinkTarget(ask.linkFor)
-                repo.open(ResultsRequest(Way.SEARCH, ask.words), taste)
+                // A novel the reader already has is looked for by its title, whatever its tags are.
+                repo.open(ResultsRequest(Way.SEARCH, ask.words, showAll = ask.linkFor != null), taste)
             }
             is DiscoverAsk.Tag -> repo.open(ResultsRequest(Way.TAG, ask.tag), taste)
             is DiscoverAsk.Site -> repo.open(ResultsRequest(Way.SITE, ask.sourceId), taste)
@@ -274,13 +308,21 @@ fun DiscoverScreen(
             }
         },
         onNextPage = { taste?.let(repo::loadMore) },
+        onSites = { showingSites = true },
+        onClosest = {
+            repo.shownResults = null
+            sortAgain++
+        },
         onOpenSite = { siteToCheck = it },
-        onShowAll = { taste?.let { t -> open?.let { repo.open(it.request.copy(showAll = true), t) } } },
+        onShowAll = {
+            if (open?.request?.way == Way.SEARCH) repo.showHidden()
+            else taste?.let { t -> open?.let { repo.open(it.request.copy(showAll = true), t) } }
+        },
         onStopLinking = { repo.setLinkTarget(null) },
         onDismissLink = { link = null }
     )
 
-    val current = shown?.takeIf { open != null && it.ticket == open.ticket }
+    val current = shown?.takeIf { open != null && it.drawn.ticket == open.ticket }
     val ui = if (open == null) DiscoverUi(
         list = forYou.list,
         sites = sources.map { it.meta.id }.filter(SourceNames::isBuiltIn).map { it to names.getValue(it) },
@@ -299,7 +341,12 @@ fun DiscoverScreen(
         sites = open.sites.map { it to (names[it] ?: SourceNames.of(it)) },
         names = names,
         loading = if (current?.list?.novels.isNullOrEmpty() && current?.from !== open.found) STARTING else open.loading,
+        stillOut = open.loading,
+        asking = open.asking,
+        round = open.round,
+        nextPage = open.nextPage,
         problems = open.problems,
+        savedAt = open.savedAt,
         onlySites = open.request.onlySites,
         pinned = pinned,
         pinnedOnly = pinnedOnly,
@@ -327,6 +374,17 @@ fun DiscoverScreen(
                 pickingTag = false
                 repo.open(ResultsRequest(Way.TAG, tag), taste)
             }
+        }
+        if (showingSites && open != null) VellumSheet("Sites", onDismiss = { showingSites = false }) {
+            fun closing(then: () -> Unit): () -> Unit = { showingSites = false; then() }
+            SitesBody(
+                ui,
+                onOnlySite = { closing { actions.onOnlySites(setOf(it)) }() },
+                onOpenSite = { closing { siteToCheck = it }() },
+                onRetry = actions.onRetry,
+                onAgain = actions.onRefresh,
+                onShowHidden = closing(actions.onShowAll)
+            )
         }
         if (choosingPins) VellumSheet("Pin your favourite sites", onDismiss = { choosingPins = false }) {
             PinPicker(

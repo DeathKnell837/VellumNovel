@@ -33,11 +33,10 @@ private const val REPO = "https://github.com/DeathKnell837/VellumNovel"
 private const val APACHE = "https://www.apache.org/licenses/LICENSE-2.0"
 
 private val WHATS_NEW = listOf(
-    "LNReader's list" to "It is built in. Open More, Sources and pick the plugins you want",
-    "Add many at once" to "Choose a language, let the app test its plugins, then add the ones you like",
-    "Pinned sources" to "Pin your favourites, and show results from those only or from all",
-    "Your plugins" to "Search them, check them, and turn off or remove many at once",
-    "Fewer built-in sources" to "Archive of Our Own and the authors' own sites are gone. Books you saved from them still open"
+    "A Search button" to "It shows up as soon as you type or paste a title",
+    "See every site" to "A search says how many sites it checked. Tap that to see which are busy, done or not answering",
+    "Never show" to "Counts in searches too. Yaoi, BL and Boys Love are now one tag",
+    "Better order" to "The closest title comes first, then your pinned sites, and rows stay put while sites still answer"
 )
 
 private class Part(val name: String, val by: String, val apache: Boolean = true, val asset: Boolean = false)

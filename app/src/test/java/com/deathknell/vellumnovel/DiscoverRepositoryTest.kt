@@ -2,6 +2,7 @@ package com.deathknell.vellumnovel
 
 import com.deathknell.vellumnovel.data.local.ChapterEntity
 import com.deathknell.vellumnovel.data.local.NovelEntity
+import com.deathknell.vellumnovel.data.local.TaggedNovel
 import com.deathknell.vellumnovel.data.local.TastePrefs
 import com.deathknell.vellumnovel.data.network.BrowserCheckRequiredException
 import com.deathknell.vellumnovel.data.network.OfflineException
@@ -19,6 +20,7 @@ import com.deathknell.vellumnovel.data.taste.KnownNovels
 import com.deathknell.vellumnovel.data.taste.PicksState
 import com.deathknell.vellumnovel.data.taste.ProblemKind
 import com.deathknell.vellumnovel.data.taste.ResultsRequest
+import com.deathknell.vellumnovel.data.taste.SeenTags
 import com.deathknell.vellumnovel.data.taste.TitleIndex
 import com.deathknell.vellumnovel.data.taste.Way
 import kotlinx.coroutines.CoroutineScope
@@ -201,9 +203,10 @@ class DiscoverRepositoryTest {
             r.open(ask, taste)
             until("first page") { r.results.value!!.found.size == 17 && r.quiet }
             val before = DiscoverPicker.arrange(r.results.value!!.found, ask, taste, KnownNovels()).novels.map { it.novel.id }
+            val seen = if (ask.way == Way.SEARCH) before else emptyList()
             r.loadMore(taste)
             until("second page") { r.results.value!!.found.size > 20 && r.quiet }
-            val after = DiscoverPicker.arrange(r.results.value!!.found, ask, taste, KnownNovels()).novels.map { it.novel.id }
+            val after = DiscoverPicker.arrange(r.results.value!!.found, ask, taste, KnownNovels(), seen = seen).novels.map { it.novel.id }
             assertEquals(ask.way.name, before, after.take(before.size))
         }
     }
@@ -261,6 +264,84 @@ class DiscoverRepositoryTest {
         )
         assertEquals(listOf(titles[3], titles[1], titles[0], titles[2]), s.novels.map { it.novel.title })
         assertTrue("a search never hides a read novel, it says so", s.novels[0].alreadyRead)
+    }
+
+    private val noYaoi = TastePrefs(avoidedTags = listOf("yaoi"), completedOnly = true, minChapters = 5000)
+
+    @Test
+    fun aSearchFollowsNeverShowAndNothingElse() {
+        val found = listOf(
+            FoundNovel(novel("royalroad", 1, "Glass One", "Yaoi,Romance"), rank = 1),
+            FoundNovel(novel("royalroad", 2, "Glass Two", "Romance", status = "Ongoing", chapters = 3), rank = 2),
+            FoundNovel(novel("ext_a", 3, "Glass One", ""), rank = 1),
+            FoundNovel(novel("ext_a", 4, "Glass Four", ""), rank = 2)
+        )
+        val s = DiscoverPicker.arrange(found, search("glass"), noYaoi, KnownNovels())
+        assertEquals("the same title without tags goes too", setOf("Glass Two", "Glass Four"), s.novels.map { it.novel.title }.toSet())
+        assertEquals(2, s.leftOutByTaste)
+        assertEquals(mapOf("royalroad" to 1, "ext_a" to 1), s.perSite)
+        assertEquals("and one tap brings them back", 4, DiscoverPicker.arrange(found, search("glass").copy(showAll = true), noYaoi, KnownNovels()).novels.size)
+    }
+
+    @Test
+    fun aNovelStaysHiddenOnceItsPageShowedTheTag() {
+        val bare = listOf(FoundNovel(novel("ext_a", 7, "Quiet Rain", ""), rank = 1), FoundNovel(novel("ext_b", 8, "Quiet Rain", ""), rank = 1), FoundNovel(novel("ext_b", 9, "Quiet Snow", ""), rank = 2))
+        fun ids(known: KnownNovels, wishes: TastePrefs = noYaoi, keep: Set<String> = emptySet()) =
+            DiscoverPicker.arrange(bare, search("quiet"), wishes, known, keep).novels.map { it.novel.id }.toSet()
+        assertEquals(3, ids(KnownNovels()).size)
+        val opened = KnownNovels(seenTags = SeenTags(listOf(TaggedNovel("saved_under_another_id", "ext_a", "7", "Quiet Rain", "Yaoi, Romance"))))
+        assertEquals("on its own site and on the other one", setOf("ext_b_9"), ids(opened))
+        assertEquals("another tag asks anew", 3, ids(opened, TastePrefs(avoidedTags = listOf("harem"))).size)
+        assertEquals("one just saved stays for its undo", setOf("ext_a_7", "ext_b_9"), ids(opened, keep = setOf("ext_a_7")))
+        val list = DiscoverPicker.arrange(bare, ResultsRequest(Way.POPULAR), TastePrefs(avoidedTags = listOf("bl")), opened)
+        assertEquals("lists too", listOf("ext_b_9"), list.novels.map { it.novel.id })
+    }
+
+    @Test
+    fun theClosestTitleComesFirstThenPinnedSites() {
+        val titles = listOf("Garden", "Glass Shadow", "The Shadow Slave Chronicles of Glass", "Shadow Slave: Another Road", "My Shadow Slave", "Shadow Slaves", "Shadow Slave")
+        val found = titles.mapIndexed { i, t -> FoundNovel(novel("ext_a", i, t, ""), rank = i) } + FoundNovel(novel("ext_z", 50, "Shadow Slave (WN)", ""), rank = 9, page = 2)
+        fun order(pinned: Set<String>) = DiscoverPicker.arrange(found, search("shadow slave"), taste, KnownNovels(), pinned = pinned).novels.map { it.novel.title }
+        assertEquals(listOf("Shadow Slave", "Shadow Slave (WN)"), order(emptySet()).take(2))
+        assertEquals("the pinned site wins between equals only", listOf("Shadow Slave (WN)", "Shadow Slave"), order(setOf("ext_z")).take(2))
+        assertEquals("Garden", order(setOf("ext_z")).last())
+        assertTrue(order(emptySet()).indexOf("Shadow Slave: Another Road") < order(emptySet()).indexOf("The Shadow Slave Chronicles of Glass"))
+        val equal = listOf(FoundNovel(novel("royalroad", 1, "One"), rank = 1), FoundNovel(novel("webnovel", 2, "Two"), rank = 5))
+        assertEquals("For you too", listOf("Two", "One"), DiscoverPicker.forYou(equal, TastePrefs(), KnownNovels(), pinned = setOf("webnovel")).novels.map { it.novel.title })
+    }
+
+    @Test
+    fun rowsStayPutWhileSitesStillAnswer() {
+        val early = listOf("Garden", "Shadow Play", "Rain").mapIndexed { i, t -> FoundNovel(novel("ext_a", i, t), rank = i) }
+        val late = listOf("Moon", "Shadow Slave").mapIndexed { i, t -> FoundNovel(novel("ext_b", i, t, rating = 5f), rank = i) }
+        val first = DiscoverPicker.arrange(early, search("shadow slave"), taste, KnownNovels()).novels.map { it.novel.id }
+        val held = DiscoverPicker.arrange(early + late, search("shadow slave"), taste, KnownNovels(), seen = first)
+        assertEquals(first, held.novels.map { it.novel.id }.take(3))
+        assertEquals("the very title is next, not at the end", "Shadow Slave", held.novels[3].novel.title)
+        assertEquals("and the page can say so", 1, held.closer)
+        val sorted = DiscoverPicker.arrange(early + late, search("shadow slave"), taste, KnownNovels())
+        assertEquals("Shadow Slave", sorted.novels.first().novel.title)
+        assertEquals(0, sorted.closer)
+        val you = DiscoverPicker.forYou(early, TastePrefs(), KnownNovels()).novels.map { it.novel.id }
+        assertEquals(you, DiscoverPicker.forYou(early + late, TastePrefs(), KnownNovels(), seen = you).novels.map { it.novel.id }.take(3))
+    }
+
+    @Test
+    fun aSearchTellsWhichSitesAreBusyAndWhichWait() {
+        val sites = (1..8).map { FakeSite("ext_$it", mapOf(1 to listOf(novel("ext_$it", 1))), waits = 300L) }
+        val bad = FakeSite("royalroad", error = OfflineException())
+        val r = repo(bad, *sites.toTypedArray())
+        r.open(search("glass"), taste)
+        assertEquals(9, r.results.value!!.round.size)
+        until("five plugins at a time") { r.results.value!!.let { it.asking.size == 5 && it.loading.size == 8 } }
+        until("the end") { r.quiet }
+        val s = r.results.value!!
+        assertTrue(s.asking.isEmpty())
+        assertEquals(1, s.problems.size)
+        assertEquals("a second try is a round of its own", 9, s.round.size)
+        r.refreshResults(taste, only = setOf("royalroad"))
+        until("only that one") { r.results.value!!.round == setOf("royalroad") && r.quiet }
+        assertEquals(8, r.results.value!!.found.size)
     }
 
     @Test

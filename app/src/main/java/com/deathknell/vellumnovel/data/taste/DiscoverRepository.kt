@@ -68,8 +68,8 @@ class DiscoverRepository(
     fun setLinkTarget(novelId: String?) { _linkTarget.value = novelId }
 
     /** What the page showed last. It draws this first when the reader comes back, so the place in the list is kept. */
-    @Volatile var shownPicks: ShownList = ShownList()
-    @Volatile var shownResults: Pair<Int, ShownList>? = null
+    @Volatile var shownPicks: DrawnList = DrawnList()
+    @Volatile var shownResults: DrawnList? = null
 
     private var picksJob: Job? = null
     private var resultsJob: Job? = null
@@ -213,7 +213,8 @@ class DiscoverRepository(
         _touched.value = emptyMap()
         val sites = sitesFor(request)
         val ticket = tickets.incrementAndGet()
-        _results.value = ResultsState(request, loading = sites.mapTo(HashSet()) { it.meta.id }, sites = sites.map { it.meta.id }, ticket = ticket)
+        val ids = sites.mapTo(HashSet()) { it.meta.id }
+        _results.value = ResultsState(request, loading = ids, round = ids, sites = sites.map { it.meta.id }, ticket = ticket)
         if (sites.isEmpty()) return
         resultsJob = scope.launch(Dispatchers.IO) {
             val key = keyOf(request, taste)
@@ -237,13 +238,13 @@ class DiscoverRepository(
         }
     }
 
-    /** Asks every site of the open list again from the first page. With [only], just those. */
     /** Opens the shown list again when the pins say that other sites belong in it. */
     fun pinsChanged(taste: TastePrefs) {
         val shown = _results.value ?: return
         if (sitesFor(shown.request).mapTo(HashSet()) { it.meta.id } != shown.sites.toSet()) open(shown.request.copy(onlySites = emptySet()), taste)
     }
 
+    /** Asks every site of the open list again from the first page. With [only], just those. */
     fun refreshResults(taste: TastePrefs, only: Set<String>? = null) {
         val s = _results.value ?: return
         if (s.isLoading) return
@@ -264,6 +265,9 @@ class DiscoverRepository(
     /** Search only: shows one site's hits, or everyone's. Nothing is asked again. */
     fun showOnly(sites: Set<String>) = _results.update { it?.copy(request = it.request.copy(onlySites = sites)) }
 
+    /** Search only: shows also what "Never show" hides. The sites gave those novels already, so nothing is asked again. */
+    fun showHidden() = _results.update { it?.copy(request = it.request.copy(showAll = true)) }
+
     fun close() {
         _linkTarget.value = null
         resultsJob?.cancel()
@@ -276,7 +280,7 @@ class DiscoverRepository(
             _results.update { s -> if (s != null && s.ticket == ticket) block(s) else s }
 
         val ids = sites.mapTo(HashSet()) { it.meta.id }
-        change { s -> s.copy(loading = ids, problems = s.problems.filter { it.sourceId !in ids }) }
+        change { s -> s.copy(loading = ids, asking = emptySet(), round = ids, nextPage = !firstPage, problems = s.problems.filter { it.sourceId !in ids }) }
         val answered = AtomicBoolean(false)
         // A plugin has an engine of its own, and a phone can't run a hundred of them together.
         val gate = Semaphore(PLUGINS_AT_ONCE)
@@ -285,8 +289,12 @@ class DiscoverRepository(
                 for (site in sites) launch {
                     val id = site.meta.id
                     val page = if (firstPage) 1 else (_results.value?.pages?.get(id) ?: 0) + 1
+                    suspend fun answer(): DiscoverPage {
+                        change { it.copy(asking = it.asking + id) }
+                        return inTime { ask(site, request, taste, page) }
+                    }
                     try {
-                        val got = if (id.startsWith("ext_")) gate.withPermit { inTime { ask(site, request, taste, page) } } else inTime { ask(site, request, taste, page) }
+                        val got = if (id.startsWith("ext_")) gate.withPermit { answer() } else answer()
                         answered.set(true)
                         change { s ->
                             val others = if (firstPage) s.found.filter { it.novel.sourceId != id } else s.found
@@ -298,18 +306,19 @@ class DiscoverRepository(
                                 found = others + new,
                                 pages = s.pages + (id to page),
                                 finished = if (ends) s.finished + id else s.finished - id,
-                                loading = s.loading - id
+                                loading = s.loading - id,
+                                asking = s.asking - id
                             )
                         }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        change { it.copy(problems = it.problems + problemOf(site, e), loading = it.loading - id) }
+                        change { it.copy(problems = it.problems + problemOf(site, e), loading = it.loading - id, asking = it.asking - id) }
                     }
                 }
             }
         } finally {
-            change { it.copy(loading = emptySet()) }
+            change { it.copy(loading = emptySet(), asking = emptySet()) }
         }
         if (answered.get()) {
             if (firstPage) change { it.copy(savedAt = now()) }
