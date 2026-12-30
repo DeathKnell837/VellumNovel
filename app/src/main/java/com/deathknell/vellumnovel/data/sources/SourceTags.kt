@@ -238,6 +238,7 @@ internal fun chapterKey(sourceId: String, url: String): String {
     if (clean.isEmpty()) return ""
     val id = when (sourceId) {
         "royalroad", "scribblehub" -> Regex("/chapter/(\\d+)").find(clean)?.groupValues?.get(1)
+        "ao3" -> Regex("/chapters/(\\d+)").find(clean)?.groupValues?.get(1)
         "webnovel" -> Regex("(\\d{6,})/?$").find(clean.substringBefore('?'))?.groupValues?.get(1)
         else -> null
     }

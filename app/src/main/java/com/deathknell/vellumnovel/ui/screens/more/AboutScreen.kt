@@ -33,7 +33,7 @@ private val WHATS_NEW = listOf(
     "NSFW sorting" to "The app looks through your books and tells you which ones are NSFW. You can correct it, and blur or hide those covers.",
     "Reader" to "New text settings, real page turning, and it opens at the exact line you left. It can read to you with the screen off.",
     "Discover" to "Looks for what you like and leaves out what you don't, also novels you have already read.",
-    "Sources" to "Scribble Hub, Royal Road and WebNovel. The other built-in sites are gone, and books you saved from them still open.",
+    "Sources" to "Royal Road, Scribble Hub, WebNovel, AO3 and stories on their authors' own sites. Books you saved from sites that are gone still open.",
     "Text fixes" to "Better at broken letters, ads and cut lines, and you can always go back to the original text.",
     "Backup" to "Keeps your place, notes, ratings, settings and reading time, and can run by itself every week.",
     "Everything else" to "New pages for clean up, storage, new chapters, stats and help, in plain words."
@@ -93,7 +93,7 @@ fun AboutScreen(onBack: () -> Unit, onMessage: (String) -> Unit) {
                 GroupCard {
                     ListRow("Source code", subtitle = "The whole app is open to read on GitHub", onClick = { open(REPO) })
                 }
-                HelpText("The novels on Scribble Hub, Royal Road and WebNovel belong to their writers, and each site has its own rules. Word meanings come from dictionaryapi.dev, and missing covers and authors from Open Library.")
+                HelpText("The novels on every site belong to their writers, and each site has its own rules. Word meanings come from dictionaryapi.dev, and missing covers and authors from Open Library.")
             }
         }
         item(key = "parts") {

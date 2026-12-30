@@ -81,9 +81,18 @@ Settings are in DataStore (`PreferencesStore.kt`). `runOnce(name)` is for a repa
 
 **NSFW sorting.** `data/content/`. See [content-sorting.md](content-sorting.md) for how it decides and how well it does.
 
-**Sources.** `data/sources/SourceRegistry.kt` knows Royal Road, Scribble Hub and WebNovel, story feeds, book catalogs and the sources the reader added (`data/extensions/`, ids start with `ext_`). Sources that older versions had are listed in `SourceNames.RETIRED`: their saved chapters still open, nothing new is fetched. `data/network/ResilientHttpClient.kt` spaces requests out and keeps cookies. `PlainError.kt` turns every failure into words a reader understands.
+**Sources.** `data/sources/SourceRegistry.kt` knows Royal Road, Scribble Hub, WebNovel, Archive of Our Own and stories on their authors' own sites, story feeds, book catalogs and the sources the reader added (`data/extensions/`, ids start with `ext_`). Sources that older versions had are listed in `SourceNames.RETIRED`: their saved chapters still open, nothing new is fetched. `data/network/ResilientHttpClient.kt` spaces requests out and keeps cookies. `PlainError.kt` turns every failure into words a reader understands.
 
-**A site's check for humans.** The client recognises it and stops. The reader opens the site in `SourceBrowserDialog` and passes the check by hand, then the app goes on with the same cookies. Keep it that way: no solving, no tricks, no retries against it.
+**When a source counts as working.** `SourceTrial.kt` tries the list, a novel's page, its chapter list and the text of one chapter, and says in plain words which part failed. "Works" is never shown for less. A site that only tracks chapters says so. `LiveSitesCheck` in the tests does the same with the real sites, by hand: `./gradlew :app:testDebugUnitTest -Dvellum.live=true --tests '*LiveSitesCheck*'`.
+
+**Rules of the newer sites.** Read a site's rules before adding it, and keep to these:
+
+- AO3 (`Ao3Source.kt`) is asked only when the reader opens something. It is not in `SourceNames.PICKS`, it is not searched when a book is moved, and "busy" is never retried. Its question about adult works is the reader's to answer, on the site. No sign-in, and nothing from `/downloads/`.
+- Author sites (`AuthorSitesSource.kt`) are one list. A new story is one entry. Worm and Pale are left out because their author asks people not to share scrapers.
+- Project Gutenberg (`GutenbergSource.kt`) is finished but off while `CONTACT` is empty. Its terms want an address where the app's makers can be reached. It expects to end this feed in 2027.
+- `ASKED_GAPS_MS` in the web client holds the pause a site wants between requests.
+
+**A site's check for humans.** The client recognises it and stops. The reader opens the site in `SourceBrowserDialog` and passes the check by hand, then the app goes on with the same cookies. Some sites let that page in but still turn plain requests away. For those `OpenedSites.kt` reads through an unseen page of the site, only after the reader opened it, and it stops at once when a check shows up. `ci/web-page.sh` tries this on a real Android: put `[web page]` in the commit message. Keep it that way: no solving, no tricks, no retries against it.
 
 **Read aloud.** `audio/`. `ReadAloudService` is a media service, so it goes on with the screen off.
 

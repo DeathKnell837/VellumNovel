@@ -28,7 +28,7 @@ data class SourceTrial(
     fun healthError(siteCheck: String): String? = when {
         works -> null
         trackingOnly -> TRACKING
-        PlainError.siteCheck(error) != null -> siteCheck
+        PlainError.siteCheck(error)?.adultQuestion == false -> siteCheck
         failedAt == Step.LIST && error != null -> PlainError.kind(error).name
         failedAt == Step.LIST -> PlainError.Kind.SITE_CHANGED.name
         else -> "$MARK$failedAt"
@@ -72,9 +72,10 @@ data class SourceTrial(
             if (novels.isEmpty()) return SourceTrial(Step.LIST)
             // One odd entry, such as a novel without free chapters, says nothing about the site.
             var best: SourceTrial? = null
-            for (novel in novels.take(BOOKS_TO_TRY)) {
+            // An adult work may bring up a question that only the reader can answer, so those go last.
+            for (novel in novels.sortedBy { source.isMature(it) == true }.take(BOOKS_TO_TRY)) {
                 val got = tryBook(source, novel).copy(novels = novels.size)
-                if (got.works || got.trackingOnly || PlainError.siteCheck(got.error) != null) return got
+                if (got.works || got.trackingOnly || PlainError.siteCheck(got.error)?.adultQuestion == false) return got
                 if (best == null || got.failedAt!! > best.failedAt!!) best = got
             }
             return best!!
@@ -89,6 +90,15 @@ data class SourceTrial(
             if (details.trackingOnly) return SourceTrial(Step.CHAPTERS, trackingOnly = true)
             val first = details.chapters.firstOrNull() ?: return SourceTrial(Step.CHAPTERS)
             val count = details.chapters.size
+            if (!details.novel.epubUrl.isNullOrBlank()) {
+                // A whole book: the file is what a reader would get.
+                val file = try {
+                    source.downloadFullEpub(details.novel)
+                } catch (e: Exception) {
+                    return failed(Step.TEXT, e).copy(chapters = count)
+                }
+                return if (file != null) SourceTrial(chapters = count) else SourceTrial(Step.TEXT, chapters = count)
+            }
             val raw = try {
                 source.fetchChapterRaw(
                     details.novel,

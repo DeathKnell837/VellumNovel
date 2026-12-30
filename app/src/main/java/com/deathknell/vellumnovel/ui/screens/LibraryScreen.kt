@@ -791,7 +791,7 @@ private fun DownloadCard(
         )
         download.browserCheckUrl != null -> Notice(
             title = "The site wants a check",
-            text = "${download.browserCheckSource ?: "The site"} asks if you are a person. Do the check, then saving \"$bookTitle\" goes on.",
+            text = "${download.browserCheckSource ?: "The site"} asks ${if (download.adultQuestion) "if you want to see adult works. Answer there" else "if you are a person. Do the check"}, then saving \"$bookTitle\" goes on.",
             actionLabel = "Open the check",
             onAction = onSiteCheck,
             onDismiss = onDismiss

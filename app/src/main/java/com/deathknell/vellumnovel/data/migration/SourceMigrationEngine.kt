@@ -71,7 +71,8 @@ data class BatchMigrationReport(
  */
 object SourceMigrationEngine {
 
-    val DEFAULT_MIGRATION_SOURCES = SourceNames.BUILT_IN
+    /** AO3 is left out: it asks programs not to search it on their own. */
+    val DEFAULT_MIGRATION_SOURCES = SourceNames.BUILT_IN - "ao3"
     private const val SITE_TIMEOUT_MS = 40_000L
 
     fun evaluateEligibility(currentChapterCount: Int, candidateChapterCount: Int): MigrationEligibility = when {

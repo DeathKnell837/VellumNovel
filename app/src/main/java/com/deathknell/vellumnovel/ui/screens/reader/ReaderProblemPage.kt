@@ -51,7 +51,9 @@ internal fun wordsFor(problem: ReaderProblem): ProblemWords {
         ReaderProblem.Kind.NEEDS_FILE -> ProblemWords("This book needs its file", "Only the title is saved. Add the book's file on its page to read it here.", NextStep.BOOK_PAGE)
         ReaderProblem.Kind.OFFLINE -> ProblemWords("This chapter is not on your phone yet", "$site can't be reached right now. Check your internet, then try again.", NextStep.TRY_AGAIN)
         ReaderProblem.Kind.SLOW_SITE -> ProblemWords("$site is not answering", "It may be busy. Wait a minute, then try again.", NextStep.TRY_AGAIN)
-        ReaderProblem.Kind.SITE_CHECK -> ProblemWords("$site wants to know you are a person", "Open the site, do its check by hand, then close it. The chapter loads after that.", NextStep.OPEN_SITE)
+        ReaderProblem.Kind.SITE_CHECK ->
+            if (problem.adultQuestion) ProblemWords("$site asks about adult works", "This one is marked for adults. Open the site, answer its question, then tap Done.", NextStep.OPEN_SITE)
+            else ProblemWords("$site wants to know you are a person", "Open the site, do its check by hand, then close it. The chapter loads after that.", NextStep.OPEN_SITE)
         ReaderProblem.Kind.LOCKED -> ProblemWords("This chapter is locked", "$site asks for a sign-in or payment to read it. You can look on the site itself.", if (hasPage) NextStep.OPEN_SITE else NextStep.BOOK_PAGE)
         ReaderProblem.Kind.EMPTY ->
             if (hasPage) ProblemWords("This chapter has no text", "The page may hold only a picture, or be locked. You can look on the site itself.", NextStep.OPEN_SITE)

@@ -92,7 +92,7 @@ fun DiscoverScreen(
     }.collectAsStateWithLifecycle(initialValue = null)
 
     val names = remember(sources) {
-        sources.associate { s -> s.meta.id to if (s.meta.id in SourceNames.BUILT_IN) SourceNames.of(s.meta.id) else s.meta.displayName }
+        sources.associate { s -> s.meta.id to if (SourceNames.isBuiltIn(s.meta.id)) SourceNames.of(s.meta.id) else s.meta.displayName }
     }
     val known = remember(readIndex, library, hideNsfw, ratings) {
         library?.let { lib ->
@@ -264,7 +264,7 @@ fun DiscoverScreen(
     val current = shown?.takeIf { open != null && it.ticket == open.ticket }
     val ui = if (open == null) DiscoverUi(
         list = forYou.list,
-        sites = sources.map { it.meta.id }.filter { it in SourceNames.BUILT_IN }.map { it to names.getValue(it) },
+        sites = sources.map { it.meta.id }.filter(SourceNames::isBuiltIn).map { it to names.getValue(it) },
         names = names,
         loading = if (forYou.list.novels.isEmpty() && (!picks.ready || forYou.from !== picks.found)) STARTING else picks.loading,
         problems = picks.problems,

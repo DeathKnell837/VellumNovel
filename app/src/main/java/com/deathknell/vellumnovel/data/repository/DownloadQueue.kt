@@ -13,6 +13,7 @@ import com.deathknell.vellumnovel.data.local.VellumDatabase
 import com.deathknell.vellumnovel.data.network.PlainError
 import com.deathknell.vellumnovel.data.network.PlainException
 import com.deathknell.vellumnovel.data.sources.NovelSource
+import com.deathknell.vellumnovel.data.sources.SourceNames
 import com.deathknell.vellumnovel.data.sources.SourceRegistry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -40,6 +41,7 @@ data class DownloadProgress(
     val error: String? = null,
     val browserCheckUrl: String? = null,
     val browserCheckSource: String? = null,
+    val adultQuestion: Boolean = false,
     /** Another novel is being saved first. */
     val isWaiting: Boolean = false,
     /** Chapters that didn't come in. They are tried again the next time. */
@@ -152,7 +154,7 @@ internal class DownloadQueue(
             tell(DownloadProgress(novelId, "Getting ready", 0, 1, isActive = true))
             val novel = db.novelDao().getById(novelId) ?: throw PlainException("This book isn't in the app anymore.")
             val source = sources.requireOnline(novel.sourceId)
-            val count = if (source.meta.id == "opds") {
+            val count = if (source.meta.id in SourceNames.CATALOGS) {
                 saveWholeBook(novel, source, config, tell)
             } else {
                 saveChapters(novel, source, config, range) { d, t, p ->
@@ -180,7 +182,8 @@ internal class DownloadQueue(
                     isActive = false,
                     error = PlainError.of(e) + saved,
                     browserCheckUrl = check?.targetUrl,
-                    browserCheckSource = check?.sourceName
+                    browserCheckSource = check?.sourceName,
+                    adultQuestion = check?.adultQuestion == true
                 )
             )
             Result.failure(e)

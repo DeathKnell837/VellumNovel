@@ -55,6 +55,8 @@ Drawn by the real screens at 720 x 1612. The books and covers in them are made u
 | [Scribble Hub](https://www.scribblehub.com) | Novels that writers post there themselves |
 | [Royal Road](https://www.royalroad.com) | Novels that writers post there themselves |
 | [WebNovel](https://www.webnovel.com) | Free chapters only. Locked and paid chapters are skipped |
+| [Archive of Our Own](https://archiveofourown.org) | Works anyone can read without signing in. The app asks it for very little at a time |
+| Authors' own sites | [The Wandering Inn](https://wanderinginn.com), [A Practical Guide to Evil](https://practicalguidetoevil.wordpress.com), [Pale Lights](https://palelights.com), [Katalepsis](https://katalepsis.net), [Time to Orbit: Unknown and The Void Behind](https://derinstories.com), [Harry Potter and the Methods of Rationality](https://hpmor.com) |
 
 The novels belong to their writers, and each site has its own rules. Whoever uses the app has to keep to them. The app is not connected to any of these sites, holds no novels itself, and asks for one page at a time.
 

@@ -189,7 +189,7 @@ fun NovelDetailScreen(
         val problem = result.exceptionOrNull()
         siteState = when (problem) {
             null -> SiteState.Quiet
-            is BrowserCheckRequiredException -> SiteState.NeedsCheck(problem.targetUrl, site.name)
+            is BrowserCheckRequiredException -> SiteState.NeedsCheck(problem.targetUrl, site.name, problem.adultQuestion)
             else -> SiteState.NoAnswer
         }
         if (tell && problem == null) {

@@ -106,7 +106,7 @@ internal fun NovelHeader(ui: NovelPageUi, button: ReadButton, on: NovelPageActio
             val empty = (ui.chapters?.size ?: 0) == 0 && ui.site.online && !ui.site.gone
             val check = ui.siteState as? SiteState.NeedsCheck
             if (empty && check != null) {
-                MainButton("Open site check", { on.openCheck(check) }, Modifier.fillMaxWidth(), icon = Icons.Rounded.OpenInBrowser)
+                MainButton(if (check.adultQuestion) "Open the site" else "Open site check", { on.openCheck(check) }, Modifier.fillMaxWidth(), icon = Icons.Rounded.OpenInBrowser)
             } else if (empty && ui.siteState == SiteState.NoAnswer) {
                 MainButton("Try again", on.refresh, Modifier.fillMaxWidth(), icon = Icons.Rounded.Refresh)
             } else MainButton(
@@ -246,10 +246,11 @@ private fun Notices(ui: NovelPageUi, on: NovelPageActions) {
 @Composable
 internal fun SiteCheckNotice(check: SiteState.NeedsCheck, hasChapters: Boolean, /** Null when the page's main button opens it. */ onOpen: ((SiteState.NeedsCheck) -> Unit)?) {
     Notice(
-        title = "${check.siteName} wants a quick check",
-        text = "The site wants to see that you are a person. Open it, pass the check, then tap Done." +
+        title = if (check.adultQuestion) "${check.siteName} asks about adult works" else "${check.siteName} wants a quick check",
+        text = (if (check.adultQuestion) "This one is marked for adults. Open the site, answer its question, then tap Done."
+        else "The site wants to see that you are a person. Open it, pass the check, then tap Done.") +
             if (hasChapters) " Saved chapters open without it." else " The chapters load by themselves after that.",
-        actionLabel = if (onOpen != null) "Open site check" else null,
+        actionLabel = if (onOpen == null) null else if (check.adultQuestion) "Open the site" else "Open site check",
         onAction = { onOpen?.invoke(check) }
     )
 }
@@ -261,7 +262,7 @@ private fun DownloadNotice(ui: NovelPageUi, on: NovelPageActions) {
     when {
         d.isActive -> DownloadCard(d, on)
         url != null && ui.siteState !is SiteState.NeedsCheck ->
-            SiteCheckNotice(SiteState.NeedsCheck(url, d.browserCheckSource ?: ui.site.name), hasChapters = true, onOpen = on.openCheck)
+            SiteCheckNotice(SiteState.NeedsCheck(url, d.browserCheckSource ?: ui.site.name, d.adultQuestion), hasChapters = true, onOpen = on.openCheck)
         url != null -> Unit
         d.error != null -> Notice(
             title = "Saving stopped",

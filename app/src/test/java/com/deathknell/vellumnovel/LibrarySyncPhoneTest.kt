@@ -139,14 +139,14 @@ class LibrarySyncPhoneTest {
 
     @Test
     fun aDroppedSourceSaysSoKindlyAndKeepsTheBook() = runBlocking {
-        saveNovel(id = "ao3_5", sourceId = "ao3", ext = "5")
-        db.chapterDao().upsert(ChapterEntity("ao3_5-1", "ao3_5", 0, "One", cleanedContent = "Words.", isDownloaded = true))
-        val error = library.syncNovelDetails("ao3_5").exceptionOrNull()
+        saveNovel(id = "sb_5", sourceId = "spacebattles", ext = "5")
+        db.chapterDao().upsert(ChapterEntity("sb_5-1", "sb_5", 0, "One", cleanedContent = "Words.", isDownloaded = true))
+        val error = library.syncNovelDetails("sb_5").exceptionOrNull()
         assertEquals(PlainError.Kind.SITE_GONE, PlainError.kind(error))
         assertTrue(PlainError.of(error).contains("saved chapters still open"))
-        library.startDownload(scope, "ao3_5", config)
-        assertNotNull(finished("ao3_5").error)
-        assertEquals("Words.", db.chapterDao().getChapter("ao3_5", 0)?.cleanedContent)
+        library.startDownload(scope, "sb_5", config)
+        assertNotNull(finished("sb_5").error)
+        assertEquals("Words.", db.chapterDao().getChapter("sb_5", 0)?.cleanedContent)
     }
 
     @Test

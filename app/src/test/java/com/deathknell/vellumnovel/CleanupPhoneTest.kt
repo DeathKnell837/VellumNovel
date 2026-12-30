@@ -139,7 +139,7 @@ class CleanupPhoneTest {
     @Test fun clearingOnlineChaptersNeverTouchesBooksFromFiles() = runBlocking {
         val text = "Rain. ".repeat(500)
         book("file", listOf("Chapter 1"), text = { text })
-        for (site in listOf("royalroad", "ao3", "ext_gone")) book(site, listOf("Chapter 1", "Chapter 2"), text = { text }) { it.copy(sourceId = site, lastReadChapterIndex = 1, lastReadAt = 9L) }
+        for (site in listOf("royalroad", "spacebattles", "ext_gone")) book(site, listOf("Chapter 1", "Chapter 2"), text = { text }) { it.copy(sourceId = site, lastReadChapterIndex = 1, lastReadAt = 9L) }
         book("hidden", listOf("Chapter 1"), text = { text }) { it.copy(inLibrary = false) }
         val care = StorageCare(ApplicationProvider.getApplicationContext(), db, CoroutineScope(Dispatchers.IO), { false }, { setOf("hidden") })
         val now = care.measure()
@@ -157,7 +157,7 @@ class CleanupPhoneTest {
         assertTrue(freed >= 6000L)
         assertEquals(0, db.chapterDao().countDownloaded("royalroad"))
         assertEquals(1, db.novelDao().getById("royalroad")!!.lastReadChapterIndex)
-        for ((id, n) in listOf("file" to 1, "ao3" to 2, "ext_gone" to 2, "hidden" to 1)) assertEquals(id, n, db.chapterDao().countDownloaded(id))
+        for ((id, n) in listOf("file" to 1, "spacebattles" to 2, "ext_gone" to 2, "hidden" to 1)) assertEquals(id, n, db.chapterDao().countDownloaded(id))
         assertNotNull(db.chapterDao().getById("royalroad_1"))
     }
 }

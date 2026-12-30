@@ -25,8 +25,17 @@ class SiteAnswerException(val code: Int, val url: String, val retryAfterSec: Lon
 /** The site shows its human check. Only the reader can pass it, in the in-app browser. */
 class BrowserCheckRequiredException(
     val targetUrl: String,
-    val sourceName: String
-) : PlainException("$sourceName wants to check you're human. Open it once, then come back.", PlainError.Kind.SITE_CHECK)
+    val sourceName: String,
+    /** The site doesn't ask for a human but if the reader wants to see adult works. Also only the reader's to answer. */
+    val adultQuestion: Boolean = false
+) : PlainException(
+    if (adultQuestion) "$sourceName first asks if you want to see adult works. Open it, answer there, then come back."
+    else "$sourceName wants to check you're human. Open it once, then come back.",
+    PlainError.Kind.SITE_CHECK
+)
+
+/** The page is there, but only for people who pay or sign in. */
+class LockedPageException(message: String) : PlainException(message, PlainError.Kind.REFUSED)
 
 /** The one place that turns an error into words for the reader. */
 object PlainError {

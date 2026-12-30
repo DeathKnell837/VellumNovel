@@ -138,7 +138,7 @@ class LibraryRepository(
         val dao = db.chapterDao()
         val saved = dao.getChapterRowsOnce(novel.id)
         // A catalog lists one placeholder. Once the book is saved its real chapters must stay.
-        val savedWholeBook = sourceId == "opds" && saved.any { it.isDownloaded }
+        val savedWholeBook = sourceId in SourceNames.CATALOGS && saved.any { it.isDownloaded }
         if (fromSite.isEmpty() || savedWholeBook) {
             db.novelDao().upsert(novel)
             return 0
@@ -331,6 +331,6 @@ class LibraryRepository(
         fun isWebSerialSource(sourceId: String): Boolean =
             sourceId in WEB_SERIAL_SOURCE_IDS || sourceId.startsWith("ext_")
 
-        fun isOnlineSource(sourceId: String): Boolean = isWebSerialSource(sourceId) || sourceId == "opds"
+        fun isOnlineSource(sourceId: String): Boolean = isWebSerialSource(sourceId) || sourceId in SourceNames.CATALOGS
     }
 }

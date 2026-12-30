@@ -189,6 +189,6 @@ class CareLogicTest {
     @Test fun onlyTextASiteCanGiveAgainMayGo() {
         assertTrue(canLoadAgain("royalroad", emptySet()))
         assertTrue(canLoadAgain("ext_mine", setOf("ext_mine")))
-        for (id in listOf("local", "tracked", "ao3", "wattpad", "opds", "ext_removed")) assertFalse(id, canLoadAgain(id, setOf("ext_mine")))
+        for (id in listOf("local", "tracked", "spacebattles", "wattpad", "opds", "ext_removed")) assertFalse(id, canLoadAgain(id, setOf("ext_mine")))
     }
 }

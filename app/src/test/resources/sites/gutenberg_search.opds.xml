@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:opds="http://opds-spec.org/2010/catalog" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/" xmlns:relevance="http://a9.com/-/opensearch/extensions/relevance/1.0/">
+<id>http://www.gutenberg.org/ebooks/search.opds/?query=sherlock</id>
+<updated>2026-12-30T02:06:43Z</updated>
+<title>Books: sherlock</title>
+<subtitle>Free eBooks since 1971.</subtitle>
+<author>
+<name>Project Gutenberg</name>
+<uri>https://www.gutenberg.org</uri>
+<email>webmaster@gutenberg.org</email>
+</author>
+<icon>https://www.gutenberg.org/gutenberg/favicon.ico</icon>
+<link rel="search" type="application/opensearchdescription+xml" title="Project Gutenberg Catalog Search" href="https://www.gutenberg.org/catalog/osd-books.xml" />
+<link rel="self" title="This Page" type="application/atom+xml;profile=opds-catalog" href="/ebooks/search.opds/?query=sherlock" />
+<link rel="alternate" type="text/html" title="HTML Page" href="/ebooks/search/?query=sherlock" />
+<link rel="start" title="Start Page" type="application/atom+xml;profile=opds-catalog" href="/ebooks.opds/" />
+<link rel="next" title="Next Page" type="application/atom+xml;profile=opds-catalog" href="/ebooks/search.opds/?query=sherlock&amp;start_index=26" />
+<opensearch:itemsPerPage>25</opensearch:itemsPerPage>
+<opensearch:startIndex>1</opensearch:startIndex>
+<entry>
+<updated>2026-12-30T02:06:43Z</updated>
+<id>https://www.gutenberg.org/ebooks/authors/search.opds/?query=sherlock</id>
+<title>Authors</title>
+<content type="text">2 author names match your search.</content>
+<link type="application/atom+xml;profile=opds-catalog" rel="subsection" href="/ebooks/authors/search.opds/?query=sherlock" />
+<link type="image/png" rel="http://opds-spec.org/image/thumbnail" href="data:image/png;base64,AAAA" />
+</entry>
+<entry>
+<updated>2026-12-30T02:06:43Z</updated>
+<id>https://www.gutenberg.org/ebooks/subjects/search.opds/?query=sherlock</id>
+<title>Subjects</title>
+<content type="text">3 subject headings match your search.</content>
+<link type="application/atom+xml;profile=opds-catalog" rel="subsection" href="/ebooks/subjects/search.opds/?query=sherlock" />
+<link type="image/png" rel="http://opds-spec.org/image/thumbnail" href="data:image/png;base64,AAAA" />
+</entry>
+<entry>
+<updated>2026-12-30T02:06:43Z</updated>
+<id>https://www.gutenberg.org/ebooks/1661.opds</id>
+<title>The Adventures of Sherlock Holmes</title>
+<content type="text">Arthur Conan Doyle</content>
+<link type="application/atom+xml;profile=opds-catalog" rel="subsection" href="/ebooks/1661.opds" />
+<link type="image/png" rel="http://opds-spec.org/image/thumbnail" href="data:image/png;base64,AAAA" />
+</entry>
+<entry>
+<updated>2026-12-30T02:06:43Z</updated>
+<id>https://www.gutenberg.org/ebooks/6133.opds</id>
+<title>The Extraordinary Adventures of Arsène Lupin, Gentleman-Burglar</title>
+<content type="text">Maurice Leblanc</content>
+<link type="application/atom+xml;profile=opds-catalog" rel="subsection" href="/ebooks/6133.opds" />
+<link type="image/png" rel="http://opds-spec.org/image/thumbnail" href="data:image/png;base64,AAAA" />
+</entry>
+<entry>
+<updated>2026-12-30T02:06:43Z</updated>
+<id>https://www.gutenberg.org/ebooks/2852.opds</id>
+<title>The Hound of the Baskervilles</title>
+<content type="text">Arthur Conan Doyle</content>
+<link type="application/atom+xml;profile=opds-catalog" rel="subsection" href="/ebooks/2852.opds" />
+<link type="image/png" rel="http://opds-spec.org/image/thumbnail" href="data:image/png;base64,AAAA" />
+</entry>
+<entry>
+<updated>2026-12-30T02:06:43Z</updated>
+<id>https://www.gutenberg.org/ebooks/2345.opds</id>
+<title>The Adventure of the Red Circle</title>
+<content type="text">Arthur Conan Doyle</content>
+<link type="application/atom+xml;profile=opds-catalog" rel="subsection" href="/ebooks/2345.opds" />
+<link type="image/png" rel="http://opds-spec.org/image/thumbnail" href="data:image/png;base64,AAAA" />
+</entry>
+</feed>

@@ -253,7 +253,7 @@ private fun LazyListScope.linkNotices(ui: DiscoverUi, actions: DiscoverActions) 
             LinkNote.Working -> Notice(text = "Opening the link", icon = Icons.Rounded.Link)
             LinkNote.UnknownSite -> Notice(
                 title = "This site isn't supported",
-                text = "Links open from Royal Road, Scribble Hub, WebNovel and the sources you added.",
+                text = "Links open from the sites on your Sources page.",
                 icon = Icons.Rounded.Link, onDismiss = actions.onDismissLink
             )
             is LinkNote.NotFound -> Notice(

@@ -216,6 +216,8 @@ fun SourceBadge(sourceId: String, modifier: Modifier = Modifier, customLabel: St
         sourceId == "webnovel" -> Triple("WebNovel", Color(0xFF7FA6FF), Color(0xFF1D40AF))
         sourceId == "tapas" -> Triple("Tapas", Color(0xFFFFD54F), Color(0xFF8A5A00))
         sourceId == "ao3" -> Triple("AO3", Color(0xFFF28B82), Color(0xFF8E1B1B))
+        sourceId == "author_sites" -> Triple("Author sites", Color(0xFF7BC99A), Color(0xFF1F5B3A))
+        sourceId == "gutenberg" -> Triple("Gutenberg", Color(0xFF72C6D9), Color(0xFF155E70))
         sourceId == "spacebattles" -> Triple("SpaceBattles", Color(0xFF90CAF9), Color(0xFF1B4F8A))
         sourceId == "inkitt" -> Triple("Inkitt", Color(0xFF68D391), Color(0xFF1B5E3A))
         sourceId == "wattpad" -> Triple("Wattpad", Color(0xFFFF9E64), Color(0xFF9C3D00))

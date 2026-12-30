@@ -105,7 +105,7 @@ class DiscoverRepository(
     }
 
     /** The built-in sites that are switched on. The reader's own sources know no wishes. */
-    private fun picksSites() = allSources().filter { it.meta.id in SourceNames.BUILT_IN }
+    private fun picksSites() = allSources().filter { it.meta.id in SourceNames.PICKS }
 
     private suspend fun fetchPicks(taste: TastePrefs, only: Set<String>?) {
         lastTry = now()
@@ -193,9 +193,10 @@ class DiscoverRepository(
 
     /** The sources a request asks: the switched-on sites, and in a search also the reader's own. */
     private fun sitesFor(request: ResultsRequest): List<NovelSource> = when (request.way) {
-        Way.SEARCH -> allSources().filter { it.meta.id in SourceNames.BUILT_IN || it.meta.id.startsWith("ext_") }
+        Way.SEARCH -> allSources().filter { SourceNames.isBuiltIn(it.meta.id) || it.meta.id.startsWith("ext_") }
         Way.SITE -> allSources().filter { it.meta.id == request.text }
-        else -> allSources().filter { it.meta.id in SourceNames.BUILT_IN }
+        Way.TAG -> allSources().filter { it.meta.id in SourceNames.BUILT_IN }
+        else -> picksSites()
     }
 
     fun open(request: ResultsRequest, taste: TastePrefs) {
@@ -423,7 +424,7 @@ class DiscoverRepository(
 
         private fun problemOf(site: NovelSource, e: Exception): SiteProblem {
             val id = site.meta.id
-            val name = if (id in SourceNames.BUILT_IN) SourceNames.of(id) else site.meta.displayName
+            val name = if (SourceNames.isBuiltIn(id)) SourceNames.of(id) else site.meta.displayName
             val check = PlainError.siteCheck(e)
             val kind = when {
                 check != null -> ProblemKind.CHECK

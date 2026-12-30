@@ -225,12 +225,16 @@ class ResilientHttpClient(
     /** Requests to one site leave one after another with a small gap, also when many parts of the app ask at once. */
     private suspend fun waitForTurn(host: String) {
         if (minGapMs <= 0L) return
+        // A few pages may come right away, as when a person reads. Saving many chapters then goes at the site's pace.
+        val asked = ASKED_GAPS_MS[host.removePrefix("www.")] ?: 0L
+        val gap = maxOf(minGapMs, asked)
+        val spare = if (asked > 0L) asked * 2 else 0L
         var wait = 0L
         nextSlot.compute(host) { _, slot ->
             val now = System.currentTimeMillis()
-            val mine = maxOf(now, slot ?: 0L)
+            val mine = maxOf(now - spare, slot ?: 0L)
             wait = mine - now
-            mine + minGapMs
+            mine + gap
         }
         if (wait > 0L) delay(wait)
     }
@@ -335,6 +339,8 @@ class ResilientHttpClient(
 
         /** What the health table holds when a site waits for its human check. */
         const val HEALTH_SITE_CHECK = "Browser check"
+        /** The pause a site asks programs to keep between two requests (its robots.txt), or needs so it doesn't turn them away. */
+        private val ASKED_GAPS_MS = mapOf("wanderinginn.com" to 10_000L, "hpmor.com" to 10_000L, "archiveofourown.org" to 5_000L, "gutenberg.org" to 2_000L)
         private const val MAX_WAIT_SEC = 15L
         private const val TURNED_AWAY_MS = 30 * 60_000L
         private const val DEFAULT_ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"

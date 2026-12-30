@@ -59,7 +59,7 @@ data class SiteInfo(
 sealed interface SiteState {
     data object Quiet : SiteState
     data object Asking : SiteState
-    data class NeedsCheck(val url: String, val siteName: String) : SiteState
+    data class NeedsCheck(val url: String, val siteName: String, val adultQuestion: Boolean = false) : SiteState
     data object NoAnswer : SiteState
 }
 

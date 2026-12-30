@@ -208,7 +208,7 @@ internal fun SourceBrowserPage(url: String, sourceName: String, onDone: () -> Un
                     verticalArrangement = Arrangement.spacedBy(Dimens.Gap)
                 ) {
                     Text(
-                        if (normal) "The site let you in. Tap Done, and the app goes on from here."
+                        if (normal) "The site let you in. If it asks something first, answer it. Then tap Done, and the app goes on from here."
                         else "If the site asks, show that you're human. Once its normal page is there, tap Done.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant

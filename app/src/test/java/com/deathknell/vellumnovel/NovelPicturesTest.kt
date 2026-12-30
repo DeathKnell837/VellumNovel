@@ -168,6 +168,8 @@ class NovelPicturesTest : PictureTestBase() {
         capture("novel-online-new")
         page(NovelPageUi(online(read = 0).novel, ChapterList.of(emptyList()), site, SiteState.NeedsCheck("https://example.org", "Royal Road")))
         capture("novel-site-check")
+        page(NovelPageUi(online(read = 0).novel, ChapterList.of(emptyList()), SiteInfo("AO3", online = true), SiteState.NeedsCheck("https://example.org", "AO3", adultQuestion = true)))
+        capture("novel-adult-question")
         page(NovelPageUi(online(read = 0).novel, ChapterList.of(emptyList()), site, SiteState.NoAnswer))
         capture("novel-offline")
         page(NovelPageUi(book(8, "tracked", 0).copy(tagsCsv = "", synopsis = "", lastReadChapterIndex = 122, lastReadAt = 5L, downloadedChapters = 0), ChapterList.of(emptyList()), SiteInfo("Needs its file", online = false), shelfName = "Reading"))
