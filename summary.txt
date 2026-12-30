@@ -1,0 +1,128 @@
+== compile: ./gradlew compileDebugKotlin compileDebugUnitTestKotlin --continue --stacktrace
+OK   compile
+== tests: ./gradlew testDebugUnitTest -Dvellum.captureScreenshots=true --continue
+FAIL tests
+ContentPicturesTest > categories FAILED
+    java.lang.AssertionError at ContentPicturesTest.kt:66
+LibraryPicturesTest > nsfwCategories FAILED
+    java.lang.IllegalStateException at LibraryPicturesTest.kt:160
+NsfwKindsPhoneTest > fillsThemselvesAndKeepsAnswers FAILED
+    java.lang.AssertionError at NsfwKindsPhoneTest.kt:74
+> Task :app:testDebugUnitTest FAILED
+* What went wrong:
+BUILD FAILED in 2m 48s
+== preview: ./gradlew assemblePreview
+OK   preview
+AutoFixEngineTest 25 fail 0 skip 0 1.949s
+BackupPhoneTest 6 fail 0 skip 0 12.89s
+BookTagsTest 4 fail 0 skip 0 0.006s
+CareLogicTest 12 fail 0 skip 0 0.133s
+CarePicturesTest 12 fail 0 skip 0 15.889s
+ChapterAutoSplitterTest 2 fail 0 skip 0 0.028s
+ChapterMatcherTest 7 fail 0 skip 0 0.12s
+ChapterMergeTest 8 fail 0 skip 0 0.012s
+CleanupPhoneTest 5 fail 0 skip 0 0.367s
+ContentClassifierTest 17 fail 0 skip 0 0.198s
+ContentPicturesTest 5 fail 1 skip 0 6.911s
+  FAILED categories java.lang.AssertionError: Failed to inject touch input.
+Can't retrieve node at index '0' of 'Text + EditableText contains 'New category' (ignoreCase: false)'
+There are no existing nodes for that selector.
+
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow(SemanticsNodeInteraction.kt:175)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow$default(SemanticsNodeInteraction.kt:150)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchSemanticsNode(SemanticsNodeInteraction.kt:84)
+	at androidx.compose.ui.test.ActionsKt.performTouchInput(Actions.kt:394)
+	at androidx.compose.ui.test.Actions_androidKt.performClickImpl(Actions.android.kt:20)
+	at androidx.compose.ui.test.ActionsKt.performClick(Actions.kt:54)
+	at com.deathknell.vellumnovel.ContentPicturesTest.tap(ContentPicturesTest.kt:66)
+	at com.deathknell.vellumnovel.ContentPicturesTest.categories(ContentPicturesTest.kt:115)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.rules.ExternalResource$1.evaluate(ExternalResource.java:54)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule$apply$1$evaluate$1.invoke(AndroidComp
+ContentRatingPhoneTest 8 fail 0 skip 0 15.908s
+DirectStorageScannerTest 1 fail 0 skip 0 0.006s
+DiscoverPicturesTest 22 fail 0 skip 0 11.359s
+DiscoverRepositoryTest 11 fail 0 skip 0 0.63s
+EpubReadingTest 6 fail 0 skip 0 6.873s
+EpubRoundTripTest 5 fail 0 skip 0 0.634s
+ExtensionEngineTest 8 fail 0 skip 0 0.96s
+ImportLogicTest 6 fail 0 skip 0 0.012s
+ImportPhoneTest 2 fail 0 skip 0 0.419s
+KindFinderTest 7 fail 0 skip 0 0.005s
+LibraryCleanupEngineTest 4 fail 0 skip 0 0.03s
+LibraryModelTest 6 fail 0 skip 0 0.01s
+LibraryPicturesTest 13 fail 1 skip 0 45.055s
+  FAILED nsfwCategories java.lang.IllegalStateException: Never saw the text 'Harem'
+	at com.deathknell.vellumnovel.PictureTestBase.waitForText(PictureTestBase.kt:107)
+	at com.deathknell.vellumnovel.PictureTestBase.waitForText$default(PictureTestBase.kt:98)
+	at com.deathknell.vellumnovel.LibraryPicturesTest.nsfwCategories(LibraryPicturesTest.kt:160)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.rules.ExternalResource$1.evaluate(ExternalResource.java:54)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule$apply$1$evaluate$1.invoke(AndroidComposeTestRule.android.kt:272)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule$apply$1$evaluate$1.invoke(AndroidComposeTestRule.android.kt:271)
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.withDisposableContent(ComposeUiTest.android.kt:505)
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$runTest$1$1$1$1$1$1.invoke(ComposeUiTest.android.kt:333)
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment.withComposeIdlingResource(ComposeUiTest.android.kt:385)
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment.access$with
+LibrarySyncPhoneTest 8 fail 0 skip 0 7.578s
+MoveBookPhoneTest 7 fail 0 skip 0 0.757s
+NovelPageModelTest 9 fail 0 skip 0 0.01s
+NovelPicturesTest 5 fail 0 skip 0 7.7s
+NsfwKindsPhoneTest 5 fail 1 skip 0 2.197s
+  FAILED fillsThemselvesAndKeepsAnswers java.lang.AssertionError: expected:<[Harem, GL]> but was:<[]>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at com.deathknell.vellumnovel.NsfwKindsPhoneTest$fillsThemselvesAndKeepsAnswers$1.invokeSuspend(NsfwKindsPhoneTest.kt:83)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:95)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:69)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:47)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source)
+	at com.deathknell.vellumnovel.NsfwKindsPhoneTest.fillsThemselvesAndKeepsAnswers(NsfwKindsPhoneTest.kt:74)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.j
+PagesPhoneTest 3 fail 0 skip 0 0.11s
+PagesPicturesTest 6 fail 0 skip 0 7.984s
+PagesTest 9 fail 0 skip 0 0.009s
+QuickNovelMigrationTest 5 fail 0 skip 0 0.013s
+ReadTitleMatcherTest 8 fail 0 skip 0 0.019s
+RecentModelTest 3 fail 0 skip 0 0.003s
+ShellPicturesTest 2 fail 0 skip 0 0.823s
+SourceDiscoverTest 5 fail 0 skip 0 0.104s
+SourceMigrationTest 2 fail 0 skip 0 0.008s
+SourceParsersTest 6 fail 0 skip 0 0.053s
+SourceStatusTest 2 fail 0 skip 0 0.002s
+SourcesPicturesTest 6 fail 0 skip 0 3.108s
+TasteEngineTest 11 fail 0 skip 0 0.003s
+TitleCleanerTest 3 fail 0 skip 0 0.003s
+ReadAloudPlayerTest 5 fail 0 skip 0 0.007s
+ReaderPicturesTest 12 fail 0 skip 0 12.142s
+ReaderTextTest 18 fail 0 skip 0 0.021s
+ReaderWordsTest 5 fail 0 skip 0 0.017s
+TOTAL 347 failed 3 skipped 0
