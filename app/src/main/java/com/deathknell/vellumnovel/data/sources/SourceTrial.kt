@@ -38,6 +38,8 @@ data class SourceTrial(
     fun inWords(): String = when {
         trackingOnly -> "This site only keeps track of chapters. It has none to read."
         failedAt == null -> "The list, a novel's page, its chapters and a chapter's text all work."
+        // The site's own answer says it all when not even the list came.
+        failedAt == Step.LIST && error != null -> PlainError.of(error)
         else -> listOf(partWords(failedAt), error?.let(PlainError::of).orEmpty()).filter { it.isNotEmpty() }.joinToString(" ")
     }
 

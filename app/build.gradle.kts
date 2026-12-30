@@ -112,6 +112,10 @@ android {
         unitTests.all {
             val capture = System.getProperty("vellum.captureScreenshots") == "true"
             it.systemProperty("vellum.captureScreenshots", capture.toString())
+            // Asks the real sites. Only by hand: -Dvellum.live=true --tests '*LiveSitesCheck*'
+            val live = System.getProperty("vellum.live") == "true"
+            it.systemProperty("vellum.live", live.toString())
+            if (live) it.testLogging.showStandardStreams = true else it.exclude("**/*LiveSitesCheck*")
             if (!capture) {
                 it.exclude("**/*Pictures*", "**/*PhoneTest*")
             }
