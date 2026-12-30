@@ -26,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -57,6 +58,7 @@ import com.deathknell.vellumnovel.data.plugins.InstallResult
 import com.deathknell.vellumnovel.data.plugins.InstalledPlugin
 import com.deathknell.vellumnovel.data.plugins.PluginEntry
 import com.deathknell.vellumnovel.data.plugins.PluginList
+import com.deathknell.vellumnovel.data.plugins.PluginManager
 import com.deathknell.vellumnovel.data.plugins.PluginPictures
 import com.deathknell.vellumnovel.data.plugins.PluginQuestion
 import com.deathknell.vellumnovel.data.plugins.PluginVersion
@@ -165,7 +167,7 @@ internal fun AddRepositoryBody(onOpen: suspend (String) -> Result<String>, onOpe
 
 /** All plugins of one repository. */
 @Composable
-fun PluginListScreen(container: AppContainer, listId: String, onBack: () -> Unit, onMessage: (String) -> Unit) {
+fun PluginListScreen(container: AppContainer, listId: String, onBack: () -> Unit, onMessage: (String) -> Unit, onAddMany: (String) -> Unit = {}) {
     val plugins = container.plugins
     val lists by plugins.lists.collectAsStateWithLifecycle()
     val mine by plugins.installed.collectAsStateWithLifecycle()
@@ -190,9 +192,26 @@ fun PluginListScreen(container: AppContainer, listId: String, onBack: () -> Unit
             looking = false
         }
     }
-    LaunchedEffect(listId) { if (System.currentTimeMillis() - list.loadedAt > DAY_MS) look(quiet = true) }
+    LaunchedEffect(listId) { if (System.currentTimeMillis() - list.loadedAt > DAY_MS) look(quiet = list.entries.isNotEmpty()) }
 
-    PluginListPage(list, installed, looking, problem, onBack, { scope.launch { look(quiet = false) } }, { askRemove = true }, { openId = it.id })
+    val adding by plugins.adding.collectAsStateWithLifecycle()
+    PluginListPage(
+        list, installed, looking, problem, onBack, { scope.launch { look(quiet = false) } },
+        // The app's own list stays.
+        onRemove = { askRemove = true }.takeIf { listId != PluginManager.OWN_LIST.id },
+        onOpen = { openId = it.id },
+        onAddMany = { onAddMany(listId) },
+        adding = adding?.takeIf { it.listId == listId },
+        onUpdateAll = {
+            container.appScope.launch {
+                val failed = java.util.concurrent.atomic.AtomicInteger()
+                val done = plugins.installAll(plugins.updates(list), list) { _, e -> if (e != null) failed.incrementAndGet() }
+                scope.launch {
+                    onMessage(countOf(done, "plugin") + " updated" + if (failed.get() > 0) ". ${failed.get()} could not be, open them to see why." else "")
+                }
+            }
+        }
+    )
 
     list.entries.firstOrNull { it.id == openId }?.let { entry ->
         VellumSheet(title = entry.name, onDismiss = { openId = null }) {
@@ -234,8 +253,11 @@ internal fun PluginListPage(
     problem: String?,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
-    onRemove: () -> Unit,
-    onOpen: (PluginEntry) -> Unit
+    onRemove: (() -> Unit)?,
+    onOpen: (PluginEntry) -> Unit,
+    onAddMany: () -> Unit = {},
+    adding: PluginManager.Adding? = null,
+    onUpdateAll: () -> Unit = {}
 ) {
     var words by rememberSaveable { mutableStateOf("") }
     var language by rememberSaveable { mutableStateOf<String?>(null) }
@@ -250,9 +272,25 @@ internal fun PluginListPage(
             } else {
                 IconButton(onClick = onRefresh) { Icon(Icons.Rounded.Refresh, contentDescription = "Look for new versions") }
             }
-            IconButton(onClick = onRemove) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove this repository") }
+            if (onRemove != null) IconButton(onClick = onRemove) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove this repository") }
+        }
+        if (list.entries.isEmpty()) {
+            Column(modifier = Modifier.padding(horizontal = Dimens.Page), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                HelpText(if (looking) "Getting the list. This takes a moment the first time." else "The list isn't on your phone yet.")
+                if (!looking) {
+                    problem?.let { Notice(text = it, isError = true) }
+                    MainButton("Get the list", onRefresh, Modifier.fillMaxWidth())
+                }
+            }
+            return@Column
         }
         Column(modifier = Modifier.padding(horizontal = Dimens.Page), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            val newer = list.entries.count { PluginLists.state(it, list, installed[it.id]) == PluginState.UPDATE }
+            when {
+                adding != null -> ProgressCard("Working on it", "${adding.done} of ${adding.total}", adding.done.toFloat() / adding.total.coerceAtLeast(1))
+                newer > 1 -> MainButton("Update all $newer", onUpdateAll, Modifier.fillMaxWidth())
+            }
+            SecondButton("Add many at once", onAddMany, Modifier.fillMaxWidth(), icon = Icons.Rounded.DoneAll)
             OutlinedTextField(
                 value = words,
                 onValueChange = { words = it },

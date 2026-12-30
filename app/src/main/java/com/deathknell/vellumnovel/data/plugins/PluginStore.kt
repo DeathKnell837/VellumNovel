@@ -20,13 +20,15 @@ class PluginStore(private val dir: File) {
 
     @Synchronized
     fun all(): List<InstalledPlugin> = pluginsDir.listFiles().orEmpty()
-        .filter { it.isDirectory && PluginRepo.isGoodId(it.name) }
-        .mapNotNull { folder ->
-            runCatching { json.decodeFromString<InstalledPlugin>(File(folder, META).readText()) }.getOrNull()?.takeIf { it.id == folder.name }
-        }
+        .filter { it.isDirectory }
+        .mapNotNull { find(it.name) }
         .sortedBy { it.name.lowercase() }
 
-    fun find(id: String): InstalledPlugin? = all().firstOrNull { it.id == id }
+    @Synchronized
+    fun find(id: String): InstalledPlugin? {
+        if (!PluginRepo.isGoodId(id)) return null
+        return runCatching { json.decodeFromString<InstalledPlugin>(File(folder(id), META).readText()) }.getOrNull()?.takeIf { it.id == id }
+    }
 
     /** Saves the code and what is known of it. Keeps what the plugin stored. */
     @Synchronized
@@ -65,6 +67,22 @@ class PluginStore(private val dir: File) {
         File(folder, META).delete()
         folder.deleteRecursively()
     }
+
+    // ---- tested, but not added ----
+
+    private fun triedFile(id: String): File {
+        require(PluginRepo.isGoodId(id)) { "plugin id" }
+        return File(File(dir, "tried"), "$id.json")
+    }
+
+    /** Keeps the very code that passed a test, so that adding it later needs no internet and brings no surprise. */
+    internal fun saveTried(plugin: InstalledPlugin, code: String, listed: String) =
+        triedFile(plugin.id).writeWhole(json.encodeToString(TriedPlugin(plugin.copy(sha256 = sha256(code)), code, listed)).toByteArray())
+
+    internal fun tried(entry: PluginEntry): TriedPlugin? = runCatching { json.decodeFromString<TriedPlugin>(triedFile(entry.id).readText()) }.getOrNull()
+        ?.takeIf { it.plugin.id == entry.id && it.plugin.url == entry.url && it.listed == entry.version && it.plugin.sha256 == sha256(it.code) }
+
+    internal fun dropTried(id: String) { triedFile(id).delete() }
 
     internal fun storageFile(id: String): File = File(folder(id), "notes.json")
 

@@ -42,7 +42,7 @@ class SourcesPicturesTest : PictureTestBase() {
             id, name, status = if (error == null) "HEALTHY" else "DEGRADED", lastLatencyMs = 400, lastError = error, lastCheckedAt = now - minutes * 60_000L
         )
         db.sourceHealthDao().upsertAll(
-            listOf(row("royalroad", "Royal Road", null, 1), row("scribblehub", "Scribble Hub", scribble, 12), row("webnovel", "WebNovel", null, 190), row("ao3", "Archive of Our Own", "BUSY", 3), row("author_sites", "Authors' own sites", null, 5))
+            listOf(row("royalroad", "Royal Road", null, 1), row("scribblehub", "Scribble Hub", scribble, 12), row("webnovel", "WebNovel", null, 190))
         )
         if (mine) {
             val spec = ExtensionPresets.blogSerialPreset("The Long Lantern Chronicles by M. K. Halvorsen", "https://lantern.example").copy(iconGlyph = "book")

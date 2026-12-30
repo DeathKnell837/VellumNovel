@@ -16,6 +16,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.RssFeed
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -54,10 +55,12 @@ import com.deathknell.vellumnovel.ui.components.GroupCard
 import com.deathknell.vellumnovel.ui.components.HelpText
 import com.deathknell.vellumnovel.ui.components.ListRow
 import com.deathknell.vellumnovel.ui.components.Notice
+import com.deathknell.vellumnovel.ui.components.PinButton
 import com.deathknell.vellumnovel.ui.components.RowDivider
 import com.deathknell.vellumnovel.ui.components.SecondButton
 import com.deathknell.vellumnovel.ui.components.SectionTitle
 import com.deathknell.vellumnovel.ui.components.SourceBrowserDialog
+import com.deathknell.vellumnovel.ui.components.SwitchRow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -81,6 +84,7 @@ fun SourcesScreen(
     onOpenSource: (String) -> Unit,
     onPickSourceFile: () -> Unit,
     onOpenPluginList: (String) -> Unit = {},
+    onOpenMyPlugins: () -> Unit = {},
     online: () -> Boolean = { ResilientHttpClient.looksOnline() != false },
     now: Long = remember { System.currentTimeMillis() }
 ) {
@@ -100,33 +104,17 @@ fun SourcesScreen(
     val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf<Open?>(null) }
     var browser by remember { mutableStateOf<Pair<NovelSource, String>?>(null) }
-    var checking by remember { mutableStateOf(emptySet<String>()) }
-    var offline by remember { mutableStateOf(!online()) }
-    var clock by remember { mutableStateOf(now) }
+    val checker = rememberSourceChecker(registry, online, now)
+    val checking = checker.checking
+    val offline = checker.offline
+    val clock = checker.clock
+    val check = checker::check
 
     val healthOf = remember(health) { health.associateBy { it.sourceId } }
     fun statusOf(id: String, on: Boolean) = SourceStatus.of(healthOf[id], on, clock)
 
-    fun check(sources: List<NovelSource>) {
-        offline = !online()
-        if (offline) return
-        val todo = sources.filter { it.meta.id !in checking }
-        checking = checking + todo.map { it.meta.id }
-        todo.forEach { source ->
-            scope.launch {
-                try {
-                    registry.check(source)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    offline = true
-                } finally {
-                    clock = System.currentTimeMillis()
-                    checking = checking - source.meta.id
-                }
-            }
-        }
-    }
+    val pinned = remember(prefs.sourcesPinned, active, added, plugins) { prefs.sourcesPinned.filterTo(HashSet()) { registry.byId(it) != null } }
+    fun pin(id: String, on: Boolean) { scope.launch { container.preferencesStore.setSourcesPinned(setOf(id), on) } }
 
     // A vellumnovel:// link only fills in the address. The reader decides whether to add it.
     LaunchedEffect(Unit) {
@@ -170,6 +158,20 @@ fun SourcesScreen(
             }
         }
 
+        item(key = "pins") {
+            val has = pinned.isNotEmpty()
+            GroupCard {
+                SwitchRow(
+                    title = "Pinned sources only",
+                    subtitle = if (has) "Search and lists in Discover show only what your ${countOf(pinned.size, "pinned source")} found"
+                    else "Tap the pin next to a source first",
+                    checked = has && prefs.pinnedOnly,
+                    enabled = has,
+                    onCheckedChange = { on -> scope.launch { container.preferencesStore.setPinnedOnly(on) } }
+                )
+            }
+        }
+
         item(key = "built-in") {
             Column {
                 SectionTitle("Built in")
@@ -182,6 +184,8 @@ fun SourcesScreen(
                             on = on,
                             status = statusOf(source.meta.id, on),
                             busy = source.meta.id in checking,
+                            pinned = source.meta.id in pinned,
+                            onPin = { pin(source.meta.id, it) },
                             onOpen = { open = Open.Site(source.meta.id) },
                             onSwitch = { scope.launch { container.preferencesStore.setSourceOn(source.meta.id, it) } }
                         )
@@ -208,6 +212,8 @@ fun SourcesScreen(
                                 on = mine.enabled,
                                 status = statusOf(mine.id, mine.enabled),
                                 busy = mine.id in checking,
+                                pinned = mine.id in pinned,
+                                onPin = { pin(mine.id, it) },
                                 onOpen = { open = Open.Mine(mine.id) },
                                 onSwitch = { container.extensionManager.setEnabled(mine.id, it) }
                             )
@@ -237,13 +243,25 @@ fun SourcesScreen(
             Column {
                 SectionTitle("Plugins")
                 GroupCard {
-                    plugins.forEach { plugin ->
+                    if (plugins.size > FEW) {
+                        val on = plugins.count { it.enabled }
+                        val pins = plugins.count { it.sourceId in pinned }
+                        ListRow(
+                            title = "Your plugins",
+                            subtitle = "${plugins.size} added, $on on" + if (pins > 0) ", $pins pinned" else "",
+                            icon = Icons.Rounded.Extension,
+                            onClick = onOpenMyPlugins
+                        )
+                        RowDivider()
+                    } else plugins.forEach { plugin ->
                         registry.byId(plugin.sourceId)?.let { source ->
                             SourceRow(
                                 source = source,
                                 on = plugin.enabled,
                                 status = statusOf(plugin.sourceId, plugin.enabled),
                                 busy = plugin.sourceId in checking,
+                                pinned = plugin.sourceId in pinned,
+                                onPin = { pin(plugin.sourceId, it) },
                                 onOpen = { open = Open.Plugin(plugin.id) },
                                 onSwitch = { on -> scope.launch { container.plugins.setEnabled(plugin.id, on) } }
                             )
@@ -254,14 +272,18 @@ fun SourcesScreen(
                         val newer = remember(list, plugins) { container.plugins.updates(list).size }
                         ListRow(
                             title = PluginLists.title(list),
-                            subtitle = if (newer > 0) countOf(newer, "new version") else countOf(list.entries.size, "plugin") + " to pick from",
+                            subtitle = when {
+                                newer > 0 -> countOf(newer, "new version")
+                                list.entries.isEmpty() -> "Tap to see its plugins"
+                                else -> countOf(list.entries.size, "plugin") + " to pick from"
+                            },
                             icon = Icons.Rounded.FormatListBulleted,
                             onClick = { onOpenPluginList(list.id) }
                         )
                         RowDivider()
                     }
                     ListRow(
-                        title = "Add a repository",
+                        title = "Add another list",
                         subtitle = "Plugins made for LNReader, by link",
                         icon = Icons.Rounded.Add,
                         onClick = { open = Open.AddRepository }
@@ -428,6 +450,9 @@ fun SourcesScreen(
 
 internal val CustomFeedEntity.isCatalog: Boolean get() = feedType.equals("OPDS", ignoreCase = true)
 
+/** More plugins than this get a page of their own. */
+private const val FEW = 6
+
 internal fun countOf(n: Int, word: String): String = if (n == 1) "1 $word" else "$n ${word}s"
 
 @Composable
@@ -436,12 +461,14 @@ private fun SourceRow(
     on: Boolean,
     status: SourceStatus,
     busy: Boolean,
+    pinned: Boolean,
+    onPin: (Boolean) -> Unit,
     onOpen: () -> Unit,
     onSwitch: (Boolean) -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().clickable(onClickLabel = "Details", onClick = onOpen)
-            .defaultMinSize(minHeight = 76.dp).padding(start = 18.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
+            .defaultMinSize(minHeight = 76.dp).padding(start = 16.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         SourceIcon(source)
@@ -450,7 +477,7 @@ private fun SourceRow(
             Text(source.meta.displayName, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             StatusLine(status, busy)
         }
-        Spacer(Modifier.width(12.dp))
+        PinButton(source.meta.displayName, pinned, onPin)
         Switch(
             checked = on,
             onCheckedChange = onSwitch,

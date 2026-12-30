@@ -30,6 +30,8 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
@@ -38,6 +40,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -520,6 +523,17 @@ fun SheetBody(title: String, content: @Composable ColumnScope.() -> Unit) {
         )
         content()
     }
+}
+
+/** A pin that says whether a source is one of the reader's favourites. */
+@Composable
+fun PinButton(name: String, pinned: Boolean, onPin: (Boolean) -> Unit) = IconToggleButton(checked = pinned, onCheckedChange = onPin) {
+    Icon(
+        if (pinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
+        contentDescription = if (pinned) "Unpin $name" else "Pin $name",
+        tint = if (pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.size(22.dp)
+    )
 }
 
 /** Small NSFW mark. Shows nothing for books that are not NSFW. */

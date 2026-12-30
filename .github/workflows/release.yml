@@ -33,6 +33,12 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Get the test phone's files
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository
+          key: robolectric-4.14.1-main
+
       - name: Make gradlew executable
         run: chmod +x gradlew
 

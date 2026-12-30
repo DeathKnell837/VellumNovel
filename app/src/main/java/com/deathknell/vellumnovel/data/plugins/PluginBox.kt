@@ -69,7 +69,27 @@ class PluginLibs(private val read: (name: String) -> String) {
     @Synchronized
     internal fun main(js: JsRuntime): ByteArray = ready ?: js.compile(read("libs.js"), "libs.js").also { ready = it }
 
+    private val resting = LinkedHashSet<PluginBox>()
+
+    /**
+     * A runtime stays a while for the next call, but only a few of them. A search through a hundred plugins
+     * would otherwise leave a hundred in memory. Gives back the ones that have to go.
+     */
+    @Synchronized
+    internal fun rests(box: PluginBox): List<PluginBox> {
+        resting.remove(box)
+        resting.add(box)
+        return resting.take((resting.size - MOST_RESTING).coerceAtLeast(0)).onEach(resting::remove)
+    }
+
+    @Synchronized
+    internal fun gone(box: PluginBox) { resting.remove(box) }
+
     internal fun extra(name: String): String? = if (name == "proto") read("proto.js") else null
+
+    private companion object {
+        const val MOST_RESTING = 4
+    }
 }
 
 /**
@@ -126,6 +146,16 @@ internal class PluginBox(
                 // Not to be stopped halfway, or the runtime would stay in memory for good.
                 turn.withLock { withContext(NonCancellable) { dropLive() } }
             }
+            if (live != null) libs.rests(this).forEach { old -> scope.launch { old.restIsOver() } }
+        }
+    }
+
+    /** Makes room, unless the plugin is at work again. */
+    private suspend fun restIsOver() {
+        if (turn.tryLock()) try {
+            withContext(NonCancellable) { dropLive() }
+        } finally {
+            turn.unlock()
         }
     }
 
@@ -142,6 +172,7 @@ internal class PluginBox(
     private suspend fun dropLive() {
         val old = live ?: return
         live = null
+        libs.gone(this)
         withContext(Dispatchers.IO) { old.stop() }
     }
 

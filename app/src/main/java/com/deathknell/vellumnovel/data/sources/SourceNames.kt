@@ -3,7 +3,7 @@ package com.deathknell.vellumnovel.data.sources
 /** Names and facts about every source id that can sit in a saved library, also ones the app dropped. */
 object SourceNames {
     /** Built in and read chapter by chapter. */
-    val BUILT_IN = setOf("scribblehub", "royalroad", "webnovel", "ao3", "author_sites")
+    val BUILT_IN = setOf("scribblehub", "royalroad", "webnovel")
 
     /** These hand out whole books, not chapters. */
     val CATALOGS = setOf("opds", "gutenberg")
@@ -19,7 +19,9 @@ object SourceNames {
         "tapas" to "Tapas",
         "spacebattles" to "SpaceBattles",
         "inkitt" to "Inkitt",
-        "wattpad" to "Wattpad"
+        "wattpad" to "Wattpad",
+        "ao3" to "AO3",
+        "author_sites" to "Author sites"
     )
 
     fun isRetired(sourceId: String): Boolean = sourceId in RETIRED
@@ -30,8 +32,6 @@ object SourceNames {
         "scribblehub" -> "Scribble Hub"
         "royalroad" -> "Royal Road"
         "webnovel" -> "WebNovel"
-        "ao3" -> "AO3"
-        "author_sites" -> "Author sites"
         "gutenberg" -> "Gutenberg"
         "rss_serial" -> "Story feed"
         "opds" -> "Book catalog"

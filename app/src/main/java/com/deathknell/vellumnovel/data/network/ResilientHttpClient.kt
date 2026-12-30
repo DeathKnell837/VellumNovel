@@ -340,7 +340,7 @@ class ResilientHttpClient(
         /** What the health table holds when a site waits for its human check. */
         const val HEALTH_SITE_CHECK = "Browser check"
         /** The pause a site asks programs to keep between two requests (its robots.txt), or needs so it doesn't turn them away. */
-        private val ASKED_GAPS_MS = mapOf("wanderinginn.com" to 10_000L, "hpmor.com" to 10_000L, "archiveofourown.org" to 5_000L, "gutenberg.org" to 2_000L)
+        private val ASKED_GAPS_MS = mapOf("wanderinginn.com" to 10_000L, "hpmor.com" to 10_000L, "gutenberg.org" to 2_000L)
         private const val MAX_WAIT_SEC = 15L
         private const val TURNED_AWAY_MS = 30 * 60_000L
         private const val DEFAULT_ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"

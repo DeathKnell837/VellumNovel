@@ -37,7 +37,9 @@ class PluginSource internal constructor(
     val plugin: InstalledPlugin,
     private val box: PluginBox,
     private val storage: PluginStorage,
-    private val network: PluginNetwork
+    private val network: PluginNetwork,
+    /** For a test before adding: one page of a long chapter list says enough, and spares the site. */
+    private val shortLook: Boolean = false
 ) : NovelSource {
     private val site: String = plugin.site
 
@@ -113,9 +115,9 @@ class PluginSource internal constructor(
         val chapters = ArrayList(chapters(got["chapters"]))
         val pages = (got["totalPages"] as? JsonPrimitive)?.intOrNull ?: 0
         if ((got["pages"] as? JsonPrimitive)?.booleanOrNull == true && pages > (if (chapters.isEmpty()) 0 else 1)) {
-            if (pages > MAX_PAGES) throw PlainException("This novel has more pages of chapters than the app can load.")
+            if (pages > MAX_PAGES && !shortLook) throw PlainException("This novel has more pages of chapters than the app can load.")
             // A page that fails ends it all: with a gap in the list, saved chapters would move to wrong places.
-            for (page in (if (chapters.isEmpty()) 1 else 2)..pages) {
+            for (page in (if (chapters.isEmpty()) 1 else 2)..(if (shortLook) 1 else pages)) {
                 chapters += chapters(box.call("page", buildJsonObject { put("path", path); put("page", page.toString()) }, mustFind = true))
             }
         }

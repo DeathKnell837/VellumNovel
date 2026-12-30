@@ -1,6 +1,6 @@
 # VellumNovel: map for the next developer
 
-Written for 2.1.0 (`versionCode` 8). It says where things are and why they are that way. For what the app does, read the [README](../README.md).
+Written for 2.2.0 (`versionCode` 9). It says where things are and why they are that way. For what the app does, read the [README](../README.md).
 
 ## In short
 
@@ -34,7 +34,9 @@ Pages in `ui/screens/more/`:
 | Backup | `BackupScreen.kt` |
 | My taste, already read | `TasteScreen.kt`, `AlreadyReadScreen.kt` |
 | Sources | `SourcesScreen.kt`, `SourceSheets.kt`, `SourceStatus.kt` |
-| A repository of plugins | `PluginScreens.kt` |
+| A list of plugins | `PluginScreens.kt` |
+| Testing and adding many plugins | `AddPluginsScreen.kt` |
+| All added plugins | `MyPluginsScreen.kt` |
 | New chapter checks | `UpdateChecksScreen.kt` |
 | Reading settings | `ReadingSettingsScreen.kt`, the same settings as the reader's own panel in `reader/TextPanel.kt` |
 | Text fixes | `TextFixesScreen.kt`, `WordChange.kt` |
@@ -82,13 +84,12 @@ Settings are in DataStore (`PreferencesStore.kt`). `runOnce(name)` is for a repa
 
 **NSFW sorting.** `data/content/`. See [content-sorting.md](content-sorting.md) for how it decides and how well it does.
 
-**Sources.** `data/sources/SourceRegistry.kt` knows Royal Road, Scribble Hub, WebNovel, Archive of Our Own and stories on their authors' own sites, story feeds, book catalogs and the sources the reader added (`data/extensions/`, ids start with `ext_`). Sources that older versions had are listed in `SourceNames.RETIRED`: their saved chapters still open, nothing new is fetched. `data/network/ResilientHttpClient.kt` spaces requests out and keeps cookies. `PlainError.kt` turns every failure into words a reader understands.
+**Sources.** `data/sources/SourceRegistry.kt` knows Royal Road, Scribble Hub, WebNovel, story feeds, book catalogs and the sources the reader added (`data/extensions/`, ids start with `ext_`). Sources that older versions had are listed in `SourceNames.RETIRED`: their saved chapters still open, nothing new is fetched. `data/network/ResilientHttpClient.kt` spaces requests out and keeps cookies. `PlainError.kt` turns every failure into words a reader understands.
 
 **When a source counts as working.** `SourceTrial.kt` tries the list, a novel's page, its chapter list and the text of one chapter, and says in plain words which part failed. "Works" is never shown for less. A site that only tracks chapters says so. `LiveSitesCheck` in the tests does the same with the real sites, by hand: `./gradlew :app:testDebugUnitTest -Dvellum.live=true --tests '*LiveSitesCheck*'`.
 
 **Rules of the newer sites.** Read a site's rules before adding it, and keep to these:
 
-- AO3 (`Ao3Source.kt`) is asked only when the reader opens something. It is not in `SourceNames.PICKS`, it is not searched when a book is moved, and "busy" is never retried. Its question about adult works is the reader's to answer, on the site. No sign-in, and nothing from `/downloads/`.
 - Author sites (`AuthorSitesSource.kt`) are one list. A new story is one entry. Worm and Pale are left out because their author asks people not to share scrapers.
 - Project Gutenberg (`GutenbergSource.kt`) is finished but off while `CONTACT` is empty. Its terms want an address where the app's makers can be reached. It expects to end this feed in 2027.
 - `ASKED_GAPS_MS` in the web client holds the pause a site wants between requests.
@@ -98,7 +99,10 @@ Settings are in DataStore (`PreferencesStore.kt`). `runOnce(name)` is for a repa
 - `PluginNetwork.kt` and `PublicAddresses.kt`: public web addresses only, checked again after each redirect. The reader's cookies go only to the plugin's own site.
 - `PluginPictures.kt`: covers of plugins are marked behind a `#` in their address and load without cookies.
 - An update comes only from the list the plugin came from. Another site or another list asks the reader first.
-- The app names no repository. Test only with sites whose writers publish there themselves.
+- LNReader's list is built in (`PluginManager.OWN_LIST`) and can't be removed. The app comes with none of its plugins. Test only with made-up plugins or with sites whose writers publish there themselves.
+- `PluginTests` tries many plugins before any is added: three at a time, each site at the usual pace, no going round a human check. Results are kept in `added_plugins/tests.json`, and the code that passed is kept too, so adding uses exactly what was tested.
+- Only four resting plugin engines stay in memory (`PluginLibs.rests`), and a search asks at most five plugins at the same time.
+- Pins (`Pins` in `SourceRegistry.kt`) order the sources. With "Pinned sources only" they also limit search, lists and moving a book, unless no pinned source fits, because an empty page helps nobody.
 - Files are in `filesDir/added_plugins`, not in the database, and not in backups.
 - The helpers that plugins expect are built in `tools/plugin-libs` into `assets/plugin-libs`. The module `:jsengine` exists because Kotlin 2.0 can't read the engine's library; `SpillingKt` can go once the app is on Kotlin 2.2 or later.
 

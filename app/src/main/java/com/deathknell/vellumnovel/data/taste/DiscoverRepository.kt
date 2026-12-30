@@ -8,6 +8,7 @@ import com.deathknell.vellumnovel.data.sources.DiscoverPage
 import com.deathknell.vellumnovel.data.sources.DiscoverQuery
 import com.deathknell.vellumnovel.data.sources.DiscoverSort
 import com.deathknell.vellumnovel.data.sources.NovelSource
+import com.deathknell.vellumnovel.data.sources.Pins
 import com.deathknell.vellumnovel.data.sources.SourceNames
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -20,6 +21,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
@@ -42,7 +45,8 @@ class DiscoverRepository(
     /** Finds a source also when it is switched off, for links the reader opens on purpose. */
     private val byId: (String) -> NovelSource? = { id -> allSources().firstOrNull { it.meta.id == id } },
     private val siteTimeout: Long = 40_000L,
-    private val now: () -> Long = System::currentTimeMillis
+    private val now: () -> Long = System::currentTimeMillis,
+    private val pins: () -> Pins = { Pins() }
 ) {
     private val _picks = MutableStateFlow(PicksState())
     val picks: StateFlow<PicksState> = _picks.asStateFlow()
@@ -192,11 +196,16 @@ class DiscoverRepository(
     // ---- Search and lists ----
 
     /** The sources a request asks: the switched-on sites, and in a search also the reader's own. */
-    private fun sitesFor(request: ResultsRequest): List<NovelSource> = when (request.way) {
-        Way.SEARCH -> allSources().filter { SourceNames.isBuiltIn(it.meta.id) || it.meta.id.startsWith("ext_") }
-        Way.SITE -> allSources().filter { it.meta.id == request.text }
-        Way.TAG -> allSources().filter { it.meta.id in SourceNames.BUILT_IN }
-        else -> picksSites()
+    private fun sitesFor(request: ResultsRequest): List<NovelSource> {
+        val pins = pins()
+        return when (request.way) {
+            Way.SITE -> allSources().filter { it.meta.id == request.text }
+            Way.SEARCH -> pins.choose(allSources().filter { SourceNames.isBuiltIn(it.meta.id) || it.meta.id.startsWith("ext_") })
+            Way.TAG -> pins.choose(allSources().filter { it.meta.id in SourceNames.BUILT_IN })
+            // An added source knows these two lists too. Asking all of them would be a crowd, so the reader's favourites join.
+            Way.POPULAR, Way.NEW -> pins.choose(allSources().filter { it.meta.id in SourceNames.PICKS || (it.meta.id in pins.ids && it.meta.id.startsWith("ext_")) })
+            else -> pins.choose(picksSites())
+        }
     }
 
     fun open(request: ResultsRequest, taste: TastePrefs) {
@@ -208,7 +217,10 @@ class DiscoverRepository(
         if (sites.isEmpty()) return
         resultsJob = scope.launch(Dispatchers.IO) {
             val key = keyOf(request, taste)
-            val saved = memory[key] ?: read(fileOf(key))?.takeIf { it.key == key }?.also { memory[key] = it }
+            // The list may be from a time when other sources were asked too.
+            val asked = sites.mapTo(HashSet()) { it.meta.id }
+            val saved = (memory[key] ?: read(fileOf(key))?.takeIf { it.key == key })
+                ?.let { s -> s.copy(found = s.found.filter { it.novel.sourceId in asked }, pages = s.pages.filterKeys { it in asked }, finished = s.finished.filter { it in asked }) }
             if (saved != null) {
                 _results.update { s ->
                     s?.takeIf { it.ticket == ticket }?.copy(
@@ -260,13 +272,15 @@ class DiscoverRepository(
         val ids = sites.mapTo(HashSet()) { it.meta.id }
         change { s -> s.copy(loading = ids, problems = s.problems.filter { it.sourceId !in ids }) }
         val answered = AtomicBoolean(false)
+        // A plugin has an engine of its own, and a phone can't run a hundred of them together.
+        val gate = Semaphore(PLUGINS_AT_ONCE)
         try {
             coroutineScope {
                 for (site in sites) launch {
                     val id = site.meta.id
                     val page = if (firstPage) 1 else (_results.value?.pages?.get(id) ?: 0) + 1
                     try {
-                        val got = inTime { ask(site, request, taste, page) }
+                        val got = if (id.startsWith("ext_")) gate.withPermit { inTime { ask(site, request, taste, page) } } else inTime { ask(site, request, taste, page) }
                         answered.set(true)
                         change { s ->
                             val others = if (firstPage) s.found.filter { it.novel.sourceId != id } else s.found
@@ -419,6 +433,7 @@ class DiscoverRepository(
         private const val RETRY_AFTER = 10 * 60_000L
         private const val KEEP_LISTS = 12
         private const val PAGE = 20
+        private const val PLUGINS_AT_ONCE = 5
         private const val SYNOPSIS = 700
         private val scribbleLink = Regex("scribblehub\\.com/(?:series|read)/(\\d+)", RegexOption.IGNORE_CASE)
 

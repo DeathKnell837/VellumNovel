@@ -67,6 +67,8 @@ import com.deathknell.vellumnovel.ui.screens.more.HelpScreen
 import com.deathknell.vellumnovel.ui.screens.more.MORE_IMPORT
 import com.deathknell.vellumnovel.ui.screens.more.MoreScreen
 import com.deathknell.vellumnovel.ui.screens.more.ReadingSettingsScreen
+import com.deathknell.vellumnovel.ui.screens.more.AddPluginsScreen
+import com.deathknell.vellumnovel.ui.screens.more.MyPluginsScreen
 import com.deathknell.vellumnovel.ui.screens.more.PluginListScreen
 import com.deathknell.vellumnovel.ui.screens.more.SourcesScreen
 import com.deathknell.vellumnovel.ui.screens.more.StatsScreen
@@ -237,13 +239,24 @@ fun VellumNavGraph(
                                     nav.openDiscoverPage()
                                 },
                                 onPickSourceFile = onPickExtensionJsonFile,
-                                onOpenPluginList = { nav.navigate(Routes.pluginList(it)) }
+                                onOpenPluginList = { nav.navigate(Routes.pluginList(it)) },
+                                onOpenMyPlugins = { nav.navigate(Routes.MY_PLUGINS) }
                             )
                         }
                         composable(
                             route = Routes.PLUGIN_LIST,
                             arguments = listOf(navArgument("listId") { type = NavType.StringType })
-                        ) { entry -> PluginListScreen(container, entry.arguments?.getString("listId").orEmpty(), back, message) }
+                        ) { entry -> PluginListScreen(container, entry.arguments?.getString("listId").orEmpty(), back, message, onAddMany = { nav.navigate(Routes.addPlugins(it)) }) }
+                        composable(
+                            route = Routes.ADD_PLUGINS,
+                            arguments = listOf(navArgument("listId") { type = NavType.StringType })
+                        ) { entry -> AddPluginsScreen(container, entry.arguments?.getString("listId").orEmpty(), back, message) }
+                        composable(Routes.MY_PLUGINS) {
+                            MyPluginsScreen(container, back, message, onOpenSource = { id ->
+                                container.sessionState.discoverAsk = DiscoverAsk.Site(id)
+                                nav.openDiscoverPage()
+                            })
+                        }
                         composable(Routes.UPDATE_CHECKS) { UpdateChecksScreen(container, back, message) }
                         composable(Routes.BACKUP) {
                             BackupScreen(container, back, message)

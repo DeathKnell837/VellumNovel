@@ -50,7 +50,7 @@ class PluginPicturesTest : PictureTestBase() {
     @Test
     fun repository() {
         val installed = listOf(mine(list.entries[2], "2.3.0"), mine(list.entries[1], "1.0.0")).associateBy { it.id }
-        show { PluginListPage(list, installed, false, null, {}, {}, {}, {}) }
+        show { PluginListPage(list, installed, false, null, onBack = {}, onRefresh = {}, onRemove = {}, onOpen = {}) }
         waitForText("lnreader-plugins")
         capture("plugins_list")
         compose.onNodeWithText("Name or site").performTextInput("archive")
@@ -106,7 +106,7 @@ class PluginPicturesTest : PictureTestBase() {
         waitForText("Built in")
         settle(1_000L)
         compose.onNodeWithText("Check now").performTouchInput { swipe(center, center.copy(y = center.y - 1_400f), 300L) }
-        waitForText("Add a repository")
+        waitForText("Add another list")
         capture("sources_plugins")
         runBlocking { container.plugins.removeList(list.id) }
     }

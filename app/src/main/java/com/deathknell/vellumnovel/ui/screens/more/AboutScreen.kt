@@ -33,11 +33,11 @@ private const val REPO = "https://github.com/DeathKnell837/VellumNovel"
 private const val APACHE = "https://www.apache.org/licenses/LICENSE-2.0"
 
 private val WHATS_NEW = listOf(
-    "WebNovel and Scribble Hub" to "The button for a site's human check now opens the page that asks for it, and the app can go on reading from there",
-    "Repositories" to "Add plugins made for LNReader by link, each closed in so it can't reach your library or files",
-    "More sites" to "Archive of Our Own, and serials on their authors' own sites",
-    "Added sites" to "The app tries a novel and a chapter before it says a site works, and tells you which part failed",
-    "NSFW categories" to "Make, rename and delete the categories yourself, and choose which books go in"
+    "LNReader's list" to "It is built in. Open More, Sources and pick the plugins you want",
+    "Add many at once" to "Choose a language, let the app test its plugins, then add the ones you like",
+    "Pinned sources" to "Pin your favourites, and show results from those only or from all",
+    "Your plugins" to "Search them, check them, and turn off or remove many at once",
+    "Fewer built-in sources" to "Archive of Our Own and the authors' own sites are gone. Books you saved from them still open"
 )
 
 private class Part(val name: String, val by: String, val apache: Boolean = true, val asset: Boolean = false)

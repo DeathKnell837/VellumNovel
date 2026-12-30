@@ -45,10 +45,12 @@ import com.deathknell.vellumnovel.ui.screens.discover.DiscoverUi
 import com.deathknell.vellumnovel.ui.screens.discover.DiscoverView
 import com.deathknell.vellumnovel.ui.screens.discover.LinkNote
 import com.deathknell.vellumnovel.ui.screens.discover.NovelMenuBody
+import com.deathknell.vellumnovel.ui.screens.discover.PinPicker
 import com.deathknell.vellumnovel.ui.screens.discover.TagPicker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -120,6 +122,9 @@ fun DiscoverScreen(
     var siteToCheck by remember { mutableStateOf<SiteProblem?>(null) }
     var menuFor by remember { mutableStateOf<JudgedNovel?>(null) }
     var pickingTag by rememberSaveable { mutableStateOf(false) }
+    var choosingPins by rememberSaveable { mutableStateOf(false) }
+    val pinned = prefs?.sourcesPinned.orEmpty()
+    val pinnedOnly = prefs?.pinnedOnly == true && sources.any { it.meta.id in pinned }
 
     LaunchedEffect(taste, sources) { if (taste != null) repo.openPicks(taste) }
 
@@ -224,6 +229,16 @@ fun DiscoverScreen(
         }
     }
 
+    fun setPinnedOnly(on: Boolean) {
+        scope.launch {
+            container.preferencesStore.setPinnedOnly(on)
+            container.sourceRegistry.pins.first { it.only == on }
+            // The open list is asked for again. What the sites said a moment ago is still there.
+            val request = repo.results.value?.request
+            if (request != null && taste != null) repo.open(request.copy(onlySites = emptySet()), taste)
+        }
+    }
+
     val actions = DiscoverActions(
         onSubmit = ::submit,
         onBack = { repo.close() },
@@ -232,6 +247,10 @@ fun DiscoverScreen(
         onWay = { w -> taste?.let { repo.open(ResultsRequest(w), it) } },
         onTags = { pickingTag = true },
         onOnlySites = { repo.showOnly(it) },
+        onPinnedOnly = {
+            val on = !pinnedOnly
+            if (on && sources.none { it.meta.id in pinned }) choosingPins = true else setPinnedOnly(on)
+        },
         onSources = onOpenSources,
         onOpen = { openFound(it.found) },
         onAdd = ::addOrTakeOut,
@@ -282,6 +301,8 @@ fun DiscoverScreen(
         loading = if (current?.list?.novels.isNullOrEmpty() && current?.from !== open.found) STARTING else open.loading,
         problems = open.problems,
         onlySites = open.request.onlySites,
+        pinned = pinned,
+        pinnedOnly = pinnedOnly,
         hasMore = open.hasMore,
         showAll = open.request.showAll,
         touched = touched,
@@ -306,6 +327,14 @@ fun DiscoverScreen(
                 pickingTag = false
                 repo.open(ResultsRequest(Way.TAG, tag), taste)
             }
+        }
+        if (choosingPins) VellumSheet("Pin your favourite sites", onDismiss = { choosingPins = false }) {
+            PinPicker(
+                sites = sources.map { it.meta.id to names.getValue(it.meta.id) },
+                pinned = pinned,
+                onPin = { id, on -> scope.launch { container.preferencesStore.setSourcesPinned(setOf(id), on) } },
+                onDone = { choosingPins = false; setPinnedOnly(true) }
+            )
         }
         siteToCheck?.let { p ->
             SourceBrowserDialog(

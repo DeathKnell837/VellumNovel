@@ -4,8 +4,6 @@ import com.deathknell.vellumnovel.data.extensions.DynamicJsonSource
 import com.deathknell.vellumnovel.data.extensions.ExtensionPresets
 import com.deathknell.vellumnovel.data.network.PlainError
 import com.deathknell.vellumnovel.data.network.ResilientHttpClient
-import com.deathknell.vellumnovel.data.sources.Ao3Source
-import com.deathknell.vellumnovel.data.sources.AuthorSitesSource
 import com.deathknell.vellumnovel.data.sources.NovelSource
 import com.deathknell.vellumnovel.data.sources.RoyalRoadSource
 import com.deathknell.vellumnovel.data.sources.ScribbleHubSource
@@ -32,12 +30,6 @@ class LiveSitesCheck {
     @Test fun royalRoad() = look(RoyalRoadSource(client))
     @Test fun scribbleHub() = look(ScribbleHubSource(client))
     @Test fun webNovel() = look(WebNovelSource(client))
-
-    @Test fun ao3() = look(Ao3Source(client))
-
-    /** Contents and one chapter of every story. Each has its own site, so none is asked twice in a row without its pause. */
-    @Test
-    fun authorSites() = AuthorSitesSource(client).serials.forEach { look(AuthorSitesSource(client, listOf(it))) }
 
     @Test
     fun novelCodex() {

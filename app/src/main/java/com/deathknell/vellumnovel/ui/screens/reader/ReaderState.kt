@@ -501,6 +501,8 @@ internal class ReaderState(
             }
             if (useLook == null) return@collectLatest
             cut.keys.retainAll(chapters.mapTo(HashSet()) { it.index })
+            // The chapter may have been cut just before the last round was called off, and then nobody showed it.
+            if (leaves.none { it.chapter.index == chapterIndex }) publishLeaves()
             for (c in chapters.sortedBy { if (it.index == chapterIndex) -1 else it.index }) {
                 val have = cut[c.index]
                 if (have != null && have.look === useLook && have.chapter === c && have.complete) continue

@@ -3,6 +3,8 @@ package com.deathknell.vellumnovel.ui.screens.discover
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
@@ -63,7 +65,10 @@ import com.deathknell.vellumnovel.data.taste.SiteProblem
 import com.deathknell.vellumnovel.data.taste.TagWords
 import com.deathknell.vellumnovel.data.taste.TasteEngine
 import com.deathknell.vellumnovel.ui.components.Dimens
+import com.deathknell.vellumnovel.ui.components.HelpText
+import com.deathknell.vellumnovel.ui.components.ListRow
 import com.deathknell.vellumnovel.ui.components.MainButton
+import com.deathknell.vellumnovel.ui.components.PinButton
 import com.deathknell.vellumnovel.ui.components.Notice
 import com.deathknell.vellumnovel.ui.components.NovelCover
 import com.deathknell.vellumnovel.ui.components.NsfwTag
@@ -320,6 +325,7 @@ internal fun problemTexts(problems: List<SiteProblem>, sitesAsked: Int): List<Pr
 internal fun joinNames(names: List<String>): String = when (names.size) {
     0 -> ""
     1 -> names[0]
+    in 6..Int.MAX_VALUE -> names.take(3).joinToString(", ") + " and ${names.size - 3} more"
     else -> names.dropLast(1).joinToString(", ") + " and " + names.last()
 }
 
@@ -332,6 +338,26 @@ internal fun ProblemNotice(p: ProblemText, onOpenSite: (SiteProblem) -> Unit, on
         actionLabel = p.action,
         onAction = { if (p.check != null) onOpenSite(p.check) else onRetry() }
     )
+}
+
+/** Every site with a pin to tap. Search and lists can then come from the pinned ones only. */
+@Composable
+internal fun ColumnScope.PinPicker(sites: List<Pair<String, String>>, pinned: Set<String>, onPin: (String, Boolean) -> Unit, onDone: () -> Unit) {
+    Column(modifier = Modifier.weight(1f, fill = false)) {
+        HelpText(
+            "Tap the pins of the sites you like best. You find them again under More, Sources.", Modifier.padding(horizontal = Dimens.Page)
+        )
+        LazyColumn(modifier = Modifier.weight(1f, fill = false)) {
+            items(sites, key = { it.first }) { (id, name) ->
+                val on = id in pinned
+                ListRow(name, onClick = { onPin(id, !on) }, trailing = { PinButton(name, on) { onPin(id, it) } })
+            }
+        }
+        MainButton(
+            "Show only these", onDone, enabled = sites.any { it.first in pinned },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.Page, vertical = 12.dp)
+        )
+    }
 }
 
 /** Tags to tap, with a field for any other one. [selected] ones are lit. */

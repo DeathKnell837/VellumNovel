@@ -146,6 +146,10 @@ data class AppPreferences(
     val libraryChoices: String = "",
     /** Built-in sources the reader switched off, by id. */
     val sourcesOff: Set<String> = emptySet(),
+    /** Favourite sources, by id. */
+    val sourcesPinned: Set<String> = emptySet(),
+    /** Search and lists only show what the favourites have. */
+    val pinnedOnly: Boolean = false,
     /** Light by day and dark by night, as the phone does. Then [darkTheme] and [lightTheme] take turns. */
     val followPhone: Boolean = false,
     val darkTheme: AppThemeMode = AppThemeMode.OBSIDIAN_INK,
@@ -206,6 +210,8 @@ class PreferencesStore(private val context: Context) {
         val TASTE_HIDE_LIBRARY = booleanPreferencesKey("taste_hide_library")
         val TASTE_LIKED = stringPreferencesKey("taste_liked")
         val SOURCES_OFF = stringPreferencesKey("sources_off")
+        val SOURCES_PINNED = stringPreferencesKey("sources_pinned")
+        val PINNED_ONLY = booleanPreferencesKey("pinned_only")
         val TASTE_AVOIDED = stringPreferencesKey("taste_avoided")
         val TASTE_MIN_CHAPTERS = intPreferencesKey("taste_min_chapters")
 
@@ -264,6 +270,8 @@ class PreferencesStore(private val context: Context) {
             autoShelves = p[Keys.AUTO_SHELVES] ?: true,
             libraryChoices = p[Keys.LIBRARY_CHOICES] ?: "",
             sourcesOff = p[Keys.SOURCES_OFF].orEmpty().split(',').filter { it.isNotEmpty() }.toSet(),
+            sourcesPinned = p[Keys.SOURCES_PINNED].orEmpty().split(',').filter { it.isNotEmpty() }.toSet(),
+            pinnedOnly = p[Keys.PINNED_ONLY] ?: false,
             followPhone = p[Keys.FOLLOW_PHONE] ?: false,
             darkTheme = lastTheme(p, Keys.DARK_THEME, dark = true, fallback = AppThemeMode.OBSIDIAN_INK),
             lightTheme = lastTheme(p, Keys.LIGHT_THEME, dark = false, fallback = AppThemeMode.VELLUM_PAPER),
@@ -342,6 +350,13 @@ class PreferencesStore(private val context: Context) {
         val off = p[Keys.SOURCES_OFF].orEmpty().split(',').filter { it.isNotEmpty() }.toSet()
         p[Keys.SOURCES_OFF] = (if (on) off - id else off + id).joinToString(",")
     }
+
+    suspend fun setSourcesPinned(ids: Set<String>, on: Boolean) = context.vellumDataStore.edit { p ->
+        val pinned = p[Keys.SOURCES_PINNED].orEmpty().split(',').filter { it.isNotEmpty() }.toSet()
+        p[Keys.SOURCES_PINNED] = (if (on) pinned + ids else pinned - ids).joinToString(",")
+    }
+
+    suspend fun setPinnedOnly(on: Boolean) = context.vellumDataStore.edit { it[Keys.PINNED_ONLY] = on }
 
     suspend fun updateAutoShelves(enabled: Boolean) = context.vellumDataStore.edit { it[Keys.AUTO_SHELVES] = enabled }
 

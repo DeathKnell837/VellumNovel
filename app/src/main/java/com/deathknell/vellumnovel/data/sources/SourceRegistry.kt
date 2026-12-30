@@ -13,6 +13,7 @@ import com.deathknell.vellumnovel.data.network.PlainException
 import com.deathknell.vellumnovel.data.network.ResilientHttpClient
 import com.deathknell.vellumnovel.data.plugins.PluginManager
 import com.deathknell.vellumnovel.data.plugins.PluginSource
+import com.deathknell.vellumnovel.data.plugins.PluginTest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +28,15 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
+
+/** The reader's favourite sources, and whether results come from those only. */
+data class Pins(val ids: Set<String> = emptySet(), val only: Boolean = false) {
+    /** Pinned ones first. With [only] nothing else, unless none of [sources] is pinned: an empty page helps nobody. */
+    fun choose(sources: List<NovelSource>): List<NovelSource> {
+        val (pinned, rest) = sources.partition { it.meta.id in ids }
+        return if (only && pinned.isNotEmpty()) pinned else pinned + rest
+    }
+}
 
 data class FederatedSearchResult(
     val sourceId: String,
@@ -43,7 +53,8 @@ class SourceRegistry(
     appScope: CoroutineScope? = null,
     /** Built-in sources the reader switched off. */
     switchedOff: Flow<Set<String>> = flowOf(emptySet()),
-    private val plugins: PluginManager? = null
+    private val plugins: PluginManager? = null,
+    pinned: Flow<Pins> = flowOf(Pins())
 ) {
     val scribbleHub = ScribbleHubSource(httpClient)
     val royalRoad = RoyalRoadSource(httpClient)
@@ -51,12 +62,10 @@ class SourceRegistry(
     val rssSerial = RssSerialSource(httpClient) { customFeedDao.getEnabledOnce() }
     val opds = OpdsSource(httpClient) { customFeedDao.getEnabledOnce() }
 
-    val ao3 = Ao3Source(httpClient)
-    val authorSites = AuthorSitesSource(httpClient)
     val gutenberg: GutenbergSource? = GutenbergSource.CONTACT.ifBlank { null }?.let { GutenbergSource(httpClient, it) }
 
     /** The sites the app reads by itself. */
-    val sites: List<NovelSource> = listOfNotNull(royalRoad, scribbleHub, webNovel, ao3, authorSites, gutenberg)
+    val sites: List<NovelSource> = listOfNotNull(royalRoad, scribbleHub, webNovel, gutenberg)
 
     /** The sites plus the two kinds of feeds, which only show something once the reader added one. */
     val builtInSources: List<NovelSource> = sites + listOf(rssSerial, opds)
@@ -67,6 +76,9 @@ class SourceRegistry(
 
     val allSources: List<NovelSource>
         get() = _sourcesFlow.value
+
+    private val _pins = MutableStateFlow(Pins())
+    val pins: StateFlow<Pins> = _pins.asStateFlow()
 
     /** Every source the reader added, also switched-off ones, so saved novels keep working. */
     @Volatile
@@ -79,6 +91,7 @@ class SourceRegistry(
     private var feedKinds: Set<String> = emptySet()
 
     init {
+        appScope?.launch(Dispatchers.IO) { pinned.collect { _pins.value = it } }
         appScope?.launch(Dispatchers.IO) {
             val extensions = installedExtensionDao?.observeAll() ?: flowOf(emptyList())
             val pluginSources = plugins?.sources ?: flowOf(emptyList<PluginSource>())
@@ -136,8 +149,6 @@ class SourceRegistry(
             lower.contains("scribblehub.com/series/") || lower.contains("scribblehub.com/read/") -> "scribblehub"
             lower.contains("royalroad.com/fiction/") -> "royalroad"
             lower.contains("webnovel.com/book/") -> "webnovel"
-            Ao3Source.workId(trimmed) != null -> ao3.meta.id
-            authorSites.serialAt(trimmed) != null -> authorSites.meta.id
             gutenberg != null && GutenbergSource.PAGE.containsMatchIn(trimmed) -> gutenberg.meta.id
             lower.startsWith("http") && (lower.contains(".xml") || lower.contains("/feed") || lower.contains("/rss")) -> "rss_serial"
             else -> null
@@ -193,6 +204,12 @@ class SourceRegistry(
         httpClient.recordHealth(
             id, name, trial.works, latencyMs, trial.healthError(ResilientHttpClient.HEALTH_SITE_CHECK), tried = true
         )
+    }
+
+    /** What a test before adding found, so the Sources page knows it from the start. */
+    suspend fun keepTest(sourceId: String, name: String, test: PluginTest) {
+        if (test.checkPage.isNotEmpty()) checkPages[sourceId] = test.checkPage
+        httpClient.recordHealth(sourceId, name, test.works, test.pageMs, test.healthError, tried = true)
     }
 
     suspend fun runHealthDiagnostics(): Map<String, Pair<Boolean, Long>> = coroutineScope {

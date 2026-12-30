@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -71,6 +72,9 @@ internal data class DiscoverUi(
     val loading: Set<String> = emptySet(),
     val problems: List<SiteProblem> = emptyList(),
     val onlySites: Set<String> = emptySet(),
+    val pinned: Set<String> = emptySet(),
+    /** Results come from the pinned sites only. */
+    val pinnedOnly: Boolean = false,
     val hasMore: Boolean = false,
     val showAll: Boolean = false,
     val savedAt: Long = 0L,
@@ -92,6 +96,7 @@ internal class DiscoverActions(
     val onWay: (Way) -> Unit = {},
     val onTags: () -> Unit = {},
     val onOnlySites: (Set<String>) -> Unit = {},
+    val onPinnedOnly: () -> Unit = {},
     val onSources: () -> Unit = {},
     val onOpen: (JudgedNovel) -> Unit = {},
     val onAdd: (JudgedNovel) -> Unit = {},
@@ -173,7 +178,7 @@ private fun LazyListScope.foot(ui: DiscoverUi, offline: Boolean, hasTroubles: Bo
         ui.loading.isNotEmpty() -> item(key = "looking", contentType = "foot") {
             Row(modifier = Modifier.padding(horizontal = 6.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
-                HelpText("Still looking on " + joinNames(ui.loading.map { ui.names[it] ?: it }.sorted()))
+                HelpText((if (ui.loading.size > 5) "${ui.loading.size} sites are still looking: " else "Still looking on ") + joinNames(ui.loading.map { ui.names[it] ?: it }.sorted()))
             }
         }
         empty && offline -> item(key = "offline", contentType = "state") {
@@ -219,6 +224,7 @@ private fun LazyListScope.foot(ui: DiscoverUi, offline: Boolean, hasTroubles: Bo
 @Composable
 private fun WayPills(ui: DiscoverUi, actions: DiscoverActions) {
     LazyRow(contentPadding = PaddingValues(horizontal = Side), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        if (ui.way == Way.POPULAR || ui.way == Way.NEW) item(key = "pins") { PinPill(ui, actions) }
         if (ui.way == Way.SITE) item(key = "site") { Pill(ui.text, selected = true, onClick = {}) }
         item(key = "you") { Pill("For you", selected = ui.way == null, onClick = actions.onForYou) }
         if (ui.way == Way.TAG) item(key = "tag") { Pill(TagWords.display(ui.text), selected = true, onClick = actions.onTags) }
@@ -227,12 +233,18 @@ private fun WayPills(ui: DiscoverUi, actions: DiscoverActions) {
     }
 }
 
+/** Turns "only from my pinned sites" on and off. */
+@Composable
+private fun PinPill(ui: DiscoverUi, actions: DiscoverActions) =
+    Pill("Pinned only", selected = ui.pinnedOnly, onClick = actions.onPinnedOnly, leadingIcon = Icons.Rounded.PushPin)
+
 /** The one row of choices in a search: whose results to see. */
 @Composable
 private fun SitePills(ui: DiscoverUi, actions: DiscoverActions) {
     val withHits = ui.sites.filter { (id, _) -> (ui.list.perSite[id] ?: 0) > 0 }
     LazyRow(contentPadding = PaddingValues(horizontal = Side), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        item(key = "all") { Pill("All sites", selected = ui.onlySites.isEmpty(), onClick = { actions.onOnlySites(emptySet()) }, count = ui.list.perSite.values.sum().takeIf { it > 0 }) }
+        item(key = "pins") { PinPill(ui, actions) }
+        item(key = "all") { Pill(if (ui.pinnedOnly) "All of them" else "All sites", selected = ui.onlySites.isEmpty(), onClick = { actions.onOnlySites(emptySet()) }, count = ui.list.perSite.values.sum().takeIf { it > 0 }) }
         items(withHits, key = { it.first }) { (id, name) ->
             Pill(name, selected = id in ui.onlySites, onClick = { actions.onOnlySites(if (id in ui.onlySites) emptySet() else setOf(id)) }, count = ui.list.perSite[id])
         }

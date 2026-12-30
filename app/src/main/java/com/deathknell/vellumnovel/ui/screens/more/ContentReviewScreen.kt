@@ -307,7 +307,7 @@ private fun AnswerButtons(
 private fun answerText(r: ContentRating) = if (r == ContentRating.NSFW) "NSFW" else "No tag"
 
 @Composable
-private fun BottomPanel(content: @Composable () -> Unit) {
+internal fun BottomPanel(content: @Composable () -> Unit) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurface,

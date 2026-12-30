@@ -82,6 +82,10 @@ data class InstalledPlugin(
     }
 }
 
+/** A plugin that was tested before the reader decided. [listed] is the version its list showed then. */
+@Serializable
+internal data class TriedPlugin(val plugin: InstalledPlugin, val code: String, val listed: String = "")
+
 /** What the reader has to say yes to before a plugin they have is replaced. */
 enum class PluginQuestion {
     /** The new version is for another site than the one they agreed to. */

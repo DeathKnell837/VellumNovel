@@ -25,6 +25,8 @@ import com.deathknell.vellumnovel.data.network.ResilientHttpClient
 import com.deathknell.vellumnovel.data.network.WebPageSites
 import com.deathknell.vellumnovel.data.plugins.PluginManager
 import com.deathknell.vellumnovel.data.plugins.PluginPictures
+import com.deathknell.vellumnovel.data.plugins.PluginTests
+import com.deathknell.vellumnovel.data.sources.Pins
 import com.deathknell.vellumnovel.data.repository.LibraryRepository
 import com.deathknell.vellumnovel.data.repository.ReaderRepository
 import com.deathknell.vellumnovel.data.sources.SourceRegistry
@@ -72,8 +74,10 @@ class AppContainer(application: Application) {
         installedExtensionDao = database.installedExtensionDao(),
         appScope = appScope,
         switchedOff = preferencesStore.preferencesFlow.map { it.sourcesOff }.distinctUntilChanged(),
-        plugins = plugins
+        plugins = plugins,
+        pinned = preferencesStore.preferencesFlow.map { Pins(it.sourcesPinned, it.pinnedOnly) }.distinctUntilChanged()
     )
+    val pluginTests: PluginTests = PluginTests(application.filesDir.resolve("added_plugins/tests.json"), appScope, plugins::tryOut)
     val extensionManager: ExtensionManager = ExtensionManager(
         database, httpClient, sourceRegistry, appScope, application.filesDir.resolve("source_lists")
     )
@@ -92,7 +96,7 @@ class AppContainer(application: Application) {
     val care: CareCenter = CareCenter(application, database, preferencesStore, libraryRepository, localBookImporter, bulkImportCoordinator, appScope,
         pluginIds = { plugins.installed.value.mapTo(HashSet()) { it.sourceId } })
     val discover: DiscoverRepository by lazy {
-        DiscoverRepository({ sourceRegistry.allSources }, application.cacheDir.resolve("discover"), appScope, sourceRegistry::byId)
+        DiscoverRepository({ sourceRegistry.allSources }, application.cacheDir.resolve("discover"), appScope, sourceRegistry::byId, pins = { sourceRegistry.pins.value })
     }
 }
 

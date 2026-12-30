@@ -55,14 +55,12 @@ Drawn by the real screens at 720 x 1612. The books and covers in them are made u
 | [Scribble Hub](https://www.scribblehub.com) | Novels that writers post there themselves |
 | [Royal Road](https://www.royalroad.com) | Novels that writers post there themselves |
 | [WebNovel](https://www.webnovel.com) | Free chapters only. Locked and paid chapters are skipped |
-| [Archive of Our Own](https://archiveofourown.org) | Works anyone can read without signing in. The app asks it for very little at a time |
-| Authors' own sites | [The Wandering Inn](https://wanderinginn.com), [A Practical Guide to Evil](https://practicalguidetoevil.wordpress.com), [Pale Lights](https://palelights.com), [Katalepsis](https://katalepsis.net), [Time to Orbit: Unknown and The Void Behind](https://derinstories.com), [Harry Potter and the Methods of Rationality](https://hpmor.com) |
 
 The novels belong to their writers, and each site has its own rules. Whoever uses the app has to keep to them. The app is not connected to any of these sites, holds no novels itself, and asks for one page at a time.
 
 Some sites check that a person is there. The app shows you that check in its own browser window and you pass it by hand. It never goes around it.
 
-You can add plugins made for [LNReader](https://github.com/lnreader/lnreader) by the link of their repository. The app comes with no repository. Each plugin is closed in: it can't reach your library, your files, other plugins or your logins on other sites. After adding one, the app tries it down to a chapter and says what works. Only add sites that share novels with their writers' okay.
+The app shows the plugin list of [LNReader](https://github.com/lnreader/lnreader) and can open other lists made for it by their link. It comes with no plugin: you pick each one, or let the app test all plugins of a language and choose from the results. Each plugin is closed in: it can't reach your library, your files, other plugins or your logins on other sites. It tries each one down to a chapter and says what works. Pin the sources you like best to see results from those only. Only add sites that share novels with their writers' okay.
 
 You can also follow a story feed, open your own book collection from a home server, or add a source file for a site that has the right to show its novels. See [docs/extensions](docs/extensions/README.md).
 

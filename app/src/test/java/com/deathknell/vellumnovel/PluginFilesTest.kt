@@ -7,6 +7,7 @@ import com.deathknell.vellumnovel.data.plugins.InstallResult
 import com.deathknell.vellumnovel.data.plugins.PluginEntry
 import com.deathknell.vellumnovel.data.plugins.PluginQuestion
 import com.deathknell.vellumnovel.data.plugins.PluginRepo
+import com.deathknell.vellumnovel.data.plugins.PluginManager
 import com.deathknell.vellumnovel.data.plugins.PluginStore
 import com.deathknell.vellumnovel.data.plugins.PluginVersion
 import kotlinx.coroutines.runBlocking
@@ -185,7 +186,8 @@ class PluginFilesTest {
             kit.manager.keepList(list("a").copy(title = "New"))
             assertEquals(listOf("New", "List"), PluginStore(kit.dir).lists().map { it.title })
             kit.manager.removeList("a")
-            assertEquals(listOf("b"), kit.manager.lists.value.map { it.id })
+            kit.manager.removeList(PluginManager.OWN_LIST.id)
+            assertEquals(listOf(PluginManager.OWN_LIST.id, "b"), kit.manager.lists.value.map { it.id })
             File(kit.dir, "lists.json").writeText("broken")
             assertEquals(0, PluginStore(kit.dir).lists().size)
         }

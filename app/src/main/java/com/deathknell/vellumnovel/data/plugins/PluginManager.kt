@@ -4,16 +4,23 @@ import android.content.Context
 import com.deathknell.vellumnovel.data.network.PlainError
 import com.deathknell.vellumnovel.data.network.PlainException
 import com.deathknell.vellumnovel.data.network.ResilientHttpClient
+import com.deathknell.vellumnovel.data.network.SiteAnswerException
+import com.deathknell.vellumnovel.data.sources.SourceTrial
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -24,10 +31,12 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Everything the screens need for plugins of other apps: opening a list, adding, updating and removing
- * plugins, and the sources they become. The app comes with no list and no plugin.
+ * plugins, and the sources they become. The app knows where LNReader's list is, which the reader asked for as a
+ * fixed part of it, and shows what that list says. It comes with no plugin: the reader picks each one.
  */
 class PluginManager(
     dir: File,
@@ -47,6 +56,12 @@ class PluginManager(
     private val _lists = MutableStateFlow<List<PluginList>>(emptyList())
     /** The lists the reader added, with what they offered when last loaded. */
     val lists: StateFlow<List<PluginList>> = _lists.asStateFlow()
+
+    /** Many plugins that are being added right now, or null. */
+    data class Adding(val listId: String, val total: Int, val done: Int = 0)
+
+    private val _adding = MutableStateFlow<Adding?>(null)
+    val adding: StateFlow<Adding?> = _adding.asStateFlow()
 
     private val _sources = MutableStateFlow<List<PluginSource>>(emptyList())
     /** Also the switched-off ones, so saved novels keep working. See [InstalledPlugin.enabled]. */
@@ -74,13 +89,20 @@ class PluginManager(
 
     suspend fun keepList(list: PluginList) = changing { store.saveList(list) }
 
-    /** The plugins of that list stay. */
-    suspend fun removeList(id: String) = changing { store.removeList(id) }
+    /** The plugins of that list stay. The app's own list can't be removed. */
+    suspend fun removeList(id: String) = changing { if (id != OWN_LIST.id) store.removeList(id) }
 
     /** Loads a kept list again, so that new versions show up. */
     suspend fun refreshList(id: String): PluginList {
         val old = _lists.value.firstOrNull { it.id == id } ?: throw PlainException("That list isn't in the app anymore.", PlainError.Kind.NOT_FOUND)
-        return openLink(old.link).also { keepList(it.copy(id = old.id)) }
+        val fresh = try {
+            openLink(old.link)
+        } catch (e: SiteAnswerException) {
+            // LNReader puts each big version of its list at a new address. Its project page leads to the newest.
+            if (id != OWN_LIST.id || e.code != 404) throw e
+            openLink(OWN_PROJECT)
+        }
+        return fresh.copy(id = old.id, link = old.link, title = if (id == OWN_LIST.id) OWN_LIST.title else fresh.title).also { keepList(it) }
     }
 
     /** New versions, but only from the list a plugin came from. Another list can't slip in its own. */
@@ -95,43 +117,113 @@ class PluginManager(
      * after an [InstallResult.Ask]. Until then nothing is downloaded or changed.
      */
     suspend fun install(entry: PluginEntry, list: PluginList, yesTo: Set<PluginQuestion> = emptySet()): InstallResult = withContext(Dispatchers.IO) {
-        if (!PluginRepo.isGoodId(entry.id) || PluginRepo.siteHost(entry.site) == null) throw PlainException("The app can't use this plugin.")
-        val old = store.find(entry.id)
-        if (old != null) {
-            val questions = buildSet {
-                if (!sameSite(old.site, entry.site)) add(PluginQuestion.OTHER_SITE)
-                if (old.listId != list.id) add(PluginQuestion.OTHER_LIST)
+        val questions = questions(entry, list)
+        if (!yesTo.containsAll(questions)) return@withContext InstallResult.Ask(questions, store.find(entry.id)!!, entry)
+        val (plugin, code) = fetch(entry)
+        changing { InstallResult.Done(put(plugin, code, list)) }
+    }
+
+    /**
+     * Adds many, or brings many up to date, a few at a time. One that fails doesn't stop the others, and one that needs the
+     * reader's yes is left out. [onEach] hears of every one, with the problem if there was one.
+     */
+    suspend fun installAll(entries: List<PluginEntry>, list: PluginList, onEach: (PluginEntry, Exception?) -> Unit = { _, _ -> }): Int = withContext(Dispatchers.IO) {
+        val added = AtomicInteger()
+        val gate = Semaphore(AT_ONCE)
+        _adding.value = Adding(list.id, entries.size)
+        try {
+            coroutineScope {
+                entries.distinctBy { it.id }.forEach { entry ->
+                    launch {
+                        gate.withPermit {
+                            val problem = try {
+                                if (questions(entry, list).isNotEmpty()) throw PlainException("${entry.name} changed its site. Open it in the list to decide.")
+                                val (plugin, code) = fetch(entry)
+                                change.withLock { withContext(NonCancellable) { put(plugin, code, list) } }
+                                added.incrementAndGet()
+                                null
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                e
+                            }
+                            onEach(entry, problem)
+                            _adding.update { it?.copy(done = it.done + 1) }
+                        }
+                    }
+                }
             }
-            if (!yesTo.containsAll(questions)) return@withContext InstallResult.Ask(questions, old, entry)
+        } finally {
+            withContext(NonCancellable) { change.withLock { reload() } }
+            _adding.value = null
         }
-        val code = repo.downloadCode(entry.url)
-        val about = about(code, entry)
-        changing {
-            val now = System.currentTimeMillis()
-            val before = store.find(entry.id)
-            // The old one first writes down its notes, so that the new one finds them.
-            _sources.value.firstOrNull { it.plugin.id == entry.id }?.close()
-            // From another list it is another plugin that only has the same name. It gets nothing of the old one.
-            if (before != null && before.listId != list.id) store.storageFile(entry.id).delete()
-            val saved = store.save(
-                InstalledPlugin(
-                    id = entry.id, name = entry.name, site = about.site, lang = entry.lang,
-                    version = about.version.ifBlank { entry.version }, url = entry.url, iconUrl = entry.iconUrl, listId = list.id, sha256 = "",
-                    enabled = before?.enabled ?: true, installedAt = before?.installedAt ?: now, updatedAt = now,
-                    filters = about.filters, settings = about.settings, pictureHeaders = about.pictureHeaders, chapterPages = about.chapterPages
-                ),
-                code
-            )
-            InstallResult.Done(saved)
+        added.get()
+    }
+
+    /** Tries a plugin down to a chapter without adding it. It gets no notes and leaves none. */
+    suspend fun tryOut(entry: PluginEntry): SourceTrial = withContext(Dispatchers.IO) {
+        store.dropTried(entry.id)
+        val (plugin, code) = fetch(entry)
+        val notes = PluginStorage(null)
+        val box = PluginBox(
+            plugin.name, { code }, PluginWeb(plugin.site.toHttpUrlOrNull(), plugin.name, network), notes, libs, scope,
+            network.limits, limits.copy(callMs = minOf(limits.callMs, TRY_MS))
+        )
+        val trial = try {
+            SourceTrial.run(PluginSource(plugin, box, notes, network, shortLook = true))
+        } finally {
+            withContext(NonCancellable) { box.close() }
+        }
+        if (trial.works || PlainError.siteCheck(trial.error) != null) store.saveTried(plugin, code, entry.version)
+        trial
+    }
+
+    private fun questions(entry: PluginEntry, list: PluginList): Set<PluginQuestion> {
+        if (!PluginRepo.isGoodId(entry.id) || PluginRepo.siteHost(entry.site) == null) throw PlainException("The app can't use this plugin.")
+        val old = store.find(entry.id) ?: return emptySet()
+        return buildSet {
+            if (!sameSite(old.site, entry.site)) add(PluginQuestion.OTHER_SITE)
+            if (old.listId != list.id) add(PluginQuestion.OTHER_LIST)
         }
     }
 
-    suspend fun setEnabled(id: String, on: Boolean) = changing { store.change(id) { it.copy(enabled = on) } }
+    /** The code of a plugin and what it says about itself. Taken from its test, if there was one, else from the internet. */
+    private suspend fun fetch(entry: PluginEntry): Pair<InstalledPlugin, String> {
+        store.tried(entry)?.let { return it.plugin to it.code }
+        val code = repo.downloadCode(entry.url)
+        val about = about(code, entry)
+        return InstalledPlugin(
+            id = entry.id, name = entry.name, site = about.site, lang = entry.lang,
+            version = about.version.ifBlank { entry.version }, url = entry.url, iconUrl = entry.iconUrl, sha256 = "",
+            filters = about.filters, settings = about.settings, pictureHeaders = about.pictureHeaders, chapterPages = about.chapterPages
+        ) to code
+    }
+
+    /** Only while holding [change]. */
+    private suspend fun put(plugin: InstalledPlugin, code: String, list: PluginList): InstalledPlugin {
+        val now = System.currentTimeMillis()
+        val before = store.find(plugin.id)
+        // The old one first writes down its notes, so that the new one finds them.
+        _sources.value.firstOrNull { it.plugin.id == plugin.id }?.close()
+        // From another list it is another plugin that only has the same name. It gets nothing of the old one.
+        if (before != null && before.listId != list.id) store.storageFile(plugin.id).delete()
+        val saved = store.save(
+            plugin.copy(listId = list.id, enabled = before?.enabled ?: true, installedAt = before?.installedAt ?: now, updatedAt = now), code
+        )
+        store.dropTried(plugin.id)
+        return saved
+    }
+
+    suspend fun setEnabled(id: String, on: Boolean) = setEnabled(setOf(id), on)
+
+    suspend fun setEnabled(ids: Set<String>, on: Boolean) = changing { ids.forEach { id -> store.change(id) { it.copy(enabled = on) } } }
 
     /** Also deletes what the plugin stored and its cookies. Saved novels and chapters stay. */
-    suspend fun remove(id: String) = changing {
-        _sources.value.firstOrNull { it.plugin.id == id }?.close()
-        store.remove(id)
+    suspend fun remove(id: String) = removeAll(setOf(id))
+
+    suspend fun removeAll(ids: Set<String>) = changing {
+        _sources.value.filter { it.plugin.id in ids }.forEach { it.close() }
+        ids.forEach(store::remove)
     }
 
     private suspend fun <T> changing(what: suspend () -> T): T = withContext(Dispatchers.IO) {
@@ -151,7 +243,8 @@ class PluginManager(
         old.values.filter { gone -> sources.none { it.sharesBoxWith(gone) } }.forEach { it.close() }
         _sources.value = sources
         _installed.value = now
-        _lists.value = store.lists()
+        val kept = store.lists()
+        _lists.value = listOf(kept.firstOrNull { it.id == OWN_LIST.id } ?: OWN_LIST) + kept.filter { it.id != OWN_LIST.id }
     }
 
     private fun build(plugin: InstalledPlugin): PluginSource {
@@ -226,6 +319,18 @@ class PluginManager(
         }
 
     companion object {
+        private const val OWN_PROJECT = "https://github.com/LNReader/lnreader-plugins"
+
+        /** LNReader's list. Empty until the reader opens it for the first time. */
+        val OWN_LIST = PluginList(
+            id = "github.com/lnreader/lnreader-plugins",
+            link = "https://raw.githubusercontent.com/LNReader/lnreader-plugins/plugins/v3.0.0/.dist/plugins.min.json",
+            title = "LNReader/lnreader-plugins", indexUrl = "", entries = emptyList()
+        )
+
+        internal const val AT_ONCE = 3
+        private const val TRY_MS = 45_000L
+
         private val FILTER_KINDS = mapOf(
             "Text" to PluginOption.Kind.TEXT, "Picker" to PluginOption.Kind.PICK, "Switch" to PluginOption.Kind.SWITCH,
             "Checkbox" to PluginOption.Kind.CHECKS, "XCheckbox" to PluginOption.Kind.PLUS_MINUS, "MultiText" to PluginOption.Kind.WORDS

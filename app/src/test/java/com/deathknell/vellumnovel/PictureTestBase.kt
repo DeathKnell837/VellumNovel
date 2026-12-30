@@ -104,6 +104,7 @@ abstract class PictureTestBase {
             }.getOrDefault(false)
             if (found) return
         }
+        runCatching { capture("failed_" + text.lowercase().filter { it.isLetterOrDigit() }.take(20)) }
         error("Never saw the text '$text'")
     }
 

@@ -20,6 +20,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
@@ -71,8 +73,7 @@ data class BatchMigrationReport(
  */
 object SourceMigrationEngine {
 
-    /** AO3 is left out: it asks programs not to search it on their own. */
-    val DEFAULT_MIGRATION_SOURCES = SourceNames.BUILT_IN - "ao3"
+    val DEFAULT_MIGRATION_SOURCES = SourceNames.BUILT_IN
     private const val SITE_TIMEOUT_MS = 40_000L
 
     fun evaluateEligibility(currentChapterCount: Int, candidateChapterCount: Int): MigrationEligibility = when {
@@ -95,9 +96,9 @@ object SourceMigrationEngine {
         enabledSourceIds: Set<String> = DEFAULT_MIGRATION_SOURCES
     ): MoveSearch = searchIn(
         currentNovel,
-        sources.allSources.filter {
-            (it.meta.id in enabledSourceIds || it.meta.id.startsWith("ext_")) && it.meta.id != currentNovel.sourceId
-        },
+        sources.pins.value.choose(
+            sources.allSources.filter { (it.meta.id in enabledSourceIds || it.meta.id.startsWith("ext_")) && it.meta.id != currentNovel.sourceId }
+        ),
         query
     )
 
@@ -110,11 +111,14 @@ object SourceMigrationEngine {
     internal suspend fun searchIn(currentNovel: NovelEntity, targets: List<NovelSource>, query: String? = null): MoveSearch =
         withContext(Dispatchers.IO) {
             val ownWords = query?.trim()?.takeIf { it.isNotEmpty() && !it.equals(currentNovel.title, ignoreCase = true) }
+            // Plugins run in engines of their own, and only a few fit in the phone's memory together.
+            val gate = Semaphore(5)
             val answers = coroutineScope {
                 targets.map { src ->
                     async {
                         try {
-                            withTimeout(SITE_TIMEOUT_MS) { SiteAnswer(found = searchOne(currentNovel, src, ownWords)) }
+                            suspend fun look() = withTimeout(SITE_TIMEOUT_MS) { SiteAnswer(found = searchOne(currentNovel, src, ownWords)) }
+                            if (src.meta.id.startsWith("ext_")) gate.withPermit { look() } else look()
                         } catch (check: BrowserCheckRequiredException) {
                             SiteAnswer(check = SiteCheckNeeded(src.meta.displayName, check.targetUrl))
                         } catch (timeout: kotlinx.coroutines.TimeoutCancellationException) {
