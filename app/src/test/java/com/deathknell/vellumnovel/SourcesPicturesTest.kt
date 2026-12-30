@@ -4,6 +4,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import com.deathknell.vellumnovel.data.extensions.AddedSource
 import com.deathknell.vellumnovel.data.extensions.ExtensionPresets
 import com.deathknell.vellumnovel.data.extensions.ExtensionRepoParser
 import com.deathknell.vellumnovel.data.local.AppThemeMode
@@ -13,6 +14,7 @@ import com.deathknell.vellumnovel.data.local.InstalledExtensionEntity
 import com.deathknell.vellumnovel.data.local.SourceHealthEntity
 import com.deathknell.vellumnovel.data.network.PlainException
 import com.deathknell.vellumnovel.data.network.ResilientHttpClient
+import com.deathknell.vellumnovel.data.sources.SourceTrial
 import com.deathknell.vellumnovel.ui.components.SheetBody
 import com.deathknell.vellumnovel.ui.components.SourceBrowserPage
 import com.deathknell.vellumnovel.ui.screens.more.AddFeedBody
@@ -111,6 +113,33 @@ class SourcesPicturesTest : PictureTestBase() {
         val list = ExtensionRepoEntity(id = 1, name = "A friend's list", url = "https://x.example", description = "Small sites with free stories.")
         show { SheetBody("A friend's list") { SourceListBody(list, offers, mapOf(offers[0].normalizedId() to 1), { Result.success("") }, { null }, {}) } }
         capture("sources_list")
+    }
+
+    /** Adding a site by its address when a part of it doesn't work. */
+    @Test
+    fun addedSiteThatFallsShort() {
+        fun ask(name: String, trial: SourceTrial, wait: String, picture: String) {
+            show { SheetBody("Add a source") { AddSourceBody("https://lantern.example", { _, _ -> Result.success(AddedSource.Doubtful(name, trial)) }, {}, {}, {}) } }
+            compose.onNodeWithText("Add").performClick()
+            waitForText(wait)
+            capture(picture)
+        }
+        ask("Lantern Index", SourceTrial(SourceTrial.Step.CHAPTERS, trackingOnly = true, novels = 20), "Add it for tracking only", "sources_tracking_only")
+        ask("Lantern Library", SourceTrial(SourceTrial.Step.TEXT, novels = 20, chapters = 40), "Add it anyway", "sources_part_failed")
+    }
+
+    @Test
+    fun trackingOnlyInTheList() {
+        seed(mine = true)
+        runBlocking {
+            val dao = container.database.sourceHealthDao()
+            val mine = container.database.installedExtensionDao().getAllOnce().single()
+            dao.upsert(SourceHealthEntity(mine.id, mine.name, status = "DEGRADED", lastError = SourceTrial.TRACKING, lastCheckedAt = now - 60_000L))
+            dao.upsert(SourceHealthEntity("webnovel", "WebNovel", status = "DEGRADED", lastError = SourceTrial.MARK + "TEXT", lastCheckedAt = now - 60_000L))
+        }
+        page()
+        waitForText("Tracking only")
+        capture("sources_tracking_row")
     }
 
     @Test
