@@ -1,0 +1,10 @@
+{
+ "old": {
+  "import, seconds in all": 27.9,
+  "import, ms a book": 127,
+  "import, ms a chapter": 1.5
+ },
+ "new": {
+  "first start after the update, ms": 942
+ }
+}

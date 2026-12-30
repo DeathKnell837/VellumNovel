@@ -1,0 +1,133 @@
+Starting a Gradle Daemon (subsequent builds will be faster)
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preReleaseBuild UP-TO-DATE
+> Task :jsengine:compileJava FROM-CACHE
+> Task :jsengine:processResources NO-SOURCE
+> Task :jsengine:classes UP-TO-DATE
+> Task :jsengine:jar
+> Task :app:mergeReleaseJniLibFolders
+> Task :app:mergeReleaseNativeLibs
+> Task :app:buildKotlinToolingMetadata
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+
+> Task :app:stripReleaseDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so, libdatastore_shared_counter.so, libquickjs.so.
+
+> Task :app:generateReleaseBuildConfig
+> Task :app:extractReleaseNativeSymbolTables FROM-CACHE
+> Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
+> Task :app:generateReleaseResValues FROM-CACHE
+> Task :app:checkReleaseAarMetadata
+> Task :app:checkReleaseDuplicateClasses
+> Task :app:mapReleaseSourceSetPaths
+> Task :app:generateReleaseResources
+> Task :app:packageReleaseResources
+> Task :app:mergeReleaseResources
+> Task :app:parseReleaseLocalResources FROM-CACHE
+> Task :app:createReleaseCompatibleScreenManifests
+> Task :app:extractDeepLinksRelease FROM-CACHE
+> Task :app:processReleaseMainManifest
+> Task :app:processReleaseManifest
+> Task :app:javaPreCompileRelease FROM-CACHE
+> Task :app:mergeReleaseArtProfile
+> Task :app:extractProguardFiles
+> Task :app:mergeReleaseStartupProfile
+> Task :app:mergeReleaseShaders
+> Task :app:compileReleaseShaders NO-SOURCE
+> Task :app:generateReleaseAssets UP-TO-DATE
+> Task :app:mergeReleaseAssets
+> Task :app:processReleaseManifestForPackage
+> Task :app:compressReleaseAssets FROM-CACHE
+> Task :app:extractReleaseVersionControlInfo
+> Task :app:collectReleaseDependencies
+> Task :app:processReleaseResources
+> Task :app:sdkReleaseDependencyData
+> Task :app:validateSigningRelease
+> Task :app:writeReleaseAppMetadata
+> Task :app:convertLinkedResourcesToProtoRelease
+> Task :app:writeReleaseSigningConfigVersions
+> Task :app:prePreviewBuild UP-TO-DATE
+> Task :app:mergePreviewJniLibFolders
+> Task :app:mergePreviewNativeLibs
+> Task :app:generatePreviewBuildConfig FROM-CACHE
+> Task :app:checkPreviewAarMetadata
+
+> Task :app:stripPreviewDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so, libdatastore_shared_counter.so, libquickjs.so.
+
+> Task :app:extractPreviewNativeSymbolTables FROM-CACHE
+> Task :app:mergePreviewNativeDebugMetadata NO-SOURCE
+> Task :app:generatePreviewResValues FROM-CACHE
+> Task :app:mapPreviewSourceSetPaths
+> Task :app:generatePreviewResources FROM-CACHE
+> Task :app:checkPreviewDuplicateClasses
+> Task :app:mergePreviewResources FROM-CACHE
+> Task :app:packagePreviewResources FROM-CACHE
+> Task :app:parsePreviewLocalResources FROM-CACHE
+> Task :app:createPreviewCompatibleScreenManifests
+> Task :app:extractDeepLinksPreview FROM-CACHE
+> Task :app:processPreviewMainManifest FROM-CACHE
+> Task :app:processPreviewManifest FROM-CACHE
+> Task :app:processPreviewManifestForPackage FROM-CACHE
+> Task :app:processPreviewResources FROM-CACHE
+> Task :app:javaPreCompilePreview FROM-CACHE
+> Task :app:mergePreviewStartupProfile
+> Task :app:mergePreviewArtProfile
+> Task :app:mergePreviewShaders
+> Task :app:compilePreviewShaders NO-SOURCE
+> Task :app:generatePreviewAssets UP-TO-DATE
+> Task :app:mergePreviewAssets
+> Task :app:compressPreviewAssets FROM-CACHE
+> Task :app:extractPreviewVersionControlInfo
+> Task :app:optimizePreviewResources FROM-CACHE
+> Task :app:collectPreviewDependencies
+> Task :app:sdkPreviewDependencyData
+> Task :app:validateSigningPreview
+> Task :app:writePreviewAppMetadata
+> Task :app:writePreviewSigningConfigVersions
+> Task :app:kspReleaseKotlin
+> Task :app:kspPreviewKotlin
+> Task :app:compileReleaseKotlin
+> Task :app:compilePreviewKotlin
+w: file:///home/runner/work/VellumNovel/VellumNovel/app/src/main/java/com/deathknell/vellumnovel/data/engine/ChapterHtml.kt:125:9 Override 'fun tail(node: Node?, depth: Int): NodeFilter.FilterResult' has incorrect nullability in its signature compared to the overridden declaration 'fun tail(p0: Node, p1: Int): NodeFilter.FilterResult'.
+w: file:///home/runner/work/VellumNovel/VellumNovel/app/src/main/java/com/deathknell/vellumnovel/ui/screens/more/SourcesScreen.kt:230:50 'val Icons.Rounded.FormatListBulleted: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.FormatListBulleted.
+w: file:///home/runner/work/VellumNovel/VellumNovel/app/src/main/java/com/deathknell/vellumnovel/ui/screens/more/SourcesScreen.kt:283:50 'val Icons.Rounded.FormatListBulleted: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.FormatListBulleted.
+w: file:///home/runner/work/VellumNovel/VellumNovel/app/src/main/java/com/deathknell/vellumnovel/ui/screens/more/StorageScreen.kt:118:46 'val Icons.Rounded.Notes: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.Notes.
+w: file:///home/runner/work/VellumNovel/VellumNovel/app/src/main/java/com/deathknell/vellumnovel/ui/screens/novel/NovelHeader.kt:117:43 'val Icons.Rounded.MenuBook: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.MenuBook.
+w: file:///home/runner/work/VellumNovel/VellumNovel/app/src/main/java/com/deathknell/vellumnovel/ui/screens/novel/NovelSheets.kt:88:57 'val Icons.Rounded.DriveFileMove: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.DriveFileMove.
+
+> Task :app:compileReleaseKotlin
+w: file:///home/runner/work/VellumNovel/VellumNovel/app/src/main/java/com/deathknell/vellumnovel/data/engine/ChapterHtml.kt:125:9 Override 'fun tail(node: Node?, depth: Int): NodeFilter.FilterResult' has incorrect nullability in its signature compared to the overridden declaration 'fun tail(p0: Node, p1: Int): NodeFilter.FilterResult'.
+w: file:///home/runner/work/VellumNovel/VellumNovel/app/src/main/java/com/deathknell/vellumnovel/ui/screens/more/SourcesScreen.kt:230:50 'val Icons.Rounded.FormatListBulleted: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.FormatListBulleted.
+w: file:///home/runner/work/VellumNovel/VellumNovel/app/src/main/java/com/deathknell/vellumnovel/ui/screens/more/SourcesScreen.kt:283:50 'val Icons.Rounded.FormatListBulleted: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.FormatListBulleted.
+w: file:///home/runner/work/VellumNovel/VellumNovel/app/src/main/java/com/deathknell/vellumnovel/ui/screens/more/StorageScreen.kt:118:46 'val Icons.Rounded.Notes: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.Notes.
+w: file:///home/runner/work/VellumNovel/VellumNovel/app/src/main/java/com/deathknell/vellumnovel/ui/screens/novel/NovelHeader.kt:117:43 'val Icons.Rounded.MenuBook: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.MenuBook.
+w: file:///home/runner/work/VellumNovel/VellumNovel/app/src/main/java/com/deathknell/vellumnovel/ui/screens/novel/NovelSheets.kt:88:57 'val Icons.Rounded.DriveFileMove: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.DriveFileMove.
+
+> Task :app:compilePreviewJavaWithJavac
+> Task :app:compileReleaseJavaWithJavac
+> Task :app:mergeReleaseGeneratedProguardFiles
+> Task :app:processReleaseJavaRes
+> Task :app:mergePreviewGeneratedProguardFiles
+> Task :app:processPreviewJavaRes
+> Task :app:expandReleaseArtProfileWildcards
+> Task :app:mergePreviewJavaResource
+> Task :app:mergeReleaseJavaResource
+> Task :app:expandPreviewArtProfileWildcards
+> Task :app:minifyReleaseWithR8
+> Task :app:compileReleaseArtProfile
+> Task :app:shrinkReleaseRes
+> Task :app:convertShrunkResourcesToBinaryRelease
+> Task :app:optimizeReleaseResources
+> Task :app:packageRelease
+> Task :app:createReleaseApkListingFileRedirect
+> Task :app:assembleRelease
+> Task :app:minifyPreviewWithR8
+> Task :app:compilePreviewArtProfile
+> Task :app:packagePreview
+> Task :app:createPreviewApkListingFileRedirect
+> Task :app:assemblePreview
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798614243010.json
+
+BUILD SUCCESSFUL in 4m 52s
+93 actionable tasks: 71 executed, 22 from cache

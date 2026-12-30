@@ -1,0 +1,60 @@
+  building this branch: 293s
+  size: v1.4.0 2649360, new 7230795 bytes
+  starting the phone: 87s
+  220 files, 213 good books, 18544 chapters, 18 MB
+  screen Physical size: 720x1612, Physical density: 320, Android 13
+
+== Version 1.4.0
+  old version  1.4.0
+PASS           import 1.4.0: 213 books, 18544 chapters, 4 unreadable files, 28s  [60s]
+PASS           1.4.0: read, bookmark, next chapter: chapter 3, paragraph 11  [95s]
+PASS           1.4.0: highlight with a note  [45s]
+NOT CHECKED    1.4.0: own shelf, move a book: not found: text~^(shelf|new shelf|add shelf)$ or desc~^(new|add) shelf  [36s]
+PASS           1.4.0: theme and text size  [45s]
+PASS           1.4.0: fill in the rest of a used library  [10s]
+PASS           1.4.0: where three books open: The Harbour of Small Lights at 3.10, Postcards to Orion at 2.5, Underneath the Ferris Wheel at 3.4  [80s]
+PASS           saved data of 1.4.0: database version 3, 81 MB  [3s]
+
+== The update
+PASS           update in place: now version 2.2.0, first start 942 ms  [33s]
+  saved data                   1.4.0       new
+  novels in the library          220       220
+  novels in all                  221       221
+  chapters                     18585     18585
+  chapters with text           18581     18581
+  chapters marked read          1473      1473
+  books started                   47        47
+  bookmarks                       36        36
+  highlights                      31        31
+  notes on highlights             16        16
+  notes on books                  15        15
+  shelves                          7         7
+  reading sessions                46        46
+  word rules                       5         5
+  own sources                      1         1
+  web feeds                        2         2
+  import records                 219       219
+  covers                         186       186
+  settings                         3         4   <-- differs
+PASS           nothing is lost: nothing lost in 19155 rows, database 3 to 5, 151 expected tidy-ups, 213 other changes (changes.txt)  [1s]
+PASS           open The Harbour of Small Lights: chapter 3, paragraph 10 then 9  [33s]
+PASS           open Underneath the Ferris Wheel: chapter 3, paragraph 4 then 4  [28s]
+PASS           open Lanterns over Quillmere | SampleSite: opens at chapter 5, paragraph 2  [28s]
+PASS           books from sites the old version read: tapas, ao3, spacebattles, inkitt, wattpad all open at the saved chapter  [132s]
+PASS           a book that still needs its file  [22s]
+PASS           NSFW categories: Harem 1, A few scenes 12, Lantern 12  [108s]
+NOT CHECKED    a list of plugins and one of them: not found: text~^Name or site  [88s]
+PASS           many plugins at once: 2 of 5 made-up plugins worked and were added; LNReader's list: Test 242 plugins  [107s]
+PASS           pinned sources: pinned, only that one asked, and back  [62s]
+
+  Measured on an emulator on a server with software graphics. Compare the columns with each other;
+  these are not the numbers of a real phone. Lower is better, apart from the number of frames.
+  
+                                                                       1.4.0                       new
+  import, seconds in all                                                27.9                          
+  import, ms a book                                                      127                          
+  import, ms a chapter                                                   1.5                          
+  first start after the update, ms                                                                 942
+
+RESULT: 2 steps failed or could not be checked, 17 minutes
+  the test: 1015s
