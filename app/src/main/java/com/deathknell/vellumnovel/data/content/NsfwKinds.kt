@@ -50,11 +50,11 @@ class NsfwKinds(
         if (plain.isNotEmpty()) ratings.setUserChoice(plain, ContentRating.NSFW)
     }
 
-    /** Returns the id, or the id of the category that already has this name. */
+    /** Returns the id, or the id of the category that already has this name. A new one goes first, where the reader sees it. */
     suspend fun add(name: String, words: String = ""): Long = db.withTransaction {
         val all = dao.getKinds()
         all.firstOrNull { it.name.equals(name.trim(), ignoreCase = true) }?.id ?: dao.insertKind(
-            NsfwKindEntity(name = name.trim(), words = tidy(words), sortOrder = (all.maxOfOrNull { it.sortOrder } ?: -1) + 1)
+            NsfwKindEntity(name = name.trim(), words = tidy(words), sortOrder = (all.minOfOrNull { it.sortOrder } ?: 1) - 1)
         )
     }
 

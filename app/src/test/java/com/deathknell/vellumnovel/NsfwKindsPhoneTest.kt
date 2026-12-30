@@ -88,6 +88,7 @@ class NsfwKindsPhoneTest {
         add("c", text = "The vampire and the other vampire waited for a third vampire.")
         val vampires = kinds.add("Vampires", "vampire")
         assertEquals("the same name twice is one category", vampires, kinds.add(" vampires "))
+        assertEquals("a new one goes first", "Vampires", db.nsfwKindDao().getKinds().first().name)
         withTimeout(30_000) { while (namesOf("c") != listOf("Vampires")) delay(50) }
         kinds.change(db.nsfwKindDao().getKinds().single { it.id == vampires }, "Rain", "rain")
         withTimeout(30_000) { while ("Rain" in namesOf("c") || "Rain" !in namesOf("a")) delay(50) }
