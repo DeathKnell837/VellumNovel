@@ -37,6 +37,7 @@ def until(version_wanted, seconds=60):
     end = time.time() + seconds
     while time.time() < end:
         if version() == version_wanted:
+            time.sleep(5)  # the number is there a moment before Android lets the app start again
             return say(f"OK   {version_wanted} is installed")
         time.sleep(1)
     p.picture(f"stuck-{version_wanted}")
