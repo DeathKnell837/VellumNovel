@@ -8,6 +8,7 @@ import com.deathknell.vellumnovel.data.network.OfflineException
 import com.deathknell.vellumnovel.data.sources.DiscoverPage
 import com.deathknell.vellumnovel.data.sources.DiscoverQuery
 import com.deathknell.vellumnovel.data.sources.NovelSource
+import com.deathknell.vellumnovel.data.sources.Pins
 import com.deathknell.vellumnovel.data.sources.RemoteNovelDetails
 import com.deathknell.vellumnovel.data.sources.SourceMeta
 import com.deathknell.vellumnovel.data.taste.DiscoverPicker
@@ -15,6 +16,7 @@ import com.deathknell.vellumnovel.data.taste.DiscoverRepository
 import com.deathknell.vellumnovel.data.taste.DropReason
 import com.deathknell.vellumnovel.data.taste.FoundNovel
 import com.deathknell.vellumnovel.data.taste.KnownNovels
+import com.deathknell.vellumnovel.data.taste.PicksState
 import com.deathknell.vellumnovel.data.taste.ProblemKind
 import com.deathknell.vellumnovel.data.taste.ResultsRequest
 import com.deathknell.vellumnovel.data.taste.TitleIndex
@@ -269,6 +271,31 @@ class DiscoverRepositoryTest {
         assertEquals(listOf("Long"), a.novels.map { it.novel.title })
         assertEquals(1, a.leftOutByTaste)
         assertEquals(2, DiscoverPicker.arrange(found, ResultsRequest(Way.POPULAR, showAll = true), wishes, KnownNovels()).novels.size)
+    }
+
+    @Test
+    fun pinnedSitesOnly() {
+        val sites = listOf<NovelSource>(FakeSite("royalroad"), FakeSite("webnovel"))
+        var pins = Pins()
+        val repo = DiscoverRepository({ sites }, tmp.root.resolve("discover"), scope, pins = { pins }) { clock }
+        fun asked() = repo.results.value!!.sites.toSet()
+        repo.open(ResultsRequest(Way.POPULAR), taste)
+        assertEquals(setOf("royalroad", "webnovel"), asked())
+        pins = Pins(setOf("webnovel"), only = true)
+        repo.pinsChanged(taste)
+        assertEquals(setOf("webnovel"), asked())
+        val ticket = repo.results.value!!.ticket
+        pins = Pins(setOf("webnovel", "gone"), only = true)
+        repo.pinsChanged(taste)
+        assertEquals("nothing else belongs in it, so it stays", ticket, repo.results.value!!.ticket)
+        pins = Pins(setOf("webnovel"))
+        repo.pinsChanged(taste)
+        assertEquals(setOf("royalroad", "webnovel"), asked())
+
+        val picks = PicksState(found = listOf(FoundNovel(novel("royalroad", 1), rank = 1), FoundNovel(novel("webnovel", 2), rank = 1)))
+        assertEquals(1, picks.of(Pins(setOf("webnovel"), only = true)).found.size)
+        assertEquals(2, picks.of(Pins(setOf("webnovel"))).found.size)
+        assertEquals("a pinned plugin has no picks", 2, picks.of(Pins(setOf("ext_js_x"), only = true)).found.size)
     }
 
     @Test

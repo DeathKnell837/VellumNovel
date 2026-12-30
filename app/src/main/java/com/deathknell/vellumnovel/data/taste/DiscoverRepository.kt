@@ -238,6 +238,12 @@ class DiscoverRepository(
     }
 
     /** Asks every site of the open list again from the first page. With [only], just those. */
+    /** Opens the shown list again when the pins say that other sites belong in it. */
+    fun pinsChanged(taste: TastePrefs) {
+        val shown = _results.value ?: return
+        if (sitesFor(shown.request).mapTo(HashSet()) { it.meta.id } != shown.sites.toSet()) open(shown.request.copy(onlySites = emptySet()), taste)
+    }
+
     fun refreshResults(taste: TastePrefs, only: Set<String>? = null) {
         val s = _results.value ?: return
         if (s.isLoading) return

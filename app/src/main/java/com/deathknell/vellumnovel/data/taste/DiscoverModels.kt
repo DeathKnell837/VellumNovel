@@ -4,6 +4,8 @@ import com.deathknell.vellumnovel.data.local.LeadWish
 import com.deathknell.vellumnovel.data.local.NovelEntity
 import com.deathknell.vellumnovel.data.local.TastePrefs
 import com.deathknell.vellumnovel.data.sources.DiscoverSort
+import com.deathknell.vellumnovel.data.sources.Pins
+import com.deathknell.vellumnovel.data.sources.SourceNames
 import kotlinx.serialization.Serializable
 
 /** What another page asks Discover to show. */
@@ -67,7 +69,16 @@ data class PicksState(
     val loading: Set<String> = emptySet(),
     val problems: List<SiteProblem> = emptyList(),
     val sites: List<String> = emptyList()
-)
+) {
+    /** What the pinned sites found. Everything, when the reader wants all sites or pinned none that For you asks. */
+    fun of(pins: Pins): PicksState {
+        if (!pins.only || SourceNames.PICKS.none { it in pins.ids }) return this
+        return copy(
+            found = found.filter { it.novel.sourceId in pins.ids }, loading = loading.filterTo(HashSet()) { it in pins.ids },
+            problems = problems.filter { it.sourceId in pins.ids }, sites = sites.filter { it in pins.ids }
+        )
+    }
+}
 
 /** The ways into the sites' novels. "For you" is not one of them: it is the page itself. */
 enum class Way(val label: String, val sort: DiscoverSort) {

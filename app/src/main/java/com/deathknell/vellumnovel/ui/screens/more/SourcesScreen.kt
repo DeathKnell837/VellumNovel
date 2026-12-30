@@ -163,8 +163,11 @@ fun SourcesScreen(
             GroupCard {
                 SwitchRow(
                     title = "Pinned sources only",
-                    subtitle = if (has) "Discover shows novels from the ones you pinned, and no others"
-                    else "Tap the pin next to a source first",
+                    subtitle = when {
+                        !has -> "Tap the pin next to a source first"
+                        registry.sites.any { it.meta.id in pinned } -> "Discover shows novels from the ones you pinned, and no others"
+                        else -> "Discover shows novels from the ones you pinned. For you still uses the built-in ones"
+                    },
                     checked = has && prefs.pinnedOnly,
                     enabled = has,
                     onCheckedChange = { on -> scope.launch { container.preferencesStore.setPinnedOnly(on) } }

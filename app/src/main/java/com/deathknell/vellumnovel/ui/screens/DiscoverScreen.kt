@@ -50,7 +50,6 @@ import com.deathknell.vellumnovel.ui.screens.discover.TagPicker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -80,7 +79,10 @@ fun DiscoverScreen(
     val taste = prefs?.taste
     val hideNsfw = prefs?.content?.hideNsfwInDiscover ?: true
     val sources by container.sourceRegistry.sourcesFlow.collectAsStateWithLifecycle()
-    val picks by repo.picks.collectAsStateWithLifecycle()
+    val allPicks by repo.picks.collectAsStateWithLifecycle()
+    val pins by container.sourceRegistry.pins.collectAsStateWithLifecycle()
+    // For you comes from built-in sites. With one of them pinned, only the pinned ones show.
+    val picks = remember(allPicks, pins) { allPicks.of(pins) }
     val results by repo.results.collectAsStateWithLifecycle()
     val touched by repo.touched.collectAsStateWithLifecycle()
     val linkTarget by repo.linkTarget.collectAsStateWithLifecycle()
@@ -232,12 +234,10 @@ fun DiscoverScreen(
     fun setPinnedOnly(on: Boolean) {
         scope.launch {
             container.preferencesStore.setPinnedOnly(on)
-            container.sourceRegistry.pins.first { it.only == on }
-            // The open list is asked for again. What the sites said a moment ago is still there.
-            val request = repo.results.value?.request
-            if (request != null && taste != null) repo.open(request.copy(onlySites = emptySet()), taste)
         }
     }
+    // An open list is asked for again when other sites belong in it now. What they said a moment ago is still there.
+    LaunchedEffect(pins, taste != null) { if (taste != null) repo.pinsChanged(taste) }
 
     val actions = DiscoverActions(
         onSubmit = ::submit,
