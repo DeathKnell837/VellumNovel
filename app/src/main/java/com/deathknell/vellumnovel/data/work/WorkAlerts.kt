@@ -110,7 +110,7 @@ class WorkAlerts(
         scope.launch {
             now.map { it != null }.distinctUntilChanged().collect { busy ->
                 // Android allows this only while the app is on the screen, which it is when the reader starts something.
-                if (busy) runCatching { ContextCompat.startForegroundService(context, Intent(context, WorkService::class.java)) }
+                if (busy) showAgain()
             }
         }
         scope.launch {
@@ -129,6 +129,11 @@ class WorkAlerts(
                 ran = s.running
             }
         }
+    }
+
+    /** Starts the service, or has it send its notification once more. */
+    fun showAgain() {
+        if (now.value != null) runCatching { ContextCompat.startForegroundService(context, Intent(context, WorkService::class.java)) }
     }
 
     fun stop() = stopAll()

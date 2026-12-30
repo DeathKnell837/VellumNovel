@@ -69,7 +69,10 @@ class MainActivity : ComponentActivity() {
 
     private val askStorage = registerForActivityResult(ActivityResultContracts.RequestPermission()) { refreshFileAccess() }
 
-    private val askToNotify = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    private val askToNotify = registerForActivityResult(ActivityResultContracts.RequestPermission()) { yes ->
+        // Android threw away what was sent before the answer.
+        if (yes) (application as VellumApplication).container.alerts.showAgain()
+    }
 
     private val openFileAccessSettings = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { refreshFileAccess() }
 

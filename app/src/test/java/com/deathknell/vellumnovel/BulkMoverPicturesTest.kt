@@ -208,6 +208,8 @@ class BulkMoverPicturesTest : PictureTestBase() {
         downloads.value = mapOf("a" to DownloadProgress("a", "", 3, 40, true))
         await("the app is kept alive") { shadowOf(app).nextStartedService?.component?.className == WorkService::class.java.name }
         assertEquals("Saving Quiet Rain", alerts.now.value!!.title)
+        alerts.showAgain()
+        assertEquals("sent again once it is allowed", WorkService::class.java.name, shadowOf(app).nextStartedService?.component?.className)
         val done = DownloadProgress("a", "", 40, 40, false)
         alerts.downloadEnded(done)
         downloads.value = mapOf("a" to done)

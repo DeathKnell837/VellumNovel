@@ -103,6 +103,7 @@ def moves_in_background():
     p.wait("text~^allow$", 10)
     p.picture("6-may-it-notify")
     p.tap("text~^allow$")
+    time.sleep(2)  # as a person would
     sh("input keyevent 3")
     notes = lambda: sh("dumpsys notification --noredact")
     service = lambda: sh(f"dumpsys activity services {app.pkg}")
