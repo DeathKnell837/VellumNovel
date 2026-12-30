@@ -1,0 +1,97 @@
+package com.deathknell.vellumnovel.data.plugins
+
+import com.deathknell.vellumnovel.data.network.PlainError
+import com.deathknell.vellumnovel.data.network.PlainException
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.security.MessageDigest
+
+/**
+ * The plugins and lists on this phone, as files in one folder. Each plugin has a folder of its own:
+ * plugin.json (what it is), code-*.js (named after its own checksum) and notes.json (what it stored).
+ * plugin.json is written last, so a plugin is either the whole new version or the whole old one.
+ */
+class PluginStore(private val dir: File) {
+    private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
+    private val pluginsDir = File(dir, "plugins")
+    private val listsFile = File(dir, "lists.json")
+
+    @Synchronized
+    fun all(): List<InstalledPlugin> = pluginsDir.listFiles().orEmpty()
+        .filter { it.isDirectory && PluginRepo.isGoodId(it.name) }
+        .mapNotNull { folder ->
+            runCatching { json.decodeFromString<InstalledPlugin>(File(folder, META).readText()) }.getOrNull()?.takeIf { it.id == folder.name }
+        }
+        .sortedBy { it.name.lowercase() }
+
+    fun find(id: String): InstalledPlugin? = all().firstOrNull { it.id == id }
+
+    /** Saves the code and what is known of it. Keeps what the plugin stored. */
+    @Synchronized
+    fun save(plugin: InstalledPlugin, code: String): InstalledPlugin {
+        val folder = folder(plugin.id)
+        val whole = plugin.copy(sha256 = sha256(code))
+        File(folder, codeName(whole)).writeWhole(code.toByteArray())
+        File(folder, META).writeWhole(json.encodeToString(whole).toByteArray())
+        folder.listFiles().orEmpty().filter { it.name.startsWith("code-") && it.name != codeName(whole) }.forEach { it.delete() }
+        return whole
+    }
+
+    @Synchronized
+    fun change(id: String, how: (InstalledPlugin) -> InstalledPlugin): InstalledPlugin? {
+        val old = find(id) ?: return null
+        val new = how(old).copy(id = old.id, sha256 = old.sha256, site = old.site)
+        File(folder(id), META).writeWhole(json.encodeToString(new).toByteArray())
+        return new
+    }
+
+    /** The code, if it is still what was installed. */
+    @Synchronized
+    fun code(plugin: InstalledPlugin): String {
+        val text = runCatching { File(folder(plugin.id), codeName(plugin)).readText() }.getOrNull()
+        if (text == null || sha256(text) != plugin.sha256) {
+            throw PlainException("The plugin for ${plugin.name} is damaged. Remove it, then add it again.", PlainError.Kind.SITE_GONE)
+        }
+        return text
+    }
+
+    /** Takes the plugin and everything it stored off the phone. */
+    @Synchronized
+    fun remove(id: String) {
+        val folder = folder(id)
+        // Without this file it counts as gone, also when the phone dies halfway.
+        File(folder, META).delete()
+        folder.deleteRecursively()
+    }
+
+    internal fun storageFile(id: String): File = File(folder(id), "notes.json")
+
+    private fun folder(id: String): File {
+        require(PluginRepo.isGoodId(id)) { "plugin id" }
+        return File(pluginsDir, id)
+    }
+
+    private fun codeName(plugin: InstalledPlugin) = "code-${plugin.sha256.take(16)}.js"
+
+    @Synchronized
+    fun lists(): List<PluginList> = runCatching { json.decodeFromString<List<PluginList>>(listsFile.readText()) }.getOrDefault(emptyList())
+
+    @Synchronized
+    fun saveList(list: PluginList) {
+        val old = lists()
+        val new = if (old.any { it.id == list.id }) old.map { if (it.id == list.id) list else it } else old + list
+        listsFile.writeWhole(json.encodeToString(new).toByteArray())
+    }
+
+    @Synchronized
+    fun removeList(id: String) = listsFile.writeWhole(json.encodeToString(lists().filter { it.id != id }).toByteArray())
+
+    internal companion object {
+        private const val META = "plugin.json"
+
+        fun sha256(text: String): String =
+            MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+    }
+}
