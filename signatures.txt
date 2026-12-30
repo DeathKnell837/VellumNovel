@@ -1,0 +1,4 @@
+e0d8902dbc0f6cd57d205991a51133cc5c465173a5701352f99eb5a7f9b6fd48  /home/runner/work/_temp/phone/apks/old/app.apk
+V2 Signer: certificate SHA-256 digest: e929d0932a4b4873aa20eedbf80e64f31b6fe026b27b1c33b92347b0821aa451
+9b6d10d352b04b382d629603a40a7d1d26fb6fb2a7845518ef41bcd1ac9ce3b5  /home/runner/work/_temp/phone/apks/new/app.apk
+V2 Signer: certificate SHA-256 digest: e929d0932a4b4873aa20eedbf80e64f31b6fe026b27b1c33b92347b0821aa451
