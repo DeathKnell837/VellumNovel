@@ -47,8 +47,10 @@ import com.deathknell.vellumnovel.AppContainer
 import com.deathknell.vellumnovel.data.local.AppPreferences
 import com.deathknell.vellumnovel.data.local.ContentRating
 import com.deathknell.vellumnovel.data.taste.DiscoverAsk
+import com.deathknell.vellumnovel.ui.components.AppUpdateDialog
 import com.deathknell.vellumnovel.ui.components.BulkImportSheet
 import com.deathknell.vellumnovel.ui.components.ContentLook
+import com.deathknell.vellumnovel.ui.components.asksAboutUpdate
 import com.deathknell.vellumnovel.ui.components.LocalContentLook
 import com.deathknell.vellumnovel.ui.screens.DiscoverScreen
 import com.deathknell.vellumnovel.ui.screens.LibraryScreen
@@ -270,7 +272,7 @@ fun VellumNavGraph(
                         composable(Routes.TEXT_FIXES) { TextFixesScreen(container, back, message) }
                         composable(Routes.STATS) { StatsScreen(container, back) }
                         composable(Routes.HELP) { HelpScreen(back, openPage) }
-                        composable(Routes.ABOUT) { AboutScreen(back, message) }
+                        composable(Routes.ABOUT) { AboutScreen(back, message, container.care) }
                         composable(
                             route = Routes.DETAIL,
                             arguments = listOf(navArgument("novelId") { type = NavType.StringType })
@@ -330,6 +332,14 @@ fun VellumNavGraph(
                 if (showTabs) VellumBottomBar(currentRoute = route, onSelect = { nav.openTab(it) })
             }
         }
+    }
+
+    // Asked on the four tabs only, never over a page someone is reading.
+    val update by container.care.appUpdates.state.collectAsStateWithLifecycle()
+    val careNotes by container.care.state.notes.collectAsStateWithLifecycle()
+    if ((showTabs || update.wanted) && !showImport && asksAboutUpdate(update, careNotes.appLater)) {
+        val updates = container.care.appUpdates
+        AppUpdateDialog(update, onUpdate = updates::update, onLater = updates::later, onStop = updates::stop)
     }
 
     if (showImport) {

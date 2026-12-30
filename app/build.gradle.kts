@@ -16,9 +16,14 @@ android {
         applicationId = "com.deathknell.vellumnovel"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "2.2.1"
+        versionCode = 11
+        versionName = "2.3.0"
         buildConfigField("boolean", "TEST_APP", "false")
+        // Where the app looks for a newer version of itself. ci/app-update.sh points it at a page of its own.
+        val releases = providers.gradleProperty("vellum.updates").orNull
+        buildConfigField("String", "UPDATE_FEED", "\"${releases?.plus("/latest") ?: "https://api.github.com/repos/DeathKnell837/VellumNovel/releases/latest"}\"")
+        buildConfigField("String", "UPDATE_FILES", "\"${releases?.plus("/") ?: "https://github.com/DeathKnell837/VellumNovel/releases/download/"}\"")
+        providers.gradleProperty("vellum.version").orNull?.let { versionName = it; versionCode = it.replace(".", "").toInt() }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

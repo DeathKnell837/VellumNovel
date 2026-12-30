@@ -20,7 +20,9 @@ data class MoreLines(
     val reading: String = "Text, scrolling and page turning",
     val textFixes: String = "Repair broken text and change words",
     val stats: String = "Time, chapters and days in a row",
-    val appearance: String = "Colors, library and covers"
+    val appearance: String = "Colors, library and covers",
+    /** The version of the app that can be installed, or empty. */
+    val newVersion: String = ""
 ) {
     companion object {
         fun sorting(scan: ContentScanState, nsfw: Int, unsure: Int, checked: Int): String = when {

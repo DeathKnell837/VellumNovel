@@ -28,7 +28,13 @@ data class CareNotes(
     val lastCheckSite: String = "",
     /** Novels that could not be looked at, and why, ready to show. */
     val lastCheckLeft: Int = 0,
-    val lastCheckProblem: String = ""
+    val lastCheckProblem: String = "",
+    /** Looking for new versions of the app itself, see [AppUpdates]. */
+    val appUpdates: Boolean = true,
+    val appCheckAt: Long = 0L,
+    val appRelease: AppRelease? = null,
+    /** The version the reader does not want to be asked about again. */
+    val appLater: String = ""
 )
 
 enum class CheckEnd { DONE, NOTHING_TO_CHECK, STOPPED_EARLY, SITE_CHECK, SOME_LEFT }

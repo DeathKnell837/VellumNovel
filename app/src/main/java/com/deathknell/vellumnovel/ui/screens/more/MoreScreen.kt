@@ -76,7 +76,8 @@ private fun groups(l: MoreLines): List<Pair<String, List<MoreItem>>> = listOf(
         MoreItem(Routes.APPEARANCE, "Appearance", l.appearance, Icons.Rounded.Palette),
         MoreItem(Routes.STORAGE, "Storage", "What takes up space", Icons.Rounded.Storage),
         MoreItem(Routes.HELP, "Help", "Short answers to common questions", Icons.AutoMirrored.Rounded.HelpOutline),
-        MoreItem(Routes.ABOUT, "About", "Version ${BuildConfig.VERSION_NAME} and what is new", Icons.Rounded.Info)
+        if (l.newVersion.isEmpty()) MoreItem(Routes.ABOUT, "About", "Version ${BuildConfig.VERSION_NAME}, updates and what is new", Icons.Rounded.Info)
+        else MoreItem(Routes.ABOUT, "About", "Version ${l.newVersion} is here", Icons.Rounded.Info, 1)
     )
 )
 
@@ -101,8 +102,10 @@ private fun rememberMoreLines(container: AppContainer, lastBackupAt: Long?): Mor
     val week by remember { db.readingSessionDao().observeDaysSince(today.minusDays(6).toString()) }.collectAsStateWithLifecycle(initialValue = emptyList())
     val ever by remember { db.readingSessionDao().observeTotalSeconds() }.collectAsStateWithLifecycle(initialValue = 0L)
 
+    val update by container.care.appUpdates.state.collectAsStateWithLifecycle()
+
     val rated = remember(books, ratings) { books.mapNotNull { ratings[it.id]?.effective }.groupingBy { it }.eachCount() }
-    return remember(prefs, rated, scan, rules, fixing, sources, health, week, ever, lastBackupAt) {
+    return remember(prefs, rated, scan, rules, fixing, sources, health, week, ever, lastBackupAt, update.release) {
         val now = System.currentTimeMillis()
         val unsure = rated[ContentRating.UNSURE] ?: 0
         val nsfw = rated[ContentRating.NSFW] ?: 0
@@ -119,7 +122,8 @@ private fun rememberMoreLines(container: AppContainer, lastBackupAt: Long?): Mor
             reading = MoreLines.reading(prefs),
             textFixes = MoreLines.textFixes(fixing, prefs.autoFixConfig.autoFixEnabled, words),
             stats = MoreLines.stats(week.sumOf { it.seconds }, ever),
-            appearance = MoreLines.appearance(prefs)
+            appearance = MoreLines.appearance(prefs),
+            newVersion = update.release?.version.orEmpty()
         )
     }
 }

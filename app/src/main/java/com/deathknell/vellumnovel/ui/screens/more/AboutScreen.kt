@@ -3,6 +3,7 @@ package com.deathknell.vellumnovel.ui.screens.more
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -19,25 +20,61 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.deathknell.vellumnovel.BuildConfig
+import com.deathknell.vellumnovel.data.work.AppUpdateState
+import com.deathknell.vellumnovel.data.work.CareCenter
 import com.deathknell.vellumnovel.ui.components.BackPage
 import com.deathknell.vellumnovel.ui.components.Dimens
 import com.deathknell.vellumnovel.ui.components.GroupCard
 import com.deathknell.vellumnovel.ui.components.HelpText
 import com.deathknell.vellumnovel.ui.components.ListRow
+import com.deathknell.vellumnovel.ui.components.MainButton
 import com.deathknell.vellumnovel.ui.components.RowDivider
+import com.deathknell.vellumnovel.ui.components.SecondButton
 import com.deathknell.vellumnovel.ui.components.SectionTitle
+import com.deathknell.vellumnovel.ui.components.SwitchRow
 import com.deathknell.vellumnovel.ui.components.VellumSheet
 
 private const val REPO = "https://github.com/DeathKnell837/VellumNovel"
 private const val APACHE = "https://www.apache.org/licenses/LICENSE-2.0"
 
 private val WHATS_NEW = listOf(
+    "Updates in the app" to "It finds new versions by itself, and you install them here without going to GitHub",
     "A Search button" to "It shows up as soon as you type or paste a title",
     "See every site" to "A search says how many sites it checked. Tap that to see which are busy, done or not answering",
     "Never show" to "Counts in searches too. Yaoi, BL and Boys Love are now one tag",
     "Better order" to "The closest title comes first, then your pinned sites, and rows stay put while sites still answer"
 )
+
+/** How the app itself stands, and the button that brings a newer one. */
+@Composable
+internal fun AppUpdateCard(s: AppUpdateState, works: Boolean, on: Boolean, checkedAt: Long, onSwitch: (Boolean) -> Unit, onCheck: () -> Unit, onUpdate: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SectionTitle("Updates")
+        if (!works) {
+            HelpText("This is the test app. It does not update itself.")
+            return@Column
+        }
+        GroupCard {
+            ListRow(
+                when {
+                    s.step == AppUpdateState.Step.CHECKING -> "Looking for a new version"
+                    s.step == AppUpdateState.Step.LOADING -> "Getting version ${s.release?.version}, ${(s.part * 100).toInt()}%"
+                    s.release != null -> "Version ${s.release.version} is here"
+                    s.step == AppUpdateState.Step.CURRENT -> "You have the newest version"
+                    else -> "Version ${BuildConfig.VERSION_NAME}"
+                },
+                subtitle = s.problem.ifEmpty { if (checkedAt > 0L) "Last look: ${whenText(checkedAt)}" else "Not looked yet" }
+            )
+            RowDivider()
+            SwitchRow("Update by itself", on, onSwitch, subtitle = "Looks when you open the app, gets new versions on Wi-Fi, and asks before it installs them.")
+        }
+        val busy = s.step == AppUpdateState.Step.CHECKING || s.step == AppUpdateState.Step.LOADING || s.step == AppUpdateState.Step.INSTALLING
+        if (s.release != null) MainButton("Update to ${s.release.version}", onUpdate, Modifier.fillMaxWidth(), enabled = !busy)
+        else SecondButton("Look for a new version", onCheck, Modifier.fillMaxWidth())
+    }
+}
 
 private class Part(val name: String, val by: String, val apache: Boolean = true, val asset: Boolean = false)
 
@@ -63,7 +100,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."""
 
 @Composable
-fun AboutScreen(onBack: () -> Unit, onMessage: (String) -> Unit) {
+fun AboutScreen(onBack: () -> Unit, onMessage: (String) -> Unit, care: CareCenter? = null) {
     val browser = LocalUriHandler.current
     val assets = LocalContext.current.assets
     var licence by remember { mutableStateOf(false) }
@@ -80,9 +117,14 @@ fun AboutScreen(onBack: () -> Unit, onMessage: (String) -> Unit) {
                 HelpText("One person's own novel reader, made for one phone. It has no ads and no account.")
             }
         }
+        if (care != null) item(key = "updates") {
+            val update by care.appUpdates.state.collectAsStateWithLifecycle()
+            val notes by care.state.notes.collectAsStateWithLifecycle()
+            AppUpdateCard(update, care.appUpdates.works, notes.appUpdates, notes.appCheckAt, care.appUpdates::setOn, care.appUpdates::checkNow, care.appUpdates::update)
+        }
         item(key = "new") {
             Column {
-                SectionTitle("What's new in 2.1")
+                SectionTitle("What's new in ${BuildConfig.VERSION_NAME.substringBeforeLast('.')}")
                 GroupCard {
                     WHATS_NEW.forEachIndexed { i, (title, text) ->
                         if (i > 0) RowDivider()

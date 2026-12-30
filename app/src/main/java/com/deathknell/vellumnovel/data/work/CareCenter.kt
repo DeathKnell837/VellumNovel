@@ -1,6 +1,7 @@
 package com.deathknell.vellumnovel.data.work
 
 import android.content.Context
+import com.deathknell.vellumnovel.BuildConfig
 import com.deathknell.vellumnovel.data.engine.LocalBookImporter
 import com.deathknell.vellumnovel.data.local.PreferencesStore
 import com.deathknell.vellumnovel.data.local.VellumDatabase
@@ -33,6 +34,11 @@ class CareCenter(
         importRunning = { imports.state.value.isActive || opener.state.value is OpeningState.Working },
         keepForUndo = { cleanup.undo.value?.hiddenIds.orEmpty() },
         pluginIds = pluginIds
+    )
+    val appUpdates = AppUpdates(
+        context, state, scope, BuildConfig.UPDATE_FEED, BuildConfig.UPDATE_FILES, BuildConfig.VERSION_NAME,
+        works = !BuildConfig.TEST_APP && !BuildConfig.DEBUG,
+        appIsBusy = { imports.state.value.isActive || opener.state.value is OpeningState.Working || backups.state.value is BackupState.Working }
     )
     private val scheduler = CareScheduler(context)
 

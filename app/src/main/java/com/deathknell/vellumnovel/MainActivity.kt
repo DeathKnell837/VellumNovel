@@ -176,6 +176,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshFileAccess()
+        container.care.appUpdates.appOpened()
     }
 
     override fun onNewIntent(intent: Intent) {
