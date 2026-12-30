@@ -147,6 +147,16 @@ class BulkMoverPicturesTest : PictureTestBase() {
         assertTrue(shut.asked.get() <= 3 && silent.asked.get() <= 5)
     }
 
+    @Test fun nothingIsCalledMissingWhenNoSiteLooked() {
+        save(*(1..6).map { restored("Long Story $it") }.toTypedArray())
+        val shut = mover(Site("ext_shut", fail = { BrowserCheckRequiredException("https://shut.example", "shut") })).finish()
+        assertTrue(shut.problem.startsWith("No site is left"))
+        assertTrue(shut.results.isEmpty())
+        val silent = mover(Site("ext_silent", fail = { IOException("no") })).finish()
+        assertTrue(silent.results.none { it.end == End.NOT_FOUND })
+        assertEquals(6, runBlocking { db.novelDao().getLibraryOnce() }.size)
+    }
+
     @Test fun withoutInternetOrWhenStoppedNothingIsLost() {
         save(restored("Quiet Rain"), restored("The Iron Gate"))
         val s = mover(Site("ext_a", fail = { IOException("no") }), offline = { true }).finish()

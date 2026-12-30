@@ -91,6 +91,10 @@ def seen(what, check, seconds=20):
 def moves_in_background():
     """Long work goes on when the reader leaves the app, and a notification tells about it."""
     homeless(12)
+    sh(f"pm revoke {app.pkg} android.permission.POST_NOTIFICATIONS")  # the install gave it
+    # Sites that never answer keep it busy for a while, and no real site is asked.
+    for tool in ("iptables", "ip6tables"):
+        sh(f"{tool} -I OUTPUT -p tcp --dport 443 -j DROP; {tool} -I OUTPUT -p udp --dport 443 -j DROP")
     sh("logcat -c")
     sh(f"am start -n {app.pkg}/.MainActivity -a {app.pkg}.OPEN_MOVES")
     p.wait("text=Move 12 novels", 30)

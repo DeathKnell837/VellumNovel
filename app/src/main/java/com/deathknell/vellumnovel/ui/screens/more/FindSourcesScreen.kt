@@ -154,6 +154,7 @@ internal fun resultText(r: MoveResult): String? = when (r.end) {
     End.FEWER_CHAPTERS -> "${r.siteName} has only ${chaptersText(r.chapters)}"
     End.NOT_SURE -> "Maybe on ${r.siteName}, but it could be another novel"
     End.NOT_FOUND -> null
+    End.NO_ANSWER -> "No site answered. Start again to try once more"
     End.FAILED -> "Could not be moved. Nothing was changed"
 }
 

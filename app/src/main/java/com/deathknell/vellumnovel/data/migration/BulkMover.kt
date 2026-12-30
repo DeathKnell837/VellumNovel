@@ -25,7 +25,7 @@ data class MoveResult(
     val siteName: String = "",
     val chapters: Int = 0
 ) {
-    enum class End { MOVED, FEWER_CHAPTERS, NOT_SURE, NOT_FOUND, FAILED }
+    enum class End { MOVED, FEWER_CHAPTERS, NOT_SURE, NOT_FOUND, NO_ANSWER, FAILED }
 }
 
 data class BulkMoveState(
@@ -109,7 +109,7 @@ class BulkMover(
                         }
                         // Without internet nothing is found, which says nothing about the novel.
                         if (result?.end != MoveResult.End.MOVED && isOffline()) end.set("The internet is gone. Start again later to go on with the rest.")
-                        else if (result == null) end.set("The sites don't answer anymore. Start again later to go on with the rest.")
+                        else if (result == null) end.set("No site is left to look in. Start again later to go on with the rest.")
                         else _state.update {
                             it.copy(done = it.done + 1, results = it.results + result, wantCheck = sites.wantCheck(), noAnswer = sites.noAnswer())
                         }
@@ -126,6 +126,7 @@ class BulkMover(
         val targets = sites.left().filter { it.meta.id != book.sourceId }
         if (targets.isEmpty()) return null
         val seen = ArrayList<SourceMigrationCandidate>()
+        var answered = false
 
         // The list may say where the novel came from. That is quicker and surer than a search.
         val linked = book.sourceUrl.takeIf { it.startsWith("http") }?.let { url ->
@@ -139,7 +140,7 @@ class BulkMover(
         for (group in listOf(emptyList<NovelSource>()) + targets.chunked(wave)) {
             if (group.isNotEmpty()) {
                 val answer = SourceMigrationEngine.searchIn(book, group, gate = sites.gate)
-                sites.note(group, answer)
+                if (sites.note(group, answer)) answered = true
                 seen += answer.candidates
             }
             val best = sureOnes(book, seen).firstOrNull { it.verifiedChapterCount >= needed(book) } ?: continue
@@ -148,6 +149,8 @@ class BulkMover(
         }
         val short = sureOnes(book, seen).maxByOrNull { it.verifiedChapterCount }
         val maybe = short ?: seen.maxByOrNull { it.titleSimilarity }
+        // "Not found" would be wrong when no site really looked.
+        if (maybe == null && !answered) return if (sites.left().isEmpty()) null else MoveResult(book.id, book.title, MoveResult.End.NO_ANSWER)
         return MoveResult(
             book.id, book.title,
             when {
@@ -170,13 +173,18 @@ class BulkMover(
         fun wantCheck() = all.filter { it.meta.id in shut }.map { it.meta.displayName }
         fun noAnswer() = all.filter { (silent[it.meta.id] ?: 0) >= GIVE_UP_AFTER }.map { it.meta.displayName }
 
-        fun note(asked: List<NovelSource>, answer: MoveSearch) = asked.forEach { site ->
-            val name = site.meta.displayName
-            when {
-                answer.checks.any { it.sourceName == name } -> shut += site.meta.id
-                name in answer.unreachable -> silent.merge(site.meta.id, 1, Int::plus)
-                else -> silent.remove(site.meta.id)
+        /** True when at least one of them really looked. */
+        fun note(asked: List<NovelSource>, answer: MoveSearch): Boolean {
+            var looked = false
+            asked.forEach { site ->
+                val name = site.meta.displayName
+                when {
+                    answer.checks.any { it.sourceName == name } -> shut += site.meta.id
+                    name in answer.unreachable -> silent.merge(site.meta.id, 1, Int::plus)
+                    else -> { silent.remove(site.meta.id); looked = true }
+                }
             }
+            return looked
         }
     }
 
