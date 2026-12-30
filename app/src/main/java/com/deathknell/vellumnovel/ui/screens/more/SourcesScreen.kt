@@ -253,7 +253,7 @@ fun SourcesScreen(
                     pluginLists.forEach { list ->
                         val newer = remember(list, plugins) { container.plugins.updates(list).size }
                         ListRow(
-                            title = list.title,
+                            title = PluginLists.title(list),
                             subtitle = if (newer > 0) countOf(newer, "new version") else countOf(list.entries.size, "plugin") + " to pick from",
                             icon = Icons.Rounded.FormatListBulleted,
                             onClick = { onOpenPluginList(list.id) }

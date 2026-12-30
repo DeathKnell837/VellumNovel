@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -86,6 +87,9 @@ internal object PluginLists {
         PluginVersion.isNewer(entry.version, mine.version) -> PluginState.UPDATE
         else -> PluginState.ADDED
     }
+
+    /** A GitHub project is called "owner/project", which is too long for the top of a page. */
+    fun title(list: PluginList): String = list.title.trimEnd('/').substringAfterLast('/').ifEmpty { list.title }
 
     fun host(site: String): String = site.trim().toHttpUrlOrNull()?.host?.removePrefix("www.") ?: site
 
@@ -213,7 +217,7 @@ fun PluginListScreen(container: AppContainer, listId: String, onBack: () -> Unit
                 askRemove = false
                 scope.launch {
                     plugins.removeList(listId)
-                    onMessage("${list.title} was removed")
+                    onMessage("${PluginLists.title(list)} was removed")
                     onBack()
                 }
             },
@@ -240,7 +244,7 @@ internal fun PluginListPage(
     val scroll = rememberLazyListState()
     LaunchedEffect(words, language) { scroll.scrollToItem(0) }
     Column(modifier = Modifier.fillMaxSize().imePadding()) {
-        BackHeader(list.title, onBack) {
+        BackHeader(PluginLists.title(list), onBack) {
             if (looking) {
                 CircularProgressIndicator(modifier = Modifier.padding(12.dp).size(24.dp), strokeWidth = 2.dp)
             } else {
@@ -286,7 +290,7 @@ internal fun PluginListPage(
                 }
             }
         }
-        Spacer(Modifier.size(12.dp).navigationBarsPadding())
+        Spacer(Modifier.navigationBarsPadding().height(12.dp))
     }
 }
 
@@ -393,7 +397,8 @@ internal fun PluginBody(
                 icon = Icons.Rounded.Lock
             )
             problem?.let { Notice(text = it, isError = true) }
-            if (state != PluginState.ADDED) {
+            // It counts as added while the app still tries it, and the reader has to see that.
+            if (state != PluginState.ADDED || step != null) {
                 HelpText("Other people made this plugin, and nobody checked it for this app. Only add sites that share novels with their writers' okay.")
                 MainButton(
                     text = step ?: when (state) {

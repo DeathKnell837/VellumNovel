@@ -1,5 +1,9 @@
 package com.deathknell.vellumnovel
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -17,6 +21,7 @@ import com.deathknell.vellumnovel.ui.screens.more.PluginBody
 import com.deathknell.vellumnovel.ui.screens.more.PluginListPage
 import com.deathknell.vellumnovel.ui.screens.more.PluginState
 import com.deathknell.vellumnovel.ui.screens.more.SourcesScreen
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -37,7 +42,7 @@ class PluginPicturesTest : PictureTestBase() {
         entry("lantern", "The Quiet Archive of Very Long Serial Names", "https://quiet-archive-of-long-names.example/"),
         entry("cuentos", "Cuentos del Noveno Piso", "https://cuentos.example/", "Español"), entry("contes", "Contes du soir", "https://contes.example/", "Français"),
         entry("cerita", "Cerita Malam", "https://cerita.example/", "Bahasa Indonesia")
-    ).copy(title = "lnreader-plugins")
+    ).copy(title = "lnreader/lnreader-plugins")
 
     private fun mine(e: PluginEntry, version: String) =
         InstalledPlugin(id = e.id, name = e.name, site = e.site, version = version, url = "", listId = "list", sha256 = "")
@@ -69,6 +74,20 @@ class PluginPicturesTest : PictureTestBase() {
         capture("plugin_human_check")
         body(PluginState.UPDATE, mine(ao3, "1.2.0"))
         capture("plugin_update")
+    }
+
+    /** While the app tries a plugin that was just added, the sheet says so. */
+    @Test
+    fun tryingAfterAdding() {
+        show {
+            var state by remember { mutableStateOf(PluginState.NEW) }
+            SheetBody(ao3.name) {
+                PluginBody(ao3, state, null, { state = PluginState.ADDED; InstallResult.Done(mine(ao3, "1.3.0")) }, { awaitCancellation() }, {}, {})
+            }
+        }
+        compose.onNodeWithText("Add").performClick()
+        waitForText("Trying a novel and a chapter")
+        capture("plugin_trying")
     }
 
     @Test
