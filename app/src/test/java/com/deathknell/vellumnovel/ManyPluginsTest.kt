@@ -207,6 +207,7 @@ class ManyPluginsTest {
     @Test
     fun `the built-in list can not be removed`() = PluginTestKit().use { kit ->
         runBlocking {
+            kit.manager.loaded()
             assertEquals(listOf(PluginManager.OWN_LIST), kit.manager.lists.value)
             kit.manager.removeList(PluginManager.OWN_LIST.id)
             assertEquals(1, kit.manager.lists.value.size)
