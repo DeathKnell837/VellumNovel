@@ -473,6 +473,33 @@ object LibraryCleanupEngine {
     }
 
     /**
+     * The files that [chosen] books were added from. Only the very same file counts, never one with a similar name,
+     * and a file that also belongs to a book that stays is left out.
+     */
+    suspend fun findFilesOf(
+        files: List<File>,
+        chosen: Set<String>,
+        novels: List<NovelEntity>,
+        imports: List<ImportLedgerEntity>,
+        hash: suspend (File) -> String
+    ): List<FinishedFile> {
+        val there = novels.associateBy { it.id }
+        val added = imports.filter { it.status == "COMPLETED" && it.novelId in there }
+        val byPlace = added.groupBy({ it.fingerprint }, { it.novelId })
+        val byHash = (added.filter { it.contentSha256.isNotBlank() }.map { it.contentSha256 to it.novelId } +
+            novels.filter { !it.contentHash.isNullOrBlank() }.map { it.contentHash!! to it.id }).groupBy({ it.first }, { it.second })
+        if (byHash.values.none { ids -> ids.any { it in chosen } } && byPlace.values.none { ids -> ids.any { it in chosen } }) return emptyList()
+        return files.distinctBy { DirectStorageScanner.safeCanonical(it) }.mapNotNull { file ->
+            coroutineContext.ensureActive()
+            val size = file.length()
+            if (size <= 0L) return@mapNotNull null
+            val owners = byPlace["file://${DirectStorageScanner.safeCanonical(file)}|$size|${file.lastModified()}"] ?: byHash[hash(file)] ?: return@mapNotNull null
+            if (!owners.all { it in chosen }) return@mapNotNull null
+            FinishedFile(file, size, owners.first(), there.getValue(owners.first()).title, "")
+        }
+    }
+
+    /**
      * Deletes files the reader ticked. Everything is looked at again right before: the file must still be
      * the one that was shown and lie in a scanned folder, and a copy goes only while the other one is there.
      */

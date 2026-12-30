@@ -1,6 +1,6 @@
 # VellumNovel: map for the next developer
 
-Written for 2.4.0 (`versionCode` 12). It says where things are and why they are that way. For what the app does, read the [README](../README.md).
+Written for 2.4.1 (`versionCode` 13). It says where things are and why they are that way. For what the app does, read the [README](../README.md).
 
 ## In short
 
@@ -113,7 +113,9 @@ Not done: pages for a plugin's own settings and filters (`PluginSource.settings`
 
 **A site's check for humans.** The client recognises it and stops. The reader opens the site in `SourceBrowserDialog` and passes the check by hand, then the app goes on with the same cookies. Some sites let that page in but still turn plain requests away. For those `OpenedSites.kt` reads through an unseen page of the site, only after the reader opened it, and it stops at once when a check shows up. `ci/web-page.sh` tries this on a real Android: put `[web page]` in the commit message. Keep it that way: no solving, no tricks, no retries against it.
 
-**Moving many novels.** `data/migration/BulkMover.kt` finds a source for every novel without one (More, Find sources). It works on three novels at a time, asks the sites in groups of five and stops at the first sure match: same title, no other author, at least as many chapters as are known. A site that wants its check or fails three times is left out of the run. Everything unsure is listed for the reader. `SourceMigrationEngine.moveTo` does the move, all or nothing.
+**Moving many novels.** `data/migration/BulkMover.kt` finds a source for every novel without one (More, Change source). It also moves all books or the ones selected in Library (`MoveScope`): to a source the reader picked, or by itself only to one with more chapters. It works on three novels at a time, asks the sites in groups of five and stops at the first sure match: same title, no other author, at least as many chapters as are known. A site that wants its check or fails three times is left out of the run. Everything unsure is listed for the reader. `SourceMigrationEngine.moveTo` does the move, all or nothing.
+
+**Deleting books with their files.** `data/work/BookDeleter.kt`: looks first, shows what it found, deletes only after a yes. A file counts only when it was imported as that book (place, size and date, or the same SHA-256) and belongs to no book that stays.
 
 **Notifications.** `ChapterChecks` tells about new chapters. `data/work/WorkAlerts.kt` tells about downloads and moves, and its `WorkService` keeps the app alive meanwhile.
 

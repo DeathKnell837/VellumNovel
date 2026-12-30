@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.RssFeed
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.CircularProgressIndicator
@@ -85,6 +86,7 @@ fun SourcesScreen(
     onPickSourceFile: () -> Unit,
     onOpenPluginList: (String) -> Unit = {},
     onOpenMyPlugins: () -> Unit = {},
+    onChangeSource: () -> Unit = {},
     online: () -> Boolean = { ResilientHttpClient.looksOnline() != false },
     now: Long = remember { System.currentTimeMillis() }
 ) {
@@ -135,6 +137,9 @@ fun SourcesScreen(
     BackPage(title = "Sources", onBack = onBack) {
         item(key = "intro") {
             HelpText("Where Discover finds novels. Turning one off only hides it there. Your saved novels stay.")
+        }
+        item(key = "change") {
+            GroupCard { ListRow("Change the source of my books", subtitle = "Many at once", icon = Icons.Rounded.SwapHoriz, onClick = onChangeSource) }
         }
         if (offline) {
             item(key = "offline") {

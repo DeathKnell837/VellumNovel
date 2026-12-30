@@ -2,6 +2,7 @@ package com.deathknell.vellumnovel.data.migration
 
 import com.deathknell.vellumnovel.data.local.NovelEntity
 import com.deathknell.vellumnovel.data.sources.NovelSource
+import com.deathknell.vellumnovel.data.sources.SourceNames
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,7 +26,7 @@ data class MoveResult(
     val siteName: String = "",
     val chapters: Int = 0
 ) {
-    enum class End { MOVED, FEWER_CHAPTERS, NOT_SURE, NOT_FOUND, NO_ANSWER, FAILED }
+    enum class End { MOVED, FEWER_CHAPTERS, NOT_SURE, NOT_FOUND, NO_ANSWER, FAILED, STAYS, BUSY }
 }
 
 data class BulkMoveState(
@@ -41,10 +42,29 @@ data class BulkMoveState(
     val problem: String = ""
 ) {
     val moved: Int get() = results.count { it.end == MoveResult.End.MOVED }
+    val stay: Int get() = results.count { it.end == MoveResult.End.STAYS }
+}
+
+/** Which novels are looked at. */
+data class MoveScope(
+    val which: Which = Which.NO_SOURCE,
+    /** Only for [Which.SELECTED]. */
+    val ids: Set<String> = emptySet(),
+    /** Those that were looked at and are fine where they are. */
+    val settled: Set<String> = emptySet()
+) {
+    enum class Which { NO_SOURCE, ALL, SELECTED }
+
+    fun holds(n: NovelEntity, isKnown: (String) -> Boolean): Boolean = n.id !in settled && when (which) {
+        Which.NO_SOURCE -> BulkMover.hasNoSource(n, isKnown)
+        Which.ALL -> n.inLibrary
+        Which.SELECTED -> n.id in ids && n.inLibrary
+    }
 }
 
 /**
  * Finds a source for every novel that has none, such as those from a restored list, and moves it there.
+ * It also changes the source of novels that have one: to a source the reader picked, or else only to one with more chapters.
  * Nobody looks at each match, so only a sure one is taken. The others are listed for the reader.
  * It can be stopped at any time: what was moved is moved, and the next run goes on with the rest.
  */
@@ -57,8 +77,25 @@ class BulkMover(
     /** The novel behind the link a list came with, and the id of its source. */
     private val byLink: suspend (url: String) -> NovelEntity?,
     private val move: suspend (NovelEntity, SourceMigrationCandidate) -> Boolean,
-    private val isOffline: () -> Boolean = { false }
+    private val isOffline: () -> Boolean = { false },
+    /** Being read, read aloud or saved right now. Moving it would pull it away. */
+    private val isBusy: (novelId: String) -> Boolean = { false }
 ) {
+    private val _scope = MutableStateFlow(MoveScope())
+    val chosen: StateFlow<MoveScope> = _scope.asStateFlow()
+
+    /** Does nothing while it runs. */
+    fun choose(which: MoveScope.Which, ids: Set<String> = emptySet()) {
+        if (job?.isActive == true) return
+        _scope.value = MoveScope(which, ids)
+        _state.value = BulkMoveState()
+    }
+
+    /** With other sources to look in, everything is open again. */
+    fun lookAgain() {
+        if (job?.isActive != true) _scope.update { it.copy(settled = emptySet()) }
+    }
+
     private val _state = MutableStateFlow(BulkMoveState())
     val state: StateFlow<BulkMoveState> = _state.asStateFlow()
     private var job: Job? = null
@@ -88,7 +125,7 @@ class BulkMover(
 
     private suspend fun run(only: Set<String>): String {
         val targets = sources().filter { only.isEmpty() || it.meta.id in only }
-        val books = library().filter { needsSource(it, isKnown) }.sortedByDescending { it.lastReadAt }
+        val books = library().filter { _scope.value.holds(it, isKnown) }.sortedByDescending { it.lastReadAt }
         _state.update { it.copy(total = books.size) }
         if (targets.isEmpty()) return "No source is switched on."
         val sites = Sites(targets)
@@ -101,12 +138,13 @@ class BulkMover(
                         val book = books.getOrNull(next.getAndIncrement()) ?: break
                         _state.update { it.copy(title = book.title) }
                         val result = try {
-                            one(book, sites, if (only.isEmpty()) WAVE else WAVE_CHOSEN)
+                            one(book, sites, only)
                         } catch (e: CancellationException) {
                             throw e
                         } catch (_: Exception) {
                             MoveResult(book.id, book.title, MoveResult.End.FAILED)
                         }
+                        if (result?.end == MoveResult.End.STAYS) _scope.update { it.copy(settled = it.settled + book.id) }
                         // Without internet nothing is found, which says nothing about the novel.
                         if (result?.end != MoveResult.End.MOVED && isOffline()) end.set("The internet is gone. Start again later to go on with the rest.")
                         else if (result == null) end.set("No site is left to look in. Start again later to go on with the rest.")
@@ -122,14 +160,24 @@ class BulkMover(
     }
 
     /** Null when there is no site left to ask. */
-    private suspend fun one(book: NovelEntity, sites: Sites, wave: Int): MoveResult? {
-        val targets = sites.left().filter { it.meta.id != book.sourceId }
-        if (targets.isEmpty()) return null
+    private suspend fun one(book: NovelEntity, sites: Sites, only: Set<String>): MoveResult? {
+        val stays = MoveResult(book.id, book.title, MoveResult.End.STAYS)
+        val busy = MoveResult(book.id, book.title, MoveResult.End.BUSY)
+        if (isBusy(book.id)) return busy
+        if (book.sourceId in only) return stays
+        val left = sites.left()
+        val targets = left.filter { it.meta.id != book.sourceId }
+        // It can be read where it is, so without a wish of the reader only a source with more chapters is worth a move.
+        val works = !SourceNames.isOnPhone(book.sourceId) && isKnown(book.sourceId) && book.totalChapters > 0
+        val wantsMore = works && only.isEmpty()
+        if (targets.isEmpty()) return if (wantsMore && left.isNotEmpty()) stays else null
+        val least = if (wantsMore) maxOf(needed(book), book.totalChapters + 1) else needed(book)
+        val wave = if (only.isEmpty()) WAVE else WAVE_CHOSEN
         val seen = ArrayList<SourceMigrationCandidate>()
         var answered = false
 
         // The list may say where the novel came from. That is quicker and surer than a search.
-        val linked = book.sourceUrl.takeIf { it.startsWith("http") }?.let { url ->
+        val linked = book.sourceUrl.takeIf { !works && it.startsWith("http") }?.let { url ->
             try { byLink(url) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
         }
         val home = linked?.let { l -> targets.firstOrNull { it.meta.id == l.sourceId } }
@@ -143,10 +191,12 @@ class BulkMover(
                 if (sites.note(group, answer)) answered = true
                 seen += answer.candidates
             }
-            val best = sureOnes(book, seen).firstOrNull { it.verifiedChapterCount >= needed(book) } ?: continue
+            val best = sureOnes(book, seen).firstOrNull { it.verifiedChapterCount >= least } ?: continue
+            if (isBusy(book.id)) return busy
             val fits = move(book, best)
             return MoveResult(book.id, book.title, if (fits) MoveResult.End.MOVED else MoveResult.End.FAILED, best.sourceName, best.verifiedChapterCount)
         }
+        if (wantsMore && answered) return stays
         val short = sureOnes(book, seen).maxByOrNull { it.verifiedChapterCount }
         val maybe = short ?: seen.maxByOrNull { it.titleSimilarity }
         // "Not found" would be wrong when no site really looked.
@@ -200,6 +250,10 @@ class BulkMover(
             "tracked" -> n.isTrackedOnly
             else -> !isKnown(n.sourceId) && (n.totalChapters <= 0 || n.downloadedChapters < n.totalChapters)
         }
+
+        /** Also the novels added as files: they can be read, but no site brings new chapters. */
+        fun hasNoSource(n: NovelEntity, isKnown: (String) -> Boolean): Boolean =
+            needsSource(n, isKnown) || (n.inLibrary && n.sourceId == "local")
 
         /** The new place has to have at least the chapters that are known, and the one the reader is at. */
         internal fun needed(n: NovelEntity): Int = maxOf(n.totalChapters, if (n.lastReadAt > 0L || n.lastReadChapterIndex > 0) n.lastReadChapterIndex + 1 else 1)

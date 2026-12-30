@@ -44,18 +44,23 @@ internal val HELP: List<Pair<String, List<HelpItem>>> = listOf(
         ),
         HelpItem(
             "Can I bring my list from another reader app?",
-            "Yes. Make a backup file in QuickNovel or NeoQN, then choose it under Add books. Your list and your place in each novel come along. After that, Find sources gives the novels their chapters.",
+            "Yes. Make a backup file in QuickNovel or NeoQN, then choose it under Add books. Your list and your place in each novel come along. After that, Change source gives the novels their chapters.",
             "Add books", MORE_IMPORT
         ),
         HelpItem(
-            "Many of my novels have no chapters. Must I move them one by one?",
-            "No. Find sources looks for all of them in one go and moves every sure match. You can leave the app while it works.",
-            "Open Find sources", Routes.FIND_SOURCES
+            "Can I change the source of many books at once?",
+            "Yes. Hold a book in Library, select more or all of them, then tap More and Change source. Every sure match moves with your place and notes. You can leave the app while it works.",
+            "Open Change source", Routes.FIND_SOURCES
         ),
         HelpItem(
             "How do I save a novel from a website?",
             "Search for it in Discover and add it to your library. You can also share a link from your browser to this app.",
             "Open Discover", Routes.DISCOVER
+        ),
+        HelpItem(
+            "Can I delete books and their files together?",
+            "Yes. Hold a book in Library, select the others, then tap More and Delete books and their files. The app shows how many files it found and asks before anything goes. Remove from library keeps the files.",
+            "Open Library", Routes.LIBRARY
         ),
         HelpItem(
             "I have some books twice. What now?",

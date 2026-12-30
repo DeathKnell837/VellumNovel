@@ -61,8 +61,8 @@ private fun groups(l: MoreLines): List<Pair<String, List<MoreItem>>> = listOf(
         MoreItem(MORE_IMPORT, "Add books", "From this phone or another reader app", Icons.Rounded.FileDownload),
         MoreItem(Routes.CONTENT, "NSFW sorting", l.sorting, Icons.Rounded.VisibilityOff, l.sortingWaits),
         MoreItem(
-            Routes.FIND_SOURCES, "Find sources",
-            when (l.withoutSource) { 0 -> "For novels that lost theirs"; 1 -> "1 novel has none"; else -> "${l.withoutSource} novels have none" },
+            Routes.FIND_SOURCES, "Change source",
+            when (l.withoutSource) { 0 -> "Move many books at once"; 1 -> "1 novel has none"; else -> "${l.withoutSource} novels have none" },
             Icons.Rounded.SwapHoriz, l.withoutSource
         ),
         MoreItem(Routes.CLEANUP, "Clean up", "Find books and files you have twice", Icons.Rounded.CleaningServices),

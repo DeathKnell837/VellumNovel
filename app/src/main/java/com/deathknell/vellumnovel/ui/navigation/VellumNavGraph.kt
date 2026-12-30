@@ -24,6 +24,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -193,7 +194,8 @@ fun VellumNavGraph(
                                 onOpenImportHub = { showImport = true },
                                 onMessage = message,
                                 onOpenSorting = { nav.navigate(Routes.CONTENT_REVIEW) },
-                                onOpenKinds = { nav.navigate(Routes.NSFW_KINDS) }
+                                onOpenKinds = { nav.navigate(Routes.NSFW_KINDS) },
+                                onChangeSource = { nav.navigate(Routes.FIND_SOURCES) }
                             )
                         }
                         composable(Routes.DISCOVER) {
@@ -242,6 +244,7 @@ fun VellumNavGraph(
                                     nav.openDiscoverPage()
                                 },
                                 onPickSourceFile = onPickExtensionJsonFile,
+                                onChangeSource = { nav.navigate(Routes.FIND_SOURCES) },
                                 onOpenPluginList = { nav.navigate(Routes.pluginList(it)) },
                                 onOpenMyPlugins = { nav.navigate(Routes.MY_PLUGINS) }
                             )
@@ -305,6 +308,11 @@ fun VellumNavGraph(
                                 navArgument("chapterIndex") { type = NavType.IntType }
                             )
                         ) { entry ->
+                            val reading = entry.arguments?.getString("novelId")
+                            DisposableEffect(reading) {
+                                container.readingNow = reading
+                                onDispose { if (container.readingNow == reading) container.readingNow = null }
+                            }
                             ReaderScreen(
                                 container = container,
                                 novelId = entry.arguments?.getString("novelId").orEmpty(),

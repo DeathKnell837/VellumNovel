@@ -34,7 +34,9 @@ import com.deathknell.vellumnovel.data.sources.SourceRegistry
 import com.deathknell.vellumnovel.data.taste.DiscoverAsk
 import com.deathknell.vellumnovel.data.taste.DiscoverRepository
 import com.deathknell.vellumnovel.data.taste.ReadTitleRepository
+import com.deathknell.vellumnovel.data.work.BookDeleter
 import com.deathknell.vellumnovel.data.work.CareCenter
+import com.deathknell.vellumnovel.data.work.DeleteState
 import com.deathknell.vellumnovel.data.work.WorkAlerts
 import com.deathknell.vellumnovel.data.local.ContentRating
 import com.deathknell.vellumnovel.data.migration.BulkMover
@@ -99,6 +101,9 @@ class AppContainer(application: Application) {
     val nsfwKinds: NsfwKinds = NsfwKinds(database, contentRatings, appScope)
     val novelEdits: NovelEdits = NovelEdits(preferencesStore).also { own -> libraryRepository.onDetailsWritten = { own.reapply(database, it) } }
     val readTitles: ReadTitleRepository = ReadTitleRepository(database, appScope)
+    /** The novel that is open in the reader. */
+    @Volatile var readingNow: String? = null
+
     val bulkMover: BulkMover = BulkMover(
         appScope,
         library = { database.novelDao().getLibraryOnce() },
@@ -106,8 +111,13 @@ class AppContainer(application: Application) {
         isKnown = { sourceRegistry.byId(it) != null },
         byLink = { url -> sourceRegistry.routeUrl(url)?.let { site -> (discover.openLink(site, url) as? DiscoverRepository.LinkAnswer.Novel)?.found?.novel } },
         move = { novel, to -> SourceMigrationEngine.migrateNovelSource(database, sourceRegistry, novel.id, to, edits = novelEdits).isSuccess },
-        isOffline = { ResilientHttpClient.looksOnline() == false }
+        isOffline = { ResilientHttpClient.looksOnline() == false },
+        isBusy = { id -> id == readingNow || libraryRepository.downloads.value[id]?.isActive == true || ttsController.state.value.let { it.isActive && it.novelId == id } }
     )
+    val bookDeleter: BookDeleter = BookDeleter(application, database, novelEdits, appScope, beforeBook = { id ->
+        libraryRepository.cancelDownload(id)
+        libraryRepository.dismissDownloadBanner(id)
+    })
     val alerts: WorkAlerts = WorkAlerts(
         application, appScope, libraryRepository.downloads, bulkMover.state,
         titleOf = { id ->
@@ -123,7 +133,7 @@ class AppContainer(application: Application) {
     )
 
     val care: CareCenter = CareCenter(application, database, preferencesStore, libraryRepository, localBookImporter, bulkImportCoordinator, appScope,
-        pluginIds = { plugins.installed.value.mapTo(HashSet()) { it.sourceId } }, isMoving = { bulkMover.state.value.running })
+        pluginIds = { plugins.installed.value.mapTo(HashSet()) { it.sourceId } }, isMoving = { bulkMover.state.value.running || bookDeleter.state.value is DeleteState.Deleting })
     val discover: DiscoverRepository by lazy {
         DiscoverRepository({ sourceRegistry.allSources }, application.cacheDir.resolve("discover"), appScope, sourceRegistry::byId, pins = { sourceRegistry.pins.value })
     }

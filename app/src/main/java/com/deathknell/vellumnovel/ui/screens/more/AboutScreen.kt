@@ -40,7 +40,8 @@ private const val REPO = "https://github.com/DeathKnell837/VellumNovel"
 private const val APACHE = "https://www.apache.org/licenses/LICENSE-2.0"
 
 private val WHATS_NEW = listOf(
-    "Find sources" to "Gives all restored novels a source in one go. It is under More",
+    "Change source" to "Select many books in Library, or all of them, and move them to another source in one go. Also under More and Sources",
+    "Delete with files" to "Select books in Library, tap More, and delete them together with their files on the phone. It asks first",
     "Notifications" to "They show how far downloads are and tell you when they are done, also when you leave the app",
     "Fewer words on buttons" to "Search, pins and saved chapters are icons now",
     "Updates in the app" to "It finds new versions by itself, and you install them here without going to GitHub",

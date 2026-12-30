@@ -98,6 +98,7 @@ import com.deathknell.vellumnovel.AppContainer
 import com.deathknell.vellumnovel.data.content.ContentScanState
 import com.deathknell.vellumnovel.data.engine.TitleChanges
 import com.deathknell.vellumnovel.data.local.AppPreferences
+import com.deathknell.vellumnovel.data.migration.MoveScope
 import com.deathknell.vellumnovel.data.local.ContentRating
 import com.deathknell.vellumnovel.data.local.LibraryContentView
 import com.deathknell.vellumnovel.data.local.LibraryLayoutMode
@@ -140,7 +141,8 @@ fun LibraryScreen(
     onOpenImportHub: () -> Unit,
     onMessage: (String) -> Unit,
     onOpenSorting: (() -> Unit)? = null,
-    onOpenKinds: () -> Unit = {}
+    onOpenKinds: () -> Unit = {},
+    onChangeSource: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -501,10 +503,18 @@ fun LibraryScreen(
             SelectionMoreBody(
                 canSaveOffline = selectedBooks().any(::canSaveOffline),
                 anyNsfw = selectedIds.any { it in nsfwIds },
+                onChangeSource = {
+                    showMore = false
+                    if (container.bulkMover.state.value.running) onMessage("Other books are still moving")
+                    else container.bulkMover.choose(MoveScope.Which.SELECTED, selectedIds.toSet())
+                    stopSelecting()
+                    onChangeSource()
+                },
                 onNotNsfw = { showMore = false; rate(selectedIds, ContentRating.SAFE); stopSelecting() },
                 onNotStarted = { showMore = false; askOrStartOver(selectedBooks()); if (pending == null) stopSelecting() },
                 onSaveOffline = { showMore = false; saveOffline(selectedBooks()); stopSelecting() },
-                onRemove = { showMore = false; pending = PendingStep(PendingStep.Kind.REMOVE, selectedBooks()) }
+                onRemove = { showMore = false; pending = PendingStep(PendingStep.Kind.REMOVE, selectedBooks()) },
+                onDeleteFiles = { showMore = false; container.bookDeleter.look(selectedIds.toList()) }
             )
         }
     }
@@ -555,6 +565,9 @@ fun LibraryScreen(
             onDismiss = { showShelves = false }
         )
     }
+
+    val deleting by container.bookDeleter.state.collectAsStateWithLifecycle()
+    DeleteFilesDialog(deleting, onYes = { stopSelecting(); container.bookDeleter.delete() }, onClose = container.bookDeleter::close)
 
     pending?.let { step ->
         val one = step.books.singleOrNull()

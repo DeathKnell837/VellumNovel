@@ -73,10 +73,10 @@ object WorkTexts {
 
     fun moved(s: BulkMoveState): WorkText? {
         if (s.total == 0) return null
-        val left = s.total - s.moved
+        val left = s.total - s.moved - s.stay
         return WorkText(
             if (s.problem.isEmpty()) "Finding sources is done" else "Finding sources stopped",
-            "${novels(s.moved)} moved" + (if (left > 0) ", $left left" else "") + ".", opensMoves = true
+            "${novels(s.moved)} moved" + (if (s.stay > 0) ", ${s.stay} stay where they are" else "") + (if (left > 0) ", $left left" else "") + ".", opensMoves = true
         )
     }
 

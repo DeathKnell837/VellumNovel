@@ -501,24 +501,26 @@ fun Notice(
 fun ConfirmDialog(
     title: String,
     text: String,
-    confirmLabel: String,
+    /** Null when there is nothing to say yes to. */
+    confirmLabel: String?,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
-    danger: Boolean = false
+    danger: Boolean = false,
+    dismissLabel: String? = "Cancel"
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title, style = MaterialTheme.typography.headlineSmall) },
         text = { Text(text, style = MaterialTheme.typography.bodyLarge) },
         confirmButton = {
-            TextButton(
+            if (confirmLabel != null) TextButton(
                 onClick = onConfirm,
                 colors = ButtonDefaults.textButtonColors(
                     contentColor = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                 )
             ) { Text(confirmLabel) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = { if (dismissLabel != null) TextButton(onClick = onDismiss) { Text(dismissLabel) } }
     )
 }
 

@@ -4,12 +4,19 @@ import android.Manifest
 import android.app.Notification
 import android.app.NotificationManager
 import android.os.Looper
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import com.deathknell.vellumnovel.data.local.ChapterEntity
 import com.deathknell.vellumnovel.data.local.NovelEntity
 import com.deathknell.vellumnovel.data.migration.BulkMoveState
 import com.deathknell.vellumnovel.data.migration.BulkMover
 import com.deathknell.vellumnovel.data.migration.MoveResult
 import com.deathknell.vellumnovel.data.migration.MoveResult.End
+import com.deathknell.vellumnovel.data.migration.MoveScope
 import com.deathknell.vellumnovel.data.migration.SourceMigrationEngine
 import com.deathknell.vellumnovel.data.network.BrowserCheckRequiredException
 import com.deathknell.vellumnovel.data.repository.DownloadProgress
@@ -17,11 +24,17 @@ import com.deathknell.vellumnovel.data.sources.NovelSource
 import com.deathknell.vellumnovel.data.sources.RemoteChapterRef
 import com.deathknell.vellumnovel.data.sources.RemoteNovelDetails
 import com.deathknell.vellumnovel.data.sources.SourceMeta
+import com.deathknell.vellumnovel.data.engine.FinishedFile
+import com.deathknell.vellumnovel.data.work.DeleteState
 import com.deathknell.vellumnovel.data.work.WorkAlerts
+import com.deathknell.vellumnovel.ui.screens.DeleteFilesDialog
 import com.deathknell.vellumnovel.data.work.WorkService
 import com.deathknell.vellumnovel.data.work.WorkTexts
 import com.deathknell.vellumnovel.ui.navigation.Routes
+import com.deathknell.vellumnovel.ui.screens.LibraryScreen
+import com.deathknell.vellumnovel.ui.screens.more.FindSourcesScreen
 import com.deathknell.vellumnovel.ui.screens.more.FindSourcesView
+import com.deathknell.vellumnovel.ui.screens.more.SourcesScreen
 import com.deathknell.vellumnovel.ui.screens.more.MoreScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -83,9 +96,9 @@ class BulkMoverPicturesTest : PictureTestBase() {
         totalChapters = chapters, lastReadChapterIndex = at, lastReadAt = 1_000L, userNotes = "mine"
     )
 
-    private fun mover(vararg sites: NovelSource, offline: () -> Boolean = { false }) = BulkMover(
+    private fun mover(vararg sites: NovelSource, offline: () -> Boolean = { false }, busy: (String) -> Boolean = { false }) = BulkMover(
         scope, { db.novelDao().getLibraryOnce() }, { sites.toList() }, { id -> sites.any { it.meta.id == id } }, { null },
-        { n, to -> SourceMigrationEngine.migrateNovelSource(db, container.sourceRegistry, n.id, to, edits = container.novelEdits).isSuccess }, offline
+        { n, to -> SourceMigrationEngine.migrateNovelSource(db, container.sourceRegistry, n.id, to, edits = container.novelEdits).isSuccess }, offline, busy
     )
 
     private fun BulkMover.finish(only: Set<String> = emptySet()): BulkMoveState {
@@ -106,8 +119,8 @@ class BulkMoverPicturesTest : PictureTestBase() {
         )
         val a = Site("ext_a", mapOf("Quiet Rain" to ("Mo" to 120), "The Iron Gate" to ("Mo" to 40), "Paper Moon" to ("Somebody Else" to 300), "Rebirth" to ("Li" to 500), "Gone Site" to ("Mo" to 100)))
         val s = mover(a).finish()
-        assertEquals(6, s.total)
-        assertEquals(6, s.done)
+        assertEquals("the one that works is not touched", 7, s.total)
+        assertEquals(7, s.done)
         assertEquals(End.MOVED, s.of("Quiet Rain").end)
         assertEquals(End.MOVED, s.of("Gone Site").end)
         assertEquals(End.FEWER_CHAPTERS, s.of("The Iron Gate").end)
@@ -133,6 +146,94 @@ class BulkMoverPicturesTest : PictureTestBase() {
         save(restored("Quiet Rain"))
         assertEquals("z", mover(good, far).finish(only = setOf("ext_z")).results.single().siteName)
         assertEquals(1, good.asked.get())
+    }
+
+    @Test fun booksThatWorkMoveOnlyForAReason() = runBlocking {
+        fun library() = save(
+            restored("Quiet Rain", source = "ext_a"), restored("The Iron Gate", source = "ext_a"),
+            restored("Paper Moon", source = "ext_a"), restored("From A File", source = "local"), restored("Not Chosen", source = "ext_a")
+        )
+        val a = Site("ext_a")
+        val b = Site("ext_b", mapOf("Quiet Rain" to ("Mo" to 140), "The Iron Gate" to ("Mo" to 100), "Paper Moon" to ("Mo" to 60), "From A File" to ("Mo" to 900), "Not Chosen" to ("Mo" to 900)))
+        val ids = setOf("old_Quiet Rain", "old_The Iron Gate", "old_Paper Moon", "old_From A File")
+
+        library()
+        val best = mover(a, b)
+        best.choose(MoveScope.Which.SELECTED, ids)
+        var s = best.finish()
+        assertEquals(4, s.total)
+        assertEquals("a file has no source yet", End.MOVED, s.of("From A File").end)
+        assertEquals(listOf("mine", "10"), db.novelDao().getById("ext_b_From A File")!!.let { listOf(it.userNotes, "${it.lastReadChapterIndex}") })
+        assertEquals("it has more chapters", End.MOVED, s.of("Quiet Rain").end)
+        assertEquals("no more than here", End.STAYS, s.of("The Iron Gate").end)
+        assertEquals(End.STAYS, s.of("Paper Moon").end)
+        assertEquals(10, db.novelDao().getById("ext_b_Quiet Rain")!!.lastReadChapterIndex)
+        assertNotNull(db.novelDao().getById("old_Not Chosen"))
+        assertEquals("nothing is looked at twice", 0, best.finish().total)
+
+        empty(); library()
+        val picked = mover(a, b)
+        picked.choose(MoveScope.Which.SELECTED, ids)
+        s = picked.finish(only = setOf("ext_b"))
+        assertEquals("the reader wants it there", End.MOVED, s.of("The Iron Gate").end)
+        assertEquals("not at the cost of chapters", End.FEWER_CHAPTERS, s.of("Paper Moon").end)
+        assertNotNull(db.novelDao().getById("old_Paper Moon"))
+
+        empty(); library()
+        val all = mover(a, b, busy = { it == "old_Quiet Rain" })
+        all.choose(MoveScope.Which.ALL)
+        s = all.finish()
+        assertEquals(5, s.total)
+        assertEquals("it is open in the reader", End.BUSY, s.of("Quiet Rain").end)
+        assertNotNull(db.novelDao().getById("old_Quiet Rain"))
+        val there = mover(a, b)
+        there.choose(MoveScope.Which.ALL)
+        assertTrue("already on the picked one", there.finish(only = setOf("ext_a")).results.filter { it.title !in listOf("From A File", "Not Chosen") }.all { it.end == End.STAYS })
+    }
+
+    @Test fun anImportedFileKeepsItsText() = runBlocking {
+        save(restored("Quiet Rain", chapters = 3, at = 1, source = "local"))
+        db.chapterDao().upsertAll((0..2).map {
+            ChapterEntity(id = "c$it", novelId = "old_Quiet Rain", chapterIndex = it, title = "Chapter ${it + 1}", sourceUrl = "", cleanedContent = "Own text $it", rawContent = "", isDownloaded = true)
+        })
+        val m = mover(Site("ext_b", mapOf("Quiet Rain" to ("Mo" to 5))))
+        assertEquals("files count as without a source", End.MOVED, m.finish().of("Quiet Rain").end)
+        val now = db.chapterDao().getChaptersOnce("ext_b_Quiet Rain")
+        assertEquals(listOf("Own text 0", "Own text 1", "Own text 2"), now.take(3).map { it.cleanedContent })
+        assertEquals("and the new ones are there", 5, now.size)
+    }
+
+    @Test fun fromTheLibraryMenu() {
+        save(restored("Quiet Rain", source = "royalroad"), restored("The Iron Gate", source = "royalroad"))
+        var opened = false
+        show(Routes.LIBRARY) { LibraryScreen(container, {}, { _, _ -> }, {}, {}, {}, onChangeSource = { opened = true }) }
+        waitForText("The Iron Gate")
+        waitForText("Have a look") // it comes a moment later and moves the books down
+        settle(500L)
+        compose.onAllNodes(hasText("The Iron Gate", substring = true) and hasClickAction())[0].performTouchInput { longClick() }
+        waitForText("Select all")
+        compose.onNode(hasText("Select all")).performClick()
+        settle()
+        compose.onNode(hasText("More") and hasClickAction() and !isSelectable()).performClick()
+        waitForText("Change source")
+        capture("change-source-menu")
+        compose.onNode(hasText("Change source")).performClick()
+        settle()
+        assertTrue(opened)
+        assertEquals(setOf("old_Quiet Rain", "old_The Iron Gate"), container.bulkMover.chosen.value.ids)
+        show { FindSourcesScreen(container, {}, {}, {}) }
+        waitForText("Move 2 books")
+        capture("change-source-page")
+        show { SourcesScreen(container, {}, {}, {}, {}, online = { true }) }
+        waitForText("Change the source of my books")
+        capture("change-source-sources")
+    }
+
+    @Test fun deleteQuestionPicture() {
+        val f = (1..173).map { FinishedFile(java.io.File("/x/$it"), 7_000_000L, "$it", "", "") }
+        show(Routes.LIBRARY) { DeleteFilesDialog(DeleteState.Ask((1..194).map { "$it" }, f, emptySet(), true), {}, {}) }
+        waitForText("Delete 194 books and 173 files?")
+        capture("delete-files-ask")
     }
 
     @Test fun aSiteThatIsShutOrSilentIsLeftOut() {
@@ -229,8 +330,8 @@ class BulkMoverPicturesTest : PictureTestBase() {
 
     private val books get() = (0..7).map { DemoLibrary.novel(it).copy(id = "w$it", sourceId = "tracked", downloadedChapters = 0) }
 
-    private fun page(s: BulkMoveState, waiting: List<NovelEntity> = books, picked: Int = 0) =
-        show { FindSourcesView(s, waiting, 104, picked, {}, {}, {}, {}, {}, {}, {}) }
+    private fun page(s: BulkMoveState, waiting: List<NovelEntity> = books, picked: Int = 0, scope: MoveScope = MoveScope()) =
+        show { FindSourcesView(s, scope, waiting, 8, 194, 104, picked, {}, {}, {}, {}, {}, {}, {}, {}) }
 
     @Test fun pictures() {
         page(BulkMoveState()); capture("find-sources-start")

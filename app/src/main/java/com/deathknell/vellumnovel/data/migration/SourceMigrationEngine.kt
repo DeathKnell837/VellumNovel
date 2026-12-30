@@ -319,6 +319,7 @@ object SourceMigrationEngine {
         })
         db.replaceRuleDao().migrateNovelId(oldNovelId, newId)
         db.readingSessionDao().migrateNovelId(oldNovelId, newId)
+        db.importLedgerDao().migrateNovelId(oldNovelId, newId) // so its file is still known
 
         // Same as ContentRatingRepository.moveRating, inside the transaction.
         val choice = db.contentRatingDao().getById(oldNovelId)?.userChoice

@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.CollectionsBookmark
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -48,7 +49,11 @@ import com.deathknell.vellumnovel.data.local.Shelves
 import com.deathknell.vellumnovel.data.local.shelfName
 import com.deathknell.vellumnovel.data.local.wasOpened
 import com.deathknell.vellumnovel.data.sources.SourceNames
+import com.deathknell.vellumnovel.data.work.DeleteState
 import com.deathknell.vellumnovel.ui.components.ChoiceRow
+import com.deathknell.vellumnovel.ui.components.ConfirmDialog
+import com.deathknell.vellumnovel.ui.screens.more.countText
+import com.deathknell.vellumnovel.ui.screens.more.sizeText
 import com.deathknell.vellumnovel.ui.components.ConfirmDialog
 import com.deathknell.vellumnovel.ui.components.Dimens
 import com.deathknell.vellumnovel.ui.components.HelpText
@@ -175,11 +180,14 @@ internal fun ColumnScope.BookMenuBody(
 internal fun ColumnScope.SelectionMoreBody(
     canSaveOffline: Boolean,
     anyNsfw: Boolean,
+    onChangeSource: () -> Unit,
     onNotNsfw: () -> Unit,
     onNotStarted: () -> Unit,
     onSaveOffline: () -> Unit,
-    onRemove: () -> Unit
+    onRemove: () -> Unit,
+    onDeleteFiles: () -> Unit
 ) {
+    ListRow("Change source", icon = Icons.Rounded.SwapHoriz, onClick = onChangeSource, trailing = {})
     if (anyNsfw) ListRow("Take the 18+ tag off", icon = Icons.Rounded.Visibility, onClick = onNotNsfw, trailing = {})
     ListRow("Mark as not started", icon = Icons.Rounded.RestartAlt, onClick = onNotStarted, trailing = {})
     if (canSaveOffline) ListRow("Save for offline reading", icon = Icons.Rounded.Download, onClick = onSaveOffline, trailing = {})
@@ -191,6 +199,42 @@ internal fun ColumnScope.SelectionMoreBody(
         onClick = onRemove,
         trailing = {}
     )
+    ListRow(
+        "Delete books and their files",
+        icon = Icons.Rounded.Delete,
+        iconTint = MaterialTheme.colorScheme.error,
+        titleColor = MaterialTheme.colorScheme.error,
+        onClick = onDeleteFiles,
+        trailing = {}
+    )
+}
+
+/** Everything about deleting books with their files: what was found, the question, and how it went. */
+@Composable
+internal fun DeleteFilesDialog(state: DeleteState, onYes: () -> Unit, onClose: () -> Unit) {
+    fun books(n: Int) = countText(n, "book", "books")
+    fun files(n: Int) = countText(n, "file", "files")
+    when (state) {
+        DeleteState.Idle -> Unit
+        DeleteState.Looking -> ConfirmDialog("Looking for the files", "Nothing is deleted yet.", null, {}, onClose)
+        is DeleteState.Ask -> ConfirmDialog(
+            title = "Delete ${books(state.novelIds.size)}" + (if (state.files.isEmpty()) "?" else " and ${files(state.files.size)}?"),
+            text = when {
+                !state.mayLook -> "The app has no access to your files, so only the books in the app would go. To delete the files too, allow it under Add books first."
+                state.files.isEmpty() -> "None of their files were found on this phone, so only the books in the app go."
+                else -> "The files (${sizeText(state.bytes)}) go from your phone's folders too, also from Download."
+            } + " Their saved chapters, your place, bookmarks and notes go as well. This can't be undone.",
+            confirmLabel = "Delete", onConfirm = onYes, onDismiss = onClose, danger = true
+        )
+        is DeleteState.Deleting -> ConfirmDialog("Deleting", "${state.done} of ${books(state.total)}", null, {}, {}, dismissLabel = null)
+        is DeleteState.Done -> ConfirmDialog(
+            "Deleted",
+            books(state.books) + (if (state.files.count > 0) " and ${files(state.files.count)}" else "") + " are gone." +
+                (if (state.files.failed > 0) " ${files(state.files.failed)} could not be deleted." else ""),
+            null, {}, onClose, dismissLabel = "OK"
+        )
+        DeleteState.Failed -> ConfirmDialog("That did not work", "Not everything was deleted. Try again.", null, {}, onClose, dismissLabel = "OK")
+    }
 }
 
 @Composable

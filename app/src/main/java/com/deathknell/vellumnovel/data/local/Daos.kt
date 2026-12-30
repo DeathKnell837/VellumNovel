@@ -512,6 +512,9 @@ interface ImportLedgerDao {
     @Upsert
     suspend fun upsertAll(entries: List<ImportLedgerEntity>)
 
+    @Query("UPDATE import_ledger SET novelId = :newId WHERE novelId = :oldId")
+    suspend fun migrateNovelId(oldId: String, newId: String)
+
     @Query("DELETE FROM import_ledger WHERE novelId = :novelId")
     suspend fun deleteByNovelId(novelId: String)
 
