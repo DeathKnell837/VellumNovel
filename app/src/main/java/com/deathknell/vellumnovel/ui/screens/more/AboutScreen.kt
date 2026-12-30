@@ -33,14 +33,11 @@ private const val REPO = "https://github.com/DeathKnell837/VellumNovel"
 private const val APACHE = "https://www.apache.org/licenses/LICENSE-2.0"
 
 private val WHATS_NEW = listOf(
-    "Library" to "A roomy list with one clear cover for each book, and shelves, sorting and filters in one place.",
-    "NSFW sorting" to "The app looks through your books and tells you which ones are NSFW. You can correct it, and blur or hide those covers.",
-    "Reader" to "New text settings, real page turning, and it opens at the exact line you left. It can read to you with the screen off.",
-    "Discover" to "Looks for what you like and leaves out what you don't, also novels you have already read.",
-    "Sources" to "Royal Road, Scribble Hub, WebNovel, AO3 and stories on their authors' own sites. Books you saved from sites that are gone still open.",
-    "Text fixes" to "Better at broken letters, ads and cut lines, and you can always go back to the original text.",
-    "Backup" to "Keeps your place, notes, ratings, settings and reading time, and can run by itself every week.",
-    "Everything else" to "New pages for clean up, storage, new chapters, stats and help, in plain words."
+    "WebNovel and Scribble Hub" to "The button for a site's human check now opens the page that asks for it, and the app can go on reading from there",
+    "Repositories" to "Add plugins made for LNReader by link, each closed in so it can't reach your library or files",
+    "More sites" to "Archive of Our Own, and serials on their authors' own sites",
+    "Added sites" to "The app tries a novel and a chapter before it says a site works, and tells you which part failed",
+    "NSFW categories" to "Make, rename and delete the categories yourself, and choose which books go in"
 )
 
 private class Part(val name: String, val by: String, val apache: Boolean = true, val asset: Boolean = false)
@@ -86,7 +83,7 @@ fun AboutScreen(onBack: () -> Unit, onMessage: (String) -> Unit) {
         }
         item(key = "new") {
             Column {
-                SectionTitle("What's new in 2.0")
+                SectionTitle("What's new in 2.1")
                 GroupCard {
                     WHATS_NEW.forEachIndexed { i, (title, text) ->
                         if (i > 0) RowDivider()

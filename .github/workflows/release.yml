@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to build and upload APKs for"
+        description: "Release tag to build and upload the APK for"
         required: true
         default: "v1.0.0"
 
@@ -39,9 +39,6 @@ jobs:
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest --no-daemon
 
-      - name: Assemble debug APK
-        run: ./gradlew assembleDebug --no-daemon
-
       - name: Prepare release keystore
         env:
           VELLUM_KEYSTORE_BASE64: ${{ secrets.VELLUM_KEYSTORE_BASE64 }}
@@ -61,12 +58,10 @@ jobs:
           VELLUM_KEY_PASSWORD: ${{ secrets.VELLUM_KEY_PASSWORD }}
         run: ./gradlew assembleRelease --no-daemon
 
-      - name: Package APKs and checksums
+      - name: Package APK and checksums
         run: |
           RELEASE_APK="VellumNovel-${TAG_NAME}.apk"
-          DEBUG_APK="VellumNovel-${TAG_NAME}-debug.apk"
           cp app/build/outputs/apk/release/app-release.apk "$RELEASE_APK"
-          cp app/build/outputs/apk/debug/app-debug.apk "$DEBUG_APK"
           APKSIGNER="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1)"
           if [ -z "$APKSIGNER" ]; then
             echo "::error::apksigner not found in ANDROID_HOME"
@@ -78,20 +73,19 @@ jobs:
             echo "::error::Release APK is signed with Android Debug certificate!"
             exit 1
           fi
-          sha256sum "$RELEASE_APK" "$DEBUG_APK" > SHA256SUMS.txt
-          ls -lh "$RELEASE_APK" "$DEBUG_APK" SHA256SUMS.txt
+          sha256sum "$RELEASE_APK" > SHA256SUMS.txt
+          ls -lh "$RELEASE_APK" SHA256SUMS.txt
           cat SHA256SUMS.txt
 
-      - name: Upload APKs to GitHub Release
+      - name: Upload APK to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           RELEASE_APK="VellumNovel-${TAG_NAME}.apk"
-          DEBUG_APK="VellumNovel-${TAG_NAME}-debug.apk"
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
-            gh release upload "$TAG_NAME" "$RELEASE_APK" "$DEBUG_APK" SHA256SUMS.txt --clobber
+            gh release upload "$TAG_NAME" "$RELEASE_APK" SHA256SUMS.txt --clobber
           else
-            gh release create "$TAG_NAME" "$RELEASE_APK" "$DEBUG_APK" SHA256SUMS.txt \
+            gh release create "$TAG_NAME" "$RELEASE_APK" SHA256SUMS.txt \
               --title "VellumNovel ${TAG_NAME}" \
               --generate-notes
           fi
