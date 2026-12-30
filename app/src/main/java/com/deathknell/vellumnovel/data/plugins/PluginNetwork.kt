@@ -119,8 +119,9 @@ class PluginNetwork(
             override fun createSocket(host: InetAddress?, port: Int, from: InetAddress?, fromPort: Int) = throw PluginBlockedException(NOT_PUBLIC)
         })
         .addNetworkInterceptor { chain ->
-            val there = chain.connection()?.socket()?.inetAddress
-            if (there == null || !rules.allowsAddress(there)) throw PluginBlockedException(NOT_PUBLIC)
+            // A line that just closed has no address. That says nothing about where the link leads.
+            val there = chain.connection()?.socket()?.inetAddress ?: throw IOException("The connection closed")
+            if (!rules.allowsAddress(there)) throw PluginBlockedException(NOT_PUBLIC)
             chain.proceed(chain.request())
         }
         .connectTimeout(15, TimeUnit.SECONDS)
