@@ -653,6 +653,58 @@ class Run:
             raise Missing("; ".join(missed))
         return ", ".join(names)
 
+    def categories(self):
+        """Makes an NSFW category, sees it fill itself, and puts one more book in by hand."""
+        self.tab("more")
+        self.p.scroll_to(["text=NSFW sorting"])
+        self.p.tap(["text=NSFW sorting"])
+        n = self.p.scroll_to(["text=NSFW categories"])
+        self.p.tap_at(n.cx, n.cy)
+        self.p.tap(["text=New category"])
+        field = self.p.wait(["class=EditText"])
+        self.p.tap_at(field.cx, field.cy)
+        self.p.type("Lantern")
+        self.p.picture("new-category-dialog")
+        if not self.p.last.find(["text=lantern"]):
+            raise Failed("a new category does not look for its own name")
+        self.p.tap(["text=Make it"])
+        self.p.wait(["text=Lantern"])
+        self.p.pause(6)
+        self.p.picture("new-categories")
+        self.home()
+        self.tab("library")
+        self.p.tap(["text=NSFW"], area=(130, 320))
+        self.p.wait(["text=Harem"], area=(200, 420))
+        self.p.pause(1)
+        self.p.picture("new-library-nsfw")
+        first = self.p.wait(["text~chapter"], area=(420, 1300))
+        self.p.hold(first)
+        self.p.wait(["text=1 selected"])
+        self.p.tap(["text=Category"], area=(1300, 1612))
+        n = self.p.wait(["text=Harem"], area=(500, 1450))
+        self.p.tap_at(n.cx, n.cy)
+        self.p.pause(1)
+        self.p.picture("new-category-picker")
+        self.p.tap(["text=Done"])
+        self.p.tap(["text=Harem"], area=(200, 420))
+        self.p.pause(1.5)
+        self.p.picture("new-library-nsfw-harem")
+        self.p.tap(["text=NSFW"], area=(130, 320))  # off again
+        self.p.pause(1)
+        self.app.stop()
+        end = snapshot(self.app, self.out / "work" / "kinds")
+        t = end["tables"]
+        names = {str(k["id"]): k["name"] for k in t["nsfw_kinds"].values()}
+        inside = {}
+        for m in t["nsfw_kind_marks"].values():
+            if m["state"] in ("YES", "APP"):
+                inside.setdefault(names[str(m["kindId"])], []).append(m["state"])
+        self.app.start()
+        self.p.wait(TAB["library"], 30, BAR)
+        if "YES" not in inside.get("Harem", []):
+            raise Failed(f"the book put in by hand is not there: {inside}")
+        return ", ".join(f"{k} {len(v)}" for k, v in inside.items())
+
     def reader_pages(self):
         self.read(self.info["mega"], 60)
         self.p.picture("new-reader")
@@ -1016,6 +1068,7 @@ class Run:
             s(f"open {title}", self.open_after(title), 120)
         s("books from the five retired sites", self.retired, 300)
         s("a book that still needs its file", self.file_missing)
+        s("NSFW categories", self.categories, 240)
 
         if os.environ.get("PHONE_SHORT"):  # only: does this update keep a library?
             self.write_speed()

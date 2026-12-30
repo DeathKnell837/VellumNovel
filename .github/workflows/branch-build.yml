@@ -48,7 +48,10 @@ jobs:
 
   # Runs beside the build job, not after it: it makes its own release builds.
   phone:
-    if: contains(github.event.head_commit.message, '[phone]')
+    # [phone] runs everything, [phone short] only the update and what comes right after it.
+    if: contains(github.event.head_commit.message, '[phone')
+    env:
+      PHONE_SHORT: ${{ contains(github.event.head_commit.message, '[phone short]') && '1' || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 80
     steps:
