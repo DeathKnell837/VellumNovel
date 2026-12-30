@@ -22,3 +22,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "VellumNovel"
 include(":app")
+include(":jsengine")
