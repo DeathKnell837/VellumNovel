@@ -18,6 +18,7 @@ It is one person's own app, made for one phone and shared as open code.
 
 **NSFW sorting**
 - Looks through the text of your books on the phone and tells you which ones are NSFW. Nothing is sent anywhere.
+- Splits the NSFW books into categories you can rename, delete and add to, such as Harem or Romance. Say which words put a book in, or pick the books yourself. A book can be in several.
 - Your own answer always wins. You can blur or hide those covers and keep the books out of Recent and Discover.
 - How it decides, and how often it is wrong, is in [docs/content-sorting.md](docs/content-sorting.md).
 

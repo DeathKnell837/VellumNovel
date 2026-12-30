@@ -1,6 +1,6 @@
 # How NSFW sorting works, and how well
 
-The app sorts books into NSFW, Not NSFW and Not sure. It does this on the phone, offline.
+The app finds the NSFW books and says when it is Not sure. The others get no tag; below they are called Not NSFW. It does this on the phone, offline.
 
 NSFW means explicit sexual content, or a book that is offered as adult. Violence, gore, swearing, kissing, romance, a harem, or a scene that fades out are not NSFW.
 
@@ -84,3 +84,11 @@ Measured on the build computer with books of 1500 chapters, about 9,500 letters 
 Not measured on a phone. If a slow phone needs 10 to 15 times as long, the first look takes about a minute and the closer look 20 to 30 minutes, less when most books are shorter.
 
 The measuring scripts and texts are kept outside the repo.
+
+## NSFW categories
+
+Library shows the reader's own categories while NSFW is on. The app starts with seven (`FirstNsfwKinds`) and never puts one back that was deleted.
+
+A category fills itself from the words the reader sees on it. A book goes in when a word stands in its tags, name or description, unless "no", "not" or "without" stands right before it, or when up to 30 pieces from all over the book use it at least 6 times in at least 3 pieces. Words with fewer than four letters count only outside the text. "A few scenes" and "Mostly scenes" go by the share of those pieces with an explicit scene: 15% or less, 50% or more. These limits are chosen by hand and were not measured on real NSFW books.
+
+`nsfw_kind_marks` holds one row for each book and category: `YES` and `NO` are the reader's answers, `APP` and `MISS` what the app found. Only the last two are ever thrown away and looked up again. A book that loses its NSFW tag keeps its rows, so they are back when the tag is.

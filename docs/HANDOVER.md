@@ -1,6 +1,6 @@
 # VellumNovel: map for the next developer
 
-Written for 2.0.0 (`versionCode` 7). It says where things are and why they are that way. For what the app does, read the [README](../README.md).
+Written for 2.1.0 (`versionCode` 8). It says where things are and why they are that way. For what the app does, read the [README](../README.md).
 
 ## In short
 
@@ -29,6 +29,7 @@ Pages in `ui/screens/more/`:
 | Page | File |
 | --- | --- |
 | NSFW sorting and its review list | `ContentScreen.kt`, `ContentReviewScreen.kt` |
+| NSFW categories | `NsfwKindsScreen.kt`, and `KindSheets.kt` in the folder above |
 | Clean up | `CleanupScreen.kt` |
 | Backup | `BackupScreen.kt` |
 | My taste, already read | `TasteScreen.kt`, `AlreadyReadScreen.kt` |
@@ -47,7 +48,7 @@ House rules for screens: 20 dp margins, 48 dp or more to tap, no text under 12 s
 
 ## Data
 
-Room database, version 4, in `data/local/` (`Entities.kt`, `Daos.kt`, `VellumDatabase.kt`).
+Room database, version 5, in `data/local/` (`Entities.kt`, `Daos.kt`, `VellumDatabase.kt`).
 
 | Table | Holds |
 | --- | --- |
@@ -57,6 +58,7 @@ Room database, version 4, in `data/local/` (`Entities.kt`, `Daos.kt`, `VellumDat
 | `bookmarks`, `highlights` | With their notes |
 | `replace_rules` | The reader's word changes. No `novelId` means every book |
 | `content_ratings` | NSFW answers. `detected` is the app's, `userChoice` is the reader's and always wins |
+| `nsfw_kinds`, `nsfw_kind_marks` | The reader's NSFW categories, and which book is in which |
 | `read_titles` | Novels already read elsewhere, so Discover leaves them out |
 | `chapter_updates` | Chapters found after a novel was saved |
 | `reading_sessions` | Seconds, words and chapters, by day and book |
@@ -108,7 +110,7 @@ A zip, version 2, written and read one chapter at a time (`data/engine/BackupArc
 | `shelves.jsonl`, `books.jsonl` | One a line |
 | `chapters/00001.jsonl` and on | The chapters of one book, one a line |
 | `covers/` | Covers that came with books |
-| `marks.jsonl` | Bookmarks, highlights, word changes, NSFW answers, already read, reading time, feeds and own sources |
+| `marks.jsonl` | Bookmarks, highlights, word changes, NSFW answers and categories, already read, reading time, feeds and own sources |
 | `end.json` | Counts. If it is missing the file was cut short, and the app says so |
 
 `OldBackupReader.kt` still reads the single-file backups of 1.x. `LibraryRestorer.kt` can add a backup to the library or replace it. Passwords of feeds are left out. When you add a table or a setting that matters to the reader, add it here and to the round-trip test.
@@ -127,7 +129,7 @@ The test app (`assemblePreview`, id ends in `.test`) installs beside the real on
 
 1. Raise `versionCode` and `versionName` in `app/build.gradle.kts`, and update What's new in `AboutScreen.kt`.
 2. Try the test app on a phone. Then install the new version over the old one and see that the library is still there.
-3. Merge to `main`, then push a tag such as `v2.0.0`. `.github/workflows/release.yml` tests, signs and uploads the APK with checksums.
+3. Merge to `main`, then push a tag such as `v2.0.0`, or start "Release APK" on the Actions page with that tag (the box starts at `v1.0.0`, change it). `.github/workflows/release.yml` tests, signs and uploads the APK with checksums.
 
 The workflow needs these repository secrets: `VELLUM_KEYSTORE_BASE64`, `VELLUM_STORE_PASSWORD`, `VELLUM_KEY_ALIAS`, `VELLUM_KEY_PASSWORD`. Without the first two it stops, so it can't sign with a wrong key. If the key is ever lost, nobody can update the installed app in place, so its owner should keep a copy away from GitHub.
 
