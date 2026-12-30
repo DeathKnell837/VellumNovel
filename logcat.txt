@@ -1,0 +1,1 @@
+12-30 13:54:54.999 W/InputManager-JNI(  554): Input channel object 'f79d7b4 Splash Screen com.deathknell.vellumnovel (client)' was disposed without first being removed with the input manager!
