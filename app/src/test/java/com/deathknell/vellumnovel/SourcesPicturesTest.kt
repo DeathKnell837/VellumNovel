@@ -97,7 +97,7 @@ class SourcesPicturesTest : PictureTestBase() {
         val good = SourceStatus(SourceStatus.Mood.GOOD, "Works", "Checked 5 minutes ago")
         show { SheetBody("Royal Road") { SourceBody(container.sourceRegistry.royalRoad, good, false, true, {}, {}, {}, {}, { "" }) } }
         capture("sources_one")
-        show { SheetBody("Add a source") { AddSourceBody("lantern.example", { Result.failure(PlainException("That doesn't look like a web address. It should start with https://")) }, {}, {}, {}) } }
+        show { SheetBody("Add a source") { AddSourceBody("lantern.example", { _, _ -> Result.failure(PlainException("That doesn't look like a web address. It should start with https://")) }, {}, {}, {}) } }
         compose.onNodeWithText("Add").performClick()
         waitForText("look like a web address")
         capture("sources_add")

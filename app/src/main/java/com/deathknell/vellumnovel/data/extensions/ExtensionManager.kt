@@ -7,6 +7,8 @@ import com.deathknell.vellumnovel.data.network.PlainError
 import com.deathknell.vellumnovel.data.network.PlainException
 import com.deathknell.vellumnovel.data.network.ResilientHttpClient
 import com.deathknell.vellumnovel.data.sources.SourceRegistry
+import org.jsoup.Jsoup
+import com.deathknell.vellumnovel.data.sources.SourceTrial
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -137,24 +139,25 @@ class ExtensionManager(
         catalogDir?.let { File(it, "${repo.id}.json").delete() }
     }
 
+    /** The whole source, also when a list only holds the address of its file. */
+    private suspend fun resolveSpec(spec: VellumExtensionSpec): VellumExtensionSpec =
+        if (spec.isPointerOnly()) {
+            val raw = httpClient.getString(spec.specUrl, maxRetries = 1)
+            val remote = ExtensionRepoParser.decodeSpec(raw).getOrThrow()
+            remote.copy(
+                id = spec.normalizedId(),
+                name = remote.name.ifBlank { spec.name },
+                version = maxOf(remote.version, spec.version),
+                lang = remote.lang.ifBlank { spec.lang }
+            )
+        } else {
+            spec.copy(id = spec.normalizedId(), baseUrl = spec.normalizedBaseUrl())
+        }
+
     suspend fun installSpec(spec: VellumExtensionSpec, repoUrl: String = ""): Result<InstalledExtensionEntity> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val resolved = if (spec.isPointerOnly()) {
-                    val raw = httpClient.getString(spec.specUrl, maxRetries = 1)
-                    val remote = ExtensionRepoParser.decodeSpec(raw).getOrThrow()
-                    remote.copy(
-                        id = spec.normalizedId(),
-                        name = remote.name.ifBlank { spec.name },
-                        version = maxOf(remote.version, spec.version),
-                        lang = remote.lang.ifBlank { spec.lang }
-                    )
-                } else {
-                    spec.copy(
-                        id = spec.normalizedId(),
-                        baseUrl = spec.normalizedBaseUrl()
-                    )
-                }
+                val resolved = resolveSpec(spec)
                 if (resolved.name.isBlank() || resolved.baseUrl.isBlank()) throw PlainException(ExtensionRepoParser.NOT_A_SOURCE)
                 val now = System.currentTimeMillis()
                 val existing = database.installedExtensionDao().getById(resolved.id)
@@ -214,7 +217,7 @@ class ExtensionManager(
      * Adds whatever is at [rawUrl]: one source, a list to pick sources from, or a novel site the app
      * can read by itself.
      */
-    suspend fun addFromAddress(rawUrl: String): Result<AddedSource> = withContext(Dispatchers.IO) {
+    suspend fun addFromAddress(rawUrl: String, anyway: Boolean = false): Result<AddedSource> = withContext(Dispatchers.IO) {
         runCatching {
             val typed = rawUrl.trim()
             if ('.' !in typed || typed.any { it.isWhitespace() }) throw PlainException(NOT_AN_ADDRESS)
@@ -222,16 +225,52 @@ class ExtensionManager(
             val payload = httpClient.getString(url, sourceDisplayName = hostName(url), maxRetries = 1)
             if (payload.trimStart('\uFEFF', ' ', '\n', '\r').firstOrNull() in setOf('{', '[')) {
                 val index = ExtensionRepoParser.parseRepoPayload(payload, fallbackName = hostName(url)).getOrThrow()
-                if (index.sources.size == 1) AddedSource.One(installSpec(index.sources[0], url).getOrThrow().name)
+                if (index.sources.size == 1) tryAndAdd(resolveSpec(index.sources[0]), url, anyway)
                 else addRepo(url).getOrThrow().let { AddedSource.Several(it.id, it.name, it.sourceCount) }
             } else {
                 val (spec, _) = ExtensionPresets.autoDetectSpec(url, payload)
-                if (!testSpec(spec).success) {
-                    throw PlainException("The app can't find any novels on that page. If someone made a source file for this site, add that instead.")
-                }
-                AddedSource.One(installSpec(spec).getOrThrow().name)
+                val tracksOnly = SourceTrial.saysItOnlyTracks(Jsoup.parse(payload).body().text())
+                tryAndAdd(spec, "", anyway, guessed = true, tracksOnly = tracksOnly)
             }
         }
+    }
+
+    /**
+     * Reads the list, a novel, its chapters and one real chapter before a site is added. [guessed] is for a
+     * site the app worked out by itself: then a novel's page may show better where its chapters are.
+     */
+    private suspend fun tryAndAdd(
+        first: VellumExtensionSpec, listUrl: String, anyway: Boolean, guessed: Boolean = false, tracksOnly: Boolean = false
+    ): AddedSource {
+        var spec = first.copy(id = first.normalizedId(), baseUrl = first.normalizedBaseUrl())
+        var trial = SourceTrial.run(DynamicJsonSource(spec, httpClient))
+        if (guessed && !tracksOnly && !trial.trackingOnly && trial.failedAt == SourceTrial.Step.CHAPTERS) {
+            val better = betterFromNovel(spec)
+            if (better != null && better != spec) {
+                val again = SourceTrial.run(DynamicJsonSource(better, httpClient))
+                if (again.works || (again.failedAt ?: SourceTrial.Step.LIST) > SourceTrial.Step.CHAPTERS) {
+                    spec = better
+                    trial = again
+                }
+            }
+        }
+        if (tracksOnly && trial.failedAt != SourceTrial.Step.LIST) trial = trial.copy(failedAt = SourceTrial.Step.CHAPTERS, trackingOnly = true)
+        if (trial.failedAt == SourceTrial.Step.LIST && trial.error == null) {
+            throw PlainException("The app can't find any novels on that page. If someone made a source file for this site, add that instead.")
+        }
+        if (trial.failedAt == SourceTrial.Step.LIST) trial.error?.let { throw it }
+        if (!trial.works && !anyway) return AddedSource.Doubtful(spec.name, trial)
+        val saved = installSpec(spec, listUrl).getOrThrow()
+        sourceRegistry.keepTrial(saved.id, saved.name, trial)
+        return AddedSource.One(saved.name, trial)
+    }
+
+    private suspend fun betterFromNovel(spec: VellumExtensionSpec): VellumExtensionSpec? = try {
+        DynamicJsonSource(spec, httpClient).browse(1).firstOrNull()?.sourceUrl?.let { page ->
+            ExtensionPresets.autoDetectFromNovelPage(page, httpClient.getString(page, maxRetries = 1, headers = spec.headers), spec).first
+        }
+    } catch (e: java.io.IOException) {
+        null
     }
 
     fun exportSpecJson(entity: InstalledExtensionEntity): String =
@@ -329,6 +368,9 @@ class ExtensionManager(
 
 /** What adding an address brought in. */
 sealed interface AddedSource {
-    data class One(val name: String) : AddedSource
+    data class One(val name: String, val trial: SourceTrial? = null) : AddedSource
+
+    /** Nothing was added yet: a part of the site didn't work, and the reader decides. */
+    data class Doubtful(val name: String, val trial: SourceTrial) : AddedSource
     data class Several(val listId: Long, val name: String, val count: Int) : AddedSource
 }

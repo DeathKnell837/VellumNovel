@@ -39,6 +39,15 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.deathknell.vellumnovel.AppContainer
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.RemoveCircleOutline
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
+import com.deathknell.vellumnovel.data.sources.SourceTrial
 import com.deathknell.vellumnovel.data.extensions.AddedSource
 import com.deathknell.vellumnovel.data.extensions.VellumExtensionSpec
 import com.deathknell.vellumnovel.data.local.CustomFeedEntity
@@ -108,6 +117,7 @@ internal fun SourceBody(
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (source.meta.description.isNotBlank()) HelpText(source.meta.description)
             StatusLine(status, busy)
+            if (!busy && status.detail.isNotEmpty()) HelpText(status.detail)
         }
         GroupCard {
             if (on) {
@@ -116,7 +126,7 @@ internal fun SourceBody(
             }
             ListRow(
                 title = "Check now",
-                subtitle = "See if the app can still read this site",
+                subtitle = "Tries the list, a novel, its chapters and a real chapter",
                 icon = Icons.Rounded.Refresh,
                 onClick = { if (!busy) onCheck() }
             )
@@ -264,7 +274,7 @@ internal fun SourceListBody(
 @Composable
 internal fun AddSourceSheet(
     startAddress: String,
-    onAdd: suspend (String) -> Result<AddedSource>,
+    onAdd: suspend (address: String, anyway: Boolean) -> Result<AddedSource>,
     onPickFile: () -> Unit,
     onOneAdded: (String) -> Unit,
     onListAdded: (Long) -> Unit,
@@ -276,7 +286,7 @@ internal fun AddSourceSheet(
 @Composable
 internal fun AddSourceBody(
     startAddress: String,
-    onAdd: suspend (String) -> Result<AddedSource>,
+    onAdd: suspend (address: String, anyway: Boolean) -> Result<AddedSource>,
     onPickFile: () -> Unit,
     onOneAdded: (String) -> Unit,
     onListAdded: (Long) -> Unit
@@ -285,28 +295,40 @@ internal fun AddSourceBody(
     var address by rememberSaveable { mutableStateOf(startAddress) }
     var busy by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
+    var doubt by remember { mutableStateOf<AddedSource.Doubtful?>(null) }
+    fun add(anyway: Boolean) {
+        busy = true
+        problem = null
+        scope.launch {
+            onAdd(address, anyway).onSuccess {
+                when (it) {
+                    is AddedSource.One -> onOneAdded(it.name)
+                    is AddedSource.Several -> onListAdded(it.listId)
+                    is AddedSource.Doubtful -> doubt = it
+                }
+            }.onFailure { problem = PlainError.of(it) }
+            busy = false
+        }
+    }
     SheetColumn {
         HelpText("Paste the address of a source file. The address of a free novel site often works too.")
-        Field("Web address", address, { address = it; problem = null }, KeyboardType.Uri, placeholder = "https://")
+        Field("Web address", address, { address = it; problem = null; doubt = null }, KeyboardType.Uri, placeholder = "https://")
         problem?.let { Notice(text = it, isError = true) }
-        MainButton(
-            text = if (busy) "Looking at it" else "Add",
-            enabled = !busy && address.isNotBlank(),
-            onClick = {
-                busy = true
-                problem = null
-                scope.launch {
-                    onAdd(address).onSuccess {
-                        when (it) {
-                            is AddedSource.One -> onOneAdded(it.name)
-                            is AddedSource.Several -> onListAdded(it.listId)
-                        }
-                    }.onFailure { problem = PlainError.of(it) }
-                    busy = false
-                }
-            },
-            modifier = Modifier.fillMaxWidth()
-        )
+        doubt?.let { TrialResult(it) }
+        if (doubt == null || busy) {
+            MainButton(
+                text = if (busy) "Trying a novel and a chapter" else "Add",
+                enabled = !busy && address.isNotBlank(),
+                onClick = { add(anyway = false) },
+                modifier = Modifier.fillMaxWidth()
+            )
+        } else {
+            SecondButton(
+                text = if (doubt?.trial?.trackingOnly == true) "Add it for tracking only" else "Add it anyway",
+                onClick = { add(anyway = true) },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
         GroupCard {
             ListRow(
                 title = "Pick a file on this phone",
@@ -318,6 +340,40 @@ internal fun AddSourceBody(
         HelpText("Only add sites that share novels with their writers' okay.")
     }
 
+}
+
+/** What worked on a site and what didn't, one line for each part. */
+@Composable
+internal fun TrialResult(found: AddedSource.Doubtful) {
+    val trial = found.trial
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            if (trial.trackingOnly) "${found.name}: tracking only" else "${found.name}: not everything works",
+            style = MaterialTheme.typography.titleMedium
+        )
+        HelpText(trial.inWords())
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SourceTrial.Step.entries.forEach { step ->
+                val name = when (step) {
+                    SourceTrial.Step.LIST -> "List of novels"
+                    SourceTrial.Step.BOOK -> "A novel's page"
+                    SourceTrial.Step.CHAPTERS -> "Its chapters"
+                    SourceTrial.Step.TEXT -> "A chapter to read"
+                }
+                val at = trial.failedAt ?: SourceTrial.Step.CHAPTERS
+                val (icon, tint, word) = when {
+                    step < at -> Triple(Icons.Rounded.CheckCircle, MaterialTheme.colorScheme.primary, "works")
+                    step == at -> Triple(Icons.Rounded.ErrorOutline, MaterialTheme.colorScheme.error, "doesn't work")
+                    else -> Triple(Icons.Rounded.RemoveCircleOutline, MaterialTheme.colorScheme.onSurfaceVariant, "not tried")
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text("$name $word", style = MaterialTheme.typography.bodyLarge)
+                }
+            }
+        }
+    }
 }
 
 internal data class FeedDraft(val catalog: Boolean, val address: String, val name: String, val user: String, val password: String)

@@ -3,11 +3,13 @@ package com.deathknell.vellumnovel.data.extensions
 import com.deathknell.vellumnovel.data.local.ChapterEntity
 import com.deathknell.vellumnovel.data.local.NovelEntity
 import com.deathknell.vellumnovel.data.network.ResilientHttpClient
+import com.deathknell.vellumnovel.data.network.SiteAnswerException
 import com.deathknell.vellumnovel.data.sources.NovelSource
 import com.deathknell.vellumnovel.data.sources.RemoteChapterRef
 import com.deathknell.vellumnovel.data.sources.RemoteNovelDetails
 import com.deathknell.vellumnovel.data.sources.SourceFilterOption
 import com.deathknell.vellumnovel.data.sources.SourceMeta
+import com.deathknell.vellumnovel.data.sources.SourceTrial
 import com.deathknell.vellumnovel.data.sources.WebArticleExtractor
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
@@ -160,7 +162,9 @@ class DynamicJsonSource(
             doc
         }
 
-        val rawChapters = parseChapters(chapterDoc)
+        val rawChapters = parseChapters(chapterDoc).ifEmpty { laterChapters(doc, targetUrl) }
+            // A link back to the novel's own page isn't a chapter.
+            .filter { (_, link) -> link.substringBefore('#').trimEnd('/') != targetUrl.substringBefore('#').trimEnd('/') }
         val ordered = if (spec.reverseChapters) rawChapters.reversed() else rawChapters
         val indexed = ordered.mapIndexed { idx, (chTitle, chUrl) ->
             RemoteChapterRef(index = idx, title = chTitle, sourceUrl = chUrl)
@@ -177,7 +181,28 @@ class DynamicJsonSource(
             totalChapters = maxOf(indexed.size, novel.totalChapters),
             sourceUrl = targetUrl
         )
-        return RemoteNovelDetails(novel = updatedNovel, chapters = indexed)
+        return RemoteNovelDetails(
+            novel = updatedNovel, chapters = indexed,
+            trackingOnly = SourceTrial.saysItOnlyTracks(doc.body().text())
+        )
+    }
+
+    /** Many WordPress novel sites send the chapter list a moment after the page. This asks for it the way the page does. */
+    private suspend fun laterChapters(doc: org.jsoup.nodes.Document, novelUrl: String): List<Pair<String, String>> {
+        if (doc.selectFirst("#manga-chapters-holder, .wp-manga-chapter, body.wp-manga-page, div[id^=manga-chapters]") == null) return emptyList()
+        val html = try {
+            httpClient.postForm(
+                url = novelUrl.substringBefore('?').trimEnd('/') + "/ajax/chapters/",
+                formFields = emptyMap(),
+                sourceId = meta.id,
+                sourceDisplayName = meta.displayName,
+                headers = spec.headers + mapOf("X-Requested-With" to "XMLHttpRequest", "Referer" to novelUrl),
+                checkUrl = novelUrl
+            )
+        } catch (e: SiteAnswerException) {
+            return emptyList()
+        }
+        return parseChapters(Jsoup.parse(html, novelUrl))
     }
 
     override suspend fun fetchChapterRaw(novel: NovelEntity, chapter: ChapterEntity): String {
