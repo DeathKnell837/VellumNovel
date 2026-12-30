@@ -1,0 +1,67 @@
+> Task :jsengine:compileJava UP-TO-DATE
+> Task :jsengine:processResources NO-SOURCE
+> Task :jsengine:classes UP-TO-DATE
+> Task :jsengine:jar UP-TO-DATE
+> Task :app:buildKotlinToolingMetadata
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:preBuild UP-TO-DATE
+> Task :app:prePreviewBuild UP-TO-DATE
+> Task :app:generatePreviewBuildConfig FROM-CACHE
+> Task :app:generatePreviewResValues FROM-CACHE
+> Task :app:checkPreviewAarMetadata
+> Task :app:mapPreviewSourceSetPaths
+> Task :app:generatePreviewResources FROM-CACHE
+> Task :app:mergePreviewResources FROM-CACHE
+> Task :app:packagePreviewResources FROM-CACHE
+> Task :app:parsePreviewLocalResources FROM-CACHE
+> Task :app:createPreviewCompatibleScreenManifests
+> Task :app:extractDeepLinksPreview FROM-CACHE
+> Task :app:processPreviewMainManifest FROM-CACHE
+> Task :app:processPreviewManifest FROM-CACHE
+> Task :app:processPreviewManifestForPackage FROM-CACHE
+> Task :app:processPreviewResources FROM-CACHE
+> Task :app:kspPreviewKotlin FROM-CACHE
+> Task :app:compilePreviewKotlin FROM-CACHE
+> Task :app:javaPreCompilePreview FROM-CACHE
+> Task :app:compilePreviewJavaWithJavac FROM-CACHE
+> Task :app:extractProguardFiles
+> Task :app:generatePreviewLintVitalReportModel
+> Task :app:lintVitalAnalyzePreview FROM-CACHE
+> Task :app:mergePreviewJniLibFolders
+> Task :app:mergePreviewNativeLibs
+> Task :app:checkPreviewDuplicateClasses
+> Task :app:mergePreviewGeneratedProguardFiles
+> Task :app:processPreviewJavaRes
+> Task :app:mergePreviewArtProfile
+
+> Task :app:stripPreviewDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so, libdatastore_shared_counter.so, libquickjs.so.
+
+> Task :app:expandPreviewArtProfileWildcards FROM-CACHE
+> Task :app:extractPreviewNativeSymbolTables FROM-CACHE
+> Task :app:mergePreviewNativeDebugMetadata NO-SOURCE
+> Task :app:mergePreviewStartupProfile
+> Task :app:mergePreviewShaders
+> Task :app:compilePreviewShaders NO-SOURCE
+> Task :app:generatePreviewAssets UP-TO-DATE
+> Task :app:mergePreviewAssets
+> Task :app:compressPreviewAssets FROM-CACHE
+> Task :app:extractPreviewVersionControlInfo
+> Task :app:optimizePreviewResources FROM-CACHE
+> Task :app:collectPreviewDependencies
+> Task :app:sdkPreviewDependencyData
+> Task :app:validateSigningPreview
+> Task :app:writePreviewAppMetadata
+> Task :app:writePreviewSigningConfigVersions
+> Task :app:mergePreviewJavaResource
+> Task :app:minifyPreviewWithR8 FROM-CACHE
+> Task :app:compilePreviewArtProfile FROM-CACHE
+> Task :app:packagePreview
+> Task :app:createPreviewApkListingFileRedirect
+> Task :app:lintVitalReportPreview
+> Task :app:lintVitalPreview
+> Task :app:assemblePreview
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1798639341228.json
+
+BUILD SUCCESSFUL in 5s
+51 actionable tasks: 27 executed, 22 from cache, 2 up-to-date
