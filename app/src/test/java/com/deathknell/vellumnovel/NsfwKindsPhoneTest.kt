@@ -79,7 +79,7 @@ class NsfwKindsPhoneTest {
         kinds.put(listOf("b"), idOf("Harem"), false)
         kinds.put(listOf("b"), idOf("Dark"), true)
         kinds.keepFilled(flowOf(true))
-        withTimeout(30_000) { while (db.nsfwKindDao().getMarksOf("b").size < FirstNsfwKinds.all.size) delay(50) }
+        withTimeout(30_000) { while (listOf("a", "b").any { db.nsfwKindDao().getMarksOf(it).size < FirstNsfwKinds.all.size }) delay(50) }
         assertEquals(listOf("Harem", "GL"), namesOf("a"))
         assertEquals("taken out by hand", listOf("Dark"), namesOf("b"))
         assertEquals("only NSFW books", emptyList<String>(), namesOf("clean"))

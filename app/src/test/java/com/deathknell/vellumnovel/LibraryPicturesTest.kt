@@ -16,6 +16,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
@@ -156,11 +157,11 @@ class LibraryPicturesTest : PictureTestBase() {
         }
         showLibrary()
         waitForText("Continue reading")
-        compose.onAllNodes(hasText("NSFW") and hasClickAction())[0].performClick()
+        compose.onAllNodes(hasText("NSFW") and isSelectable())[0].performClick()
         waitForText("Harem")
         settle(1_500L)
         capture("library-nsfw")
-        compose.onAllNodes(hasText("Harem") and hasClickAction())[0].performClick()
+        compose.onAllNodes(hasText("Harem") and isSelectable())[0].performClick()
         settle(1_000L)
         capture("library-nsfw-harem")
         showLibrary(AppThemeMode.entries.first { !it.isDark }, fontScale = 1.3f)
@@ -255,7 +256,7 @@ class LibraryPicturesTest : PictureTestBase() {
         val now = System.currentTimeMillis()
         runBlocking {
             val db = container.database
-            db.novelDao().upsertAll(listOf(1, 3, 20, 30, 55, 200).mapIndexed { i, hours ->
+            db.novelDao().upsertAll(listOf(0, 3, 20, 30, 55, 200).mapIndexed { i, hours ->
                 DemoLibrary.novel(i).copy(
                     title = if (i == 1) DemoLibrary.title(1) + " and the Unreasonably Long Road Back to the City Under the Lake" else DemoLibrary.title(i),
                     lastReadAt = now - hours * 3_600_000L, lastReadChapterIndex = 10 * i, sourceId = if (i > 3) "royalroad" else "local"

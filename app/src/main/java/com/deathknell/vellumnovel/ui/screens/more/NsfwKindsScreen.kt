@@ -53,6 +53,7 @@ fun NsfwKindsScreen(container: AppContainer, onBack: () -> Unit, onMessage: (Str
         item(key = "about") {
             HelpText("They split up your NSFW books in Library. Tap one to change its name or what goes in. The arrow moves it up.")
         }
+        item(key = "new") { MainButton("New category", { making = true }, Modifier.fillMaxWidth(), icon = Icons.Rounded.Add) }
         if (kinds.isNotEmpty()) item(key = "kinds") {
             GroupCard {
                 kinds.forEachIndexed { i, kind ->
@@ -75,7 +76,6 @@ fun NsfwKindsScreen(container: AppContainer, onBack: () -> Unit, onMessage: (Str
                 }
             }
         }
-        item(key = "new") { MainButton("New category", { making = true }, Modifier.fillMaxWidth(), icon = Icons.Rounded.Add) }
         if (kinds.any { it.fillsItself }) item(key = "again") {
             GroupCard {
                 ListRow(
@@ -125,5 +125,5 @@ private fun whatGoesIn(kind: NsfwKindEntity): String = when {
     kind.rule == NsfwKindEntity.FEW -> "a few explicit chapters"
     kind.rule == NsfwKindEntity.MANY -> "explicit in half or more"
     kind.words.isBlank() -> "filled by you"
-    else -> kind.words
+    else -> kind.words.split(", ").let { all -> all.take(2).joinToString(", ") + if (all.size > 2) " and ${all.size - 2} more" else "" }
 }
