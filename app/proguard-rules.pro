@@ -39,3 +39,6 @@
 
 # Coroutines
 -dontwarn kotlinx.coroutines.**
+
+# The script engine for added plugins looks these up by name. Its own rules keep the rest.
+-keep class kotlin.Unit { *; }
