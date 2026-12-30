@@ -94,7 +94,7 @@ class NsfwKindsPhoneTest {
         withTimeout(30_000) { while ("Rain" in namesOf("c") || "Rain" !in namesOf("a")) delay(50) }
         assertEquals(listOf("Dark"), namesOf("b").filter { it != "Rain" })
         kinds.findAgain()
-        withTimeout(30_000) { while (namesOf("a") != listOf("Harem", "GL", "Rain")) delay(50) }
+        withTimeout(30_000) { while (namesOf("a") != listOf("Rain", "Harem", "GL")) delay(50) }
         assertEquals("NO", db.nsfwKindDao().getMarksOf("b").single { it.kindId == idOf("Harem") }.state)
 
         kinds.delete(vampires)
