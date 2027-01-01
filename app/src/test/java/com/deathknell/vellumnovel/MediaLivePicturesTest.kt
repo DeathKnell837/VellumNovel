@@ -51,8 +51,12 @@ class MediaLivePicturesTest : PictureTestBase() {
                 continue
             }
             val item = list.first()
-            val parts = runCatching { media.parts(item) }.getOrElse { line("${s.id}: ${list.size} items, parts failed: ${it.message}"); failed += s.id; continue }
-            val opened = runCatching { media.open(item, parts.first()) }.getOrElse { line("${s.id}: open failed: ${it.message}"); failed += s.id; continue }
+            val partsTry = runCatching { media.parts(item) }
+            val parts = partsTry.getOrNull()
+            if (parts.isNullOrEmpty()) { line("${s.id}: ${list.size} items, no parts: ${partsTry.exceptionOrNull()?.message}"); failed += s.id; continue }
+            val openTry = runCatching { media.open(item, parts.first()) }
+            val opened = openTry.getOrNull()
+            if (opened == null) { line("${s.id}: open failed: ${openTry.exceptionOrNull()?.message}"); failed += s.id; continue }
             val what = when (opened) {
                 is Playable.Pages -> "${opened.urls.size} pages, first ${opened.urls.firstOrNull()}"
                 is Playable.Video -> "video ${opened.url} subtitles ${opened.subtitles.size}"
