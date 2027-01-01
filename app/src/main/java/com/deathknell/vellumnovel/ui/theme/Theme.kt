@@ -140,7 +140,6 @@ private val VellumPaperScheme = lightColorScheme(
     errorContainer = Color(0xFFF9DEDC),
     onErrorContainer = Color(0xFF410E0B)
 )
-)
 
 private val SepiaTeaScheme = lightColorScheme(
     primary = Color(0xFF6B3E14),
