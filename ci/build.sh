@@ -25,6 +25,7 @@ for v in 13-robolectric-9030017-i7 15-robolectric-12650502-i7; do
   done
 done
 [ "$(ls "$repo"/*/*.jar 2>/dev/null | wc -l)" = 2 ] && touch out/robolectric.ok
+bash ci/media-check.sh || true
 run compile ./gradlew compileDebugKotlin compileDebugUnitTestKotlin --continue --stacktrace
 if [ $fail = 0 ]; then
   # Tests that hang would otherwise hide which one it was.
