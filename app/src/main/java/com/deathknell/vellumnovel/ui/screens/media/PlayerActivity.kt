@@ -382,6 +382,11 @@ private fun YouTubePlayer(
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             IconButton(onClick = onPrevious, enabled = hasPrevious) { Icon(Icons.Rounded.SkipPrevious, "Previous episode", tint = if (hasPrevious) Color.White else Color.Gray) }
             IconButton(onClick = onNext, enabled = hasNext) { Icon(Icons.Rounded.SkipNext, "Next episode", tint = if (hasNext) Color.White else Color.Gray) }
+            // Some channels don't let their videos play outside YouTube. Then the YouTube app plays it.
+            val context = androidx.compose.ui.platform.LocalContext.current
+            TextButton(onClick = {
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$videoId"))) }
+            }) { Text("Open in YouTube", color = Color.White) }
         }
         AndroidView(
             factory = { ctx ->

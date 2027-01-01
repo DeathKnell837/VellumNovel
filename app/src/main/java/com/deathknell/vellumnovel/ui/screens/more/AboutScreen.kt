@@ -40,15 +40,13 @@ private const val REPO = "https://github.com/DeathKnell837/VellumNovel"
 private const val APACHE = "https://www.apache.org/licenses/LICENSE-2.0"
 
 private val WHATS_NEW = listOf(
-    "Change source" to "Select many books in Library, or all of them, and move them to another source in one go. Also under More and Sources",
-    "Delete with files" to "Select books in Library, tap More, and delete them together with their files on the phone. It asks first",
-    "Notifications" to "They show how far downloads are and tell you when they are done, also when you leave the app",
-    "Fewer words on buttons" to "Search, pins and saved chapters are icons now",
-    "Updates in the app" to "It finds new versions by itself, and you install them here without going to GitHub",
-    "A Search button" to "It shows up as soon as you type or paste a title",
-    "See every site" to "A search says how many sites it checked. Tap that to see which are busy, done or not answering",
-    "Never show" to "Counts in searches too. Yaoi, BL and Boys Love are now one tag",
-    "Better order" to "The closest title comes first, then your pinned sites, and rows stay put while sites still answer"
+    "A Media tab" to "Manga, manhwa, anime and films next to your novels, from free sources that own or license them",
+    "Sources you switch" to "About ten for each kind under More and Media sources, each with its own switch",
+    "Repos by link" to "Add a list of sources by its link, the way plugin repos work for novels",
+    "A picture reader" to "One long strip for webtoons, or page by page, right to left for manga. Pinch or double tap to zoom",
+    "A video player" to "Full screen, subtitles, speed, a small window when you leave, brightness and volume by sliding",
+    "Continue and Saved" to "Pick up where you stopped in a series, a chapter or a film",
+    "Downloads" to "Free-licence films can be kept on the phone and play without internet"
 )
 
 /** How the app itself stands, and the button that brings a newer one. */
@@ -90,7 +88,8 @@ private val PARTS = listOf(
     Part("Coil", "Coil Contributors"),
     Part("quickjs-kt", "dokar3"),
     Part("QuickJS and the plugin helpers", "Fabrice Bellard, Charlie Gordon, cheerio and others", asset = true),
-    Part("jsoup", "Jonathan Hedley", apache = false)
+    Part("jsoup", "Jonathan Hedley", apache = false),
+    Part("Media3 ExoPlayer", "The Android Open Source Project")
 )
 
 private const val JSOUP_LICENCE = """The MIT License
@@ -143,7 +142,7 @@ fun AboutScreen(onBack: () -> Unit, onMessage: (String) -> Unit, care: CareCente
                 GroupCard {
                     ListRow("Source code", subtitle = "The whole app is open to read on GitHub", onClick = { open(REPO) })
                 }
-                HelpText("The novels on every site belong to their writers, and each site has its own rules. Word meanings come from dictionaryapi.dev, and missing covers and authors from Open Library.")
+                HelpText("The novels, comics, series and films on every site belong to their makers, and each site has its own rules. Pepper&Carrot is by David Revoy, CC BY 4.0. The Blender films are by Blender Studio, CC BY. Word meanings come from dictionaryapi.dev, and missing covers and authors from Open Library.")
             }
         }
         item(key = "parts") {

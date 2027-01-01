@@ -32,6 +32,14 @@ It is one person's own app, made for one phone and shared as open code.
 - Looks through the sources for what you like and leaves out what you don't.
 - Can look for new chapters of the online novels in your library.
 
+**Media: manga, manhwa, anime and films**
+- A Media tab with about ten sources for each kind, each with its own switch under More > Media sources.
+- Only sources that publish the work themselves, hold a licence, or share it under a free licence. No copy sites.
+- Pepper&Carrot, Blender's open films, old public domain films and Prelinger's films play or read right in the app. Official YouTube channels play in YouTube's own player. Other services open their own site inside the app.
+- A picture reader with a long strip for webtoons, pages, right to left and zoom, and a video player with subtitles, speed, a small window, and brightness and volume by sliding.
+- Search across all kinds, Continue and Saved, and downloads of free-licence films.
+- More sources can be added by the link of a repo file. The app's own list is [repos/media.json](repos/media.json) and shows the form. A repo only lists sources; it can't add code.
+
 **Looking after it**
 - Changes the source of many or all books in one go, also of restored ones, and brings your place and notes along.
 - Notifications show how far downloads and moves are, and tell you when they are done.
