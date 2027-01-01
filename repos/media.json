@@ -1,7 +1,7 @@
 {
   "name": "VellumNovel official and open sources",
   "version": 1,
-  "about": "Sources whose owners publish the work themselves, hold a licence, or share it under a free licence. No copy sites.",
+  "about": "Only sources that are free to read or watch all the way, ads allowed. MANGA Plus and WEBTOON sell some chapters, so they start switched off.",
   "sources": [
     {
       "id": "mangaplus",
@@ -9,63 +9,8 @@
       "kind": "manga",
       "type": "site",
       "url": "https://mangaplus.shueisha.co.jp/updates",
-      "note": "Shueisha's own site. First 3 and newest 3 chapters free. Not in Japan, China or Korea."
-    },
-    {
-      "id": "comikey",
-      "name": "Comikey",
-      "kind": "manga",
-      "type": "site",
-      "url": "https://comikey.com/",
-      "note": "Licensed manga and manhwa. Many chapters free, some open after an ad."
-    },
-    {
-      "id": "mangaup",
-      "name": "Manga UP! Global",
-      "kind": "manga",
-      "type": "site",
-      "url": "https://global.manga-up.com/",
-      "note": "Square Enix's own site. Free chapters with daily points."
-    },
-    {
-      "id": "inkr",
-      "name": "INKR",
-      "kind": "manga",
-      "type": "site",
-      "url": "https://comics.inkr.com/",
-      "note": "Licensed manga and comics with free chapters."
-    },
-    {
-      "id": "omoi",
-      "name": "Omoi",
-      "kind": "manga",
-      "type": "site",
-      "url": "https://omoi.com/",
-      "note": "Licensed manga, once called Azuki. Some chapters free."
-    },
-    {
-      "id": "mangaplaza",
-      "name": "MangaPlaza",
-      "kind": "manga",
-      "type": "site",
-      "url": "https://mangaplaza.com/",
-      "note": "Licensed manga, with free first chapters and previews."
-    },
-    {
-      "id": "bookwalker",
-      "name": "BOOK☆WALKER",
-      "kind": "manga",
-      "type": "site",
-      "url": "https://bookwalker.com/",
-      "note": "Kadokawa's store. Free first volumes and samples."
-    },
-    {
-      "id": "globalcomix",
-      "name": "GlobalComix",
-      "kind": "manga",
-      "type": "site",
-      "url": "https://globalcomix.com/",
-      "note": "Comics and manga published by their makers. Many are free."
+      "note": "Shueisha's own site. First 3 and newest 3 chapters free; the rest needs its paid plan. Off unless you switch it on.",
+      "onByDefault": false
     },
     {
       "id": "peppercarrot",
@@ -90,8 +35,9 @@
       "kind": "manhwa",
       "type": "site",
       "url": "https://www.webtoons.com/en/originals",
-      "note": "Naver's own site. Most episodes free, newest ones open later.",
-      "searchUrl": "https://www.webtoons.com/en/search?keyword={q}"
+      "note": "Naver's own site. Most episodes free; the newest cost coins. Off unless you switch it on.",
+      "searchUrl": "https://www.webtoons.com/en/search?keyword={q}",
+      "onByDefault": false
     },
     {
       "id": "webtoon-canvas",
@@ -101,60 +47,6 @@
       "url": "https://www.webtoons.com/en/canvas",
       "note": "Comics posted by their makers on WEBTOON. Free.",
       "searchUrl": "https://www.webtoons.com/en/search?keyword={q}"
-    },
-    {
-      "id": "tapas",
-      "name": "Tapas",
-      "kind": "manhwa",
-      "type": "site",
-      "url": "https://tapas.io/",
-      "note": "Free episodes and wait-for-free. Reports say it closes on March 31, 2027.",
-      "searchUrl": "https://tapas.io/search?q={q}"
-    },
-    {
-      "id": "tappytoon",
-      "name": "Tappytoon",
-      "kind": "manhwa",
-      "type": "site",
-      "url": "https://www.tappytoon.com/en",
-      "note": "Licensed Korean webtoons. Some episodes free."
-    },
-    {
-      "id": "lezhin",
-      "name": "Lezhin Comics",
-      "kind": "manhwa",
-      "type": "site",
-      "url": "https://www.lezhinus.com/en",
-      "note": "Licensed webtoons. Free episodes on some series; most cost coins.",
-      "onByDefault": false
-    },
-    {
-      "id": "pocketcomics",
-      "name": "Pocket Comics",
-      "kind": "manhwa",
-      "type": "site",
-      "url": "https://www.pocketcomics.com/",
-      "note": "Comico's site. Free episodes and wait-for-free."
-    },
-    {
-      "id": "naver",
-      "name": "Naver Webtoon (Korean)",
-      "kind": "manhwa",
-      "type": "site",
-      "url": "https://comic.naver.com/webtoon",
-      "note": "The Korean original site. Free, in Korean.",
-      "lang": "ko",
-      "onByDefault": false
-    },
-    {
-      "id": "kakaopage",
-      "name": "KakaoPage (Korean)",
-      "kind": "manhwa",
-      "type": "site",
-      "url": "https://page.kakao.com/",
-      "note": "Korean site. Free episodes and wait-for-free, in Korean.",
-      "lang": "ko",
-      "onByDefault": false
     },
     {
       "id": "muse-asia",
@@ -174,15 +66,6 @@
       "note": "Muse's channel for the Philippines, with Tagalog dubs.",
       "channelId": "UC6sKhWSlPSWIh6e4ukisDHQ",
       "lang": "tl"
-    },
-    {
-      "id": "ani-one",
-      "name": "Ani-One Asia",
-      "kind": "anime",
-      "type": "youtube",
-      "url": "https://www.youtube.com/c/AniOneAsia",
-      "note": "Licensed anime, free with ads. Some episodes only for paid members.",
-      "channelId": "UC0wNSTMWIL3qaorLx0jie6A"
     },
     {
       "id": "gundam",
@@ -210,31 +93,6 @@
       "url": "https://www.youtube.com/@TencentVideoAnimation",
       "note": "Chinese animation (donghua) from Tencent, free.",
       "channelId": "UCdpiId0eJGnnIvfhpbJIM1w"
-    },
-    {
-      "id": "bilibili",
-      "name": "Bilibili (bilibili.tv)",
-      "kind": "anime",
-      "type": "site",
-      "url": "https://www.bilibili.tv/en/anime",
-      "note": "Licensed anime for Southeast Asia. Many shows free."
-    },
-    {
-      "id": "crunchyroll",
-      "name": "Crunchyroll",
-      "kind": "anime",
-      "type": "site",
-      "url": "https://www.crunchyroll.com/",
-      "note": "Some shows free with ads where Crunchyroll offers that."
-    },
-    {
-      "id": "iq-anime",
-      "name": "iQIYI",
-      "kind": "anime",
-      "type": "site",
-      "url": "https://www.iq.com/",
-      "note": "Licensed shows and anime, free with ads on part of it.",
-      "onByDefault": false
     },
     {
       "id": "blender",
@@ -298,22 +156,6 @@
       "type": "site",
       "url": "https://www.viddsee.com/",
       "note": "Short films from Asia, free."
-    },
-    {
-      "id": "plex",
-      "name": "Plex free films",
-      "kind": "movie",
-      "type": "site",
-      "url": "https://watch.plex.tv/",
-      "note": "Films free with ads. What plays depends on the country."
-    },
-    {
-      "id": "viu",
-      "name": "Viu",
-      "kind": "movie",
-      "type": "site",
-      "url": "https://www.viu.com/ott/ph/en",
-      "note": "Korean and Asian dramas and films. Part of it free with ads in the Philippines."
     },
     {
       "id": "viddsee-yt",

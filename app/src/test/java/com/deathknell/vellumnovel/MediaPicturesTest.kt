@@ -212,6 +212,12 @@ class MediaPicturesTest : PictureTestBase() {
         val repo = MediaCenter.parseRepo(text)!!
         assertTrue(repo.sources.size >= 20)
         assertTrue(repo.sources.count { it.mature } == 2)
+        val starterText = java.io.File("../repos/starter.json").takeIf { it.exists() }?.readText() ?: java.io.File("repos/starter.json").readText()
+        val starter = MediaCenter.parseRepo(starterText)!!
+        assertTrue("every starter source is usable", starter.sources.size == 5 && MediaCenter.whyNotRepo(starterText) == null)
+        assertTrue(MediaCenter.whyNotRepo("""[{"name":"Tachiyomi: X","pkg":"eu.kanade.x","apk":"x.apk"}]""")!!.contains("Tachiyomi"))
+        assertTrue(MediaCenter.whyNotRepo("<html></html>")!!.contains("Raw"))
+        assertTrue(MediaCenter.whyNotRepo("""{"name":"x"}""")!!.contains("sources"))
         val bad = MediaCenter.parseRepo("""{"name":"x","sources":[{"id":"a","name":"A","kind":"manga","type":"script","url":"https://a"},{"id":"b","name":"B","kind":"manga","type":"site","url":"http://b"}]}""")!!
         assertTrue("unknown types and plain http are left out", bad.sources.isEmpty())
         assertTrue(MediaCenter.rawGitHub("https://github.com/a/b/blob/main/repos/media.json") == "https://raw.githubusercontent.com/a/b/main/repos/media.json")

@@ -16,6 +16,10 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -148,7 +152,8 @@ class MediaCenter(
     // Repos added by link.
 
     sealed interface RepoAnswer {
-        data class Added(val name: String, val count: Int) : RepoAnswer
+        /** [leftOut] names each source that was skipped, with why. */
+        data class Added(val name: String, val count: Int, val leftOut: List<String> = emptyList()) : RepoAnswer
         data class Failed(val reason: String) : RepoAnswer
     }
 
@@ -164,10 +169,15 @@ class MediaCenter(
                 body.string().take(MAX_REPO_BYTES)
             }
         }.getOrElse { return@withContext RepoAnswer.Failed(it.message ?: "Could not open the link") }
-        val repo = parseRepo(text) ?: return@withContext RepoAnswer.Failed("This is not a media repo file. It needs a name and a list of sources.")
-        if (repo.sources.isEmpty()) return@withContext RepoAnswer.Failed("The repo has no source this app can use")
+        whyNotRepo(text)?.let { return@withContext RepoAnswer.Failed(it) }
+        val all = runCatching { json.decodeFromString(MediaRepoFile.serializer(), text) }.getOrElse {
+            return@withContext RepoAnswer.Failed("A source in the file is written wrongly: " + (it.message ?: "").lineSequence().first().take(160))
+        }
+        val leftOut = all.sources.mapNotNull { src -> whyNotSource(src)?.let { "${src.name.ifBlank { src.id.ifBlank { "A source" } }} $it" } }
+        val repo = parseRepo(text) ?: return@withContext RepoAnswer.Failed("The repo needs a \"name\".")
+        if (repo.sources.isEmpty()) return@withContext RepoAnswer.Failed("No source in the repo can be used. " + leftOut.take(3).joinToString(". ") + ".")
         store.settings { s -> s.copy(repos = s.repos + AddedMediaRepo(url, repo.name, repo.sources, System.currentTimeMillis())) }
-        RepoAnswer.Added(repo.name, repo.sources.size)
+        RepoAnswer.Added(repo.name, repo.sources.size, leftOut)
     }
 
     fun removeRepo(url: String) = store.settings { s ->
@@ -232,11 +242,47 @@ class MediaCenter(
         /** Keeps only sources the app knows how to open, on https pages. */
         fun parseRepo(text: String): MediaRepoFile? = runCatching {
             val repo = json.decodeFromString(MediaRepoFile.serializer(), text)
-            repo.copy(sources = repo.sources.filter { s ->
-                s.id.isNotBlank() && s.name.isNotBlank() && s.type in MediaSourceInfo.TYPES && s.mediaKind != null &&
-                    s.url.startsWith("https://") && (s.searchUrl.isBlank() || s.searchUrl.startsWith("https://"))
-            }.take(300))
+            repo.copy(sources = repo.sources.filter { whyNotSource(it) == null }.take(300))
         }.getOrNull()?.takeIf { it.name.isNotBlank() }
+
+        /** Why one source of a repo can't be used, in plain words, or null when it can. */
+        fun whyNotSource(s: MediaSourceInfo): String? = when {
+            s.id.isBlank() -> "has no \"id\""
+            s.name.isBlank() -> "has no \"name\""
+            s.type !in MediaSourceInfo.TYPES -> "has the type \"${s.type}\"; it has to be one of ${MediaSourceInfo.TYPES.joinToString(", ")}"
+            s.mediaKind == null -> "has the kind \"${s.kind}\"; it has to be manga, manhwa, anime or movie"
+            !s.url.startsWith("https://") -> "needs a \"url\" that starts with https://"
+            s.searchUrl.isNotBlank() && !s.searchUrl.startsWith("https://") -> "needs a \"searchUrl\" that starts with https://"
+            s.type == MediaSourceInfo.TYPE_YOUTUBE && !s.channelId.startsWith("UC") -> "needs the channel's \"channelId\", which starts with UC"
+            s.type == MediaSourceInfo.TYPE_COMMONS && s.query.isBlank() -> "needs a \"query\" with the Commons category name"
+            else -> null
+        }
+
+        /**
+         * Why a file is not a repo for this app, in words that say what to fix, or null when it looks like one.
+         * Extension lists of other reader apps are named as such, since those hold app code, not sources.
+         */
+        fun whyNotRepo(text: String): String? {
+            val t = text.trimStart()
+            if (t.isEmpty()) return "The link gave an empty file."
+            if (t.startsWith("<")) return "The link opens a web page, not a repo file. On GitHub, open the file and copy its Raw link."
+            val root = runCatching { Json.parseToJsonElement(t) }.getOrNull()
+                ?: return "The file is not JSON, so it can't be read as a repo. Look for a missing comma, bracket or quote."
+            if (root is JsonArray) {
+                val first = root.firstOrNull() as? JsonObject
+                if (first != null && ("pkg" in first || "apk" in first)) {
+                    return "This is a Tachiyomi, Mihon or Aniyomi extension list. Those lists hold add-on apps for other readers, which can't run here. " +
+                        "A repo for VellumNovel is one file with a \"name\" and a \"sources\" list, like the starter repo."
+                }
+                return "The file is a list. A repo starts with { and has a \"name\" and a \"sources\" list."
+            }
+            val o = root as? JsonObject ?: return "A repo starts with { and has a \"name\" and a \"sources\" list."
+            if ((o["name"] as? JsonPrimitive)?.contentOrNull.isNullOrBlank()) return "The repo has no \"name\"."
+            val list = o["sources"] ?: return "The repo has no \"sources\" list."
+            if (list !is JsonArray) return "\"sources\" has to be a list, written in [ ]."
+            if (list.isEmpty()) return "The repo's \"sources\" list is empty."
+            return null
+        }
 
         /** A github.com file link opens as its raw file. */
         fun rawGitHub(url: String): String {

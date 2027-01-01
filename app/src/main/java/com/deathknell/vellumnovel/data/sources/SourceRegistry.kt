@@ -58,6 +58,7 @@ class SourceRegistry(
 ) {
     val scribbleHub = ScribbleHubSource(httpClient)
     val royalRoad = RoyalRoadSource(httpClient)
+    /** Kept only so older tests and checks can still reach it. Not offered: WebNovel sells chapters. */
     val webNovel = WebNovelSource(httpClient)
     val rssSerial = RssSerialSource(httpClient) { customFeedDao.getEnabledOnce() }
     val opds = OpdsSource(httpClient) { customFeedDao.getEnabledOnce() }
@@ -65,7 +66,7 @@ class SourceRegistry(
     val gutenberg: GutenbergSource? = GutenbergSource.CONTACT.ifBlank { null }?.let { GutenbergSource(httpClient, it) }
 
     /** The sites the app reads by itself. */
-    val sites: List<NovelSource> = listOfNotNull(royalRoad, scribbleHub, webNovel, gutenberg)
+    val sites: List<NovelSource> = listOfNotNull(royalRoad, scribbleHub, gutenberg)
 
     /** The sites plus the two kinds of feeds, which only show something once the reader added one. */
     val builtInSources: List<NovelSource> = sites + listOf(rssSerial, opds)
@@ -148,7 +149,6 @@ class SourceRegistry(
         val builtIn = when {
             lower.contains("scribblehub.com/series/") || lower.contains("scribblehub.com/read/") -> "scribblehub"
             lower.contains("royalroad.com/fiction/") -> "royalroad"
-            lower.contains("webnovel.com/book/") -> "webnovel"
             gutenberg != null && GutenbergSource.PAGE.containsMatchIn(trimmed) -> gutenberg.meta.id
             lower.startsWith("http") && (lower.contains(".xml") || lower.contains("/feed") || lower.contains("/rss")) -> "rss_serial"
             else -> null

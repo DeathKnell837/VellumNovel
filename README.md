@@ -110,3 +110,5 @@ The pictures land in `app/build/pictures`.
 ## Licence
 
 MIT. The libraries it is built with are listed in the app under More, About.
+
+To make your own repo for Comics and Watch, copy `repos/starter.json` and follow `repos/STARTER.md`.

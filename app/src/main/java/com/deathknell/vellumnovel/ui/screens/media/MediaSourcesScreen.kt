@@ -13,6 +13,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,6 +39,7 @@ import com.deathknell.vellumnovel.ui.components.ListRow
 import com.deathknell.vellumnovel.ui.components.MainButton
 import com.deathknell.vellumnovel.ui.components.RowDivider
 import com.deathknell.vellumnovel.ui.components.SecondButton
+import com.deathknell.vellumnovel.ui.components.Notice
 import com.deathknell.vellumnovel.ui.components.SectionTitle
 import com.deathknell.vellumnovel.ui.components.SwitchRow
 import kotlinx.coroutines.launch
@@ -52,6 +55,9 @@ private fun MediaSourceInfo.line(repo: String?): String = listOfNotNull(
     repo?.let { "From $it" }
 ).joinToString(" · ")
 
+/** A repo to copy and change. It shows one source of each type the app reads. */
+const val STARTER_REPO = "https://raw.githubusercontent.com/DeathKnell837/VellumNovel/main/repos/starter.json"
+
 /** Every media source with its switch, the repos, and the optional YouTube key. */
 @Composable
 fun MediaSourcesScreen(center: MediaCenter, onBack: () -> Unit, onMessage: (String) -> Unit) {
@@ -62,6 +68,7 @@ fun MediaSourcesScreen(center: MediaCenter, onBack: () -> Unit, onMessage: (Stri
     var key by rememberSaveable { mutableStateOf(state.settings.youtubeKey) }
     val scope = rememberCoroutineScope()
     var askingAge by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
     val mature = state.settings.showMature
 
     if (askingAge) {
@@ -87,28 +94,7 @@ fun MediaSourcesScreen(center: MediaCenter, onBack: () -> Unit, onMessage: (Stri
                 )
             }
         }
-        MediaKind.entries.forEach { kind ->
-            val list = rows.filter { it.info.mediaKind == kind }
-            if (list.isEmpty()) return@forEach
-            item { SectionTitle("${kind.section.label} · ${kind.label} · ${list.count { it.on }} of ${list.size} on") }
-            item {
-                GroupCard {
-                    list.forEachIndexed { i, row ->
-                        if (i > 0) RowDivider()
-                        val locked = row.info.mature && !mature
-                        SwitchRow(
-                            title = if (row.info.mature) "${row.info.name} · 18+" else row.info.name,
-                            subtitle = if (locked) "Switch on 18+ above to use it" else row.info.line(row.fromRepo),
-                            checked = row.on,
-                            enabled = !locked,
-                            onCheckedChange = { center.setOn(row.info.id, it) }
-                        )
-                    }
-                }
-            }
-        }
-
-        item { SectionTitle("Repos") }
+        item { SectionTitle("Repos: add sources by link") }
         item {
             GroupCard {
                 ListRow(title = center.builtInName, subtitle = "Comes with the app", icon = Icons.Rounded.Inventory2)
@@ -130,7 +116,7 @@ fun MediaSourcesScreen(center: MediaCenter, onBack: () -> Unit, onMessage: (Stri
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
-                    value = link, onValueChange = { link = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    value = link, onValueChange = { link = it; problem = null }, modifier = Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text("Repo link") }, placeholder = { Text("https://…/media.json") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
                 )
@@ -138,13 +124,40 @@ fun MediaSourcesScreen(center: MediaCenter, onBack: () -> Unit, onMessage: (Stri
                     adding = true
                     scope.launch {
                         when (val r = center.addRepo(link)) {
-                            is MediaCenter.RepoAnswer.Added -> { onMessage("Added ${r.name}, ${r.count} sources"); link = "" }
-                            is MediaCenter.RepoAnswer.Failed -> onMessage(r.reason)
+                            is MediaCenter.RepoAnswer.Added -> {
+                                onMessage("Added ${r.name}, ${r.count} sources" + if (r.leftOut.isEmpty()) "" else ". Left out: " + r.leftOut.take(2).joinToString("; "))
+                                link = ""
+                            }
+                            is MediaCenter.RepoAnswer.Failed -> problem = r.reason
                         }
                         adding = false
                     }
                 }, modifier = Modifier.fillMaxWidth())
-                HelpText("A repo is a list of sources in the same form as this app's own list, which is in the app's code under repos/media.json. It only lists sources; it can't add code to the app.")
+                problem?.let { Notice(title = "That link can't be added", text = it, isError = true) }
+                HelpText("A repo is one file that lists sources, in the same form as the app's own list. To make your own, copy the starter repo below, change it on your GitHub, and paste its Raw link here.")
+                SelectionContainer { Text(STARTER_REPO, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
+                SecondButton("Add the starter repo", onClick = { link = STARTER_REPO }, modifier = Modifier.fillMaxWidth())
+            }
+        }
+
+        MediaKind.entries.forEach { kind ->
+            val list = rows.filter { it.info.mediaKind == kind }
+            if (list.isEmpty()) return@forEach
+            item { SectionTitle("${kind.section.label} · ${kind.label} · ${list.count { it.on }} of ${list.size} on") }
+            item {
+                GroupCard {
+                    list.forEachIndexed { i, row ->
+                        if (i > 0) RowDivider()
+                        val locked = row.info.mature && !mature
+                        SwitchRow(
+                            title = if (row.info.mature) "${row.info.name} · 18+" else row.info.name,
+                            subtitle = if (locked) "Switch on 18+ above to use it" else row.info.line(row.fromRepo),
+                            checked = row.on,
+                            enabled = !locked,
+                            onCheckedChange = { center.setOn(row.info.id, it) }
+                        )
+                    }
+                }
             }
         }
 

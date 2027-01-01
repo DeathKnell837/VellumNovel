@@ -16,6 +16,8 @@ object SourceNames {
 
     /** Came with older versions. Books saved from them still open, and nothing new is fetched. */
     val RETIRED = mapOf(
+        // Taken out in 2.5: most of its chapters cost coins. Books from it keep what was read and saved.
+        "webnovel" to "WebNovel",
         "tapas" to "Tapas",
         "spacebattles" to "SpaceBattles",
         "inkitt" to "Inkitt",

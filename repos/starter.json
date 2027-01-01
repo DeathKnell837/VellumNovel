@@ -1,0 +1,52 @@
+{
+  "name": "My VellumNovel repo",
+  "version": 1,
+  "about": "A starter repo. Change the name, then add, change or take out sources. Each source has a type the app already knows how to read.",
+  "sources": [
+    {
+      "id": "my-comicbookplus",
+      "name": "Comic Book Plus (my copy)",
+      "kind": "manga",
+      "type": "site",
+      "url": "https://comicbookplus.com/",
+      "note": "Old comics that are public domain, free to read. Western comics, not Japanese manga."
+    },
+    {
+      "id": "my-peppercarrot",
+      "name": "Pepper&Carrot (my copy)",
+      "kind": "manga",
+      "type": "peppercarrot",
+      "url": "https://www.peppercarrot.com/en/",
+      "note": "A free webcomic by David Revoy. Reads right here.",
+      "licence": "CC BY 4.0"
+    },
+    {
+      "id": "my-gundam",
+      "name": "Gundam Info (my copy)",
+      "kind": "anime",
+      "type": "youtube",
+      "url": "https://www.youtube.com/@GundamInfo",
+      "note": "Bandai Namco's own channel. Whole Gundam series for set times.",
+      "channelId": "UCejtUitnpnf8Be-v5NuDSLw"
+    },
+    {
+      "id": "my-silent-1920s",
+      "name": "Silent films of the 1920s",
+      "kind": "movie",
+      "type": "archive",
+      "url": "https://archive.org/details/feature_films",
+      "note": "Internet Archive films from 1920 to 1929. Only items marked public domain or Creative Commons show.",
+      "query": "collection:(feature_films) AND year:[1920 TO 1929]"
+    },
+    {
+      "id": "my-blender",
+      "name": "Blender films (my copy)",
+      "kind": "movie",
+      "type": "commons",
+      "url": "https://studio.blender.org/films/",
+      "note": "17 short films by the Blender Studio, as Wikimedia Commons keeps them. Free to watch, keep and share.",
+      "query": "Blender movies",
+      "licence": "CC BY"
+    }
+  ]
+}

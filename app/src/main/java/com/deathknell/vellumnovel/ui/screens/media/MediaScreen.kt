@@ -181,6 +181,8 @@ fun MediaScreen(
         wide {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(on, key = { it.id }) { s -> Pill(if (s.mature) "${s.name} · 18+" else s.name, selected = s.id == source?.id, onClick = { picked = s.id }) }
+                // Your own repos are added on the sources page, so the way there sits right after the sources.
+                item(key = "add repo") { Pill("+ Add by repo link", selected = false, onClick = onOpenSources) }
             }
         }
         if (source != null && source.opensSiteOnly) {
