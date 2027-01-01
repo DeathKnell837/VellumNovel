@@ -14,6 +14,15 @@ import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.ui.platform.LocalContext
+import com.deathknell.vellumnovel.data.media.MediaKind
+import com.deathknell.vellumnovel.ui.screens.media.MediaItemScreen
+import com.deathknell.vellumnovel.ui.screens.media.MediaScreen
+import com.deathknell.vellumnovel.ui.screens.media.MediaSourcesScreen
+import com.deathknell.vellumnovel.ui.screens.media.PictureReaderScreen
+import com.deathknell.vellumnovel.ui.screens.media.PlayerActivity
+import com.deathknell.vellumnovel.ui.screens.media.SiteScreen
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -88,6 +97,7 @@ private val tabs = listOf(
     NavTab(Routes.LIBRARY, "Library", Icons.AutoMirrored.Rounded.LibraryBooks),
     NavTab(Routes.DISCOVER, "Discover", Icons.Rounded.Explore),
     NavTab(Routes.RECENT, "Recent", Icons.Rounded.History),
+    NavTab(Routes.MEDIA, "Media", Icons.Rounded.VideoLibrary),
     NavTab(Routes.MORE, "More", Icons.Rounded.MoreHoriz)
 )
 
@@ -139,6 +149,13 @@ fun VellumNavGraph(
     }
     val back: () -> Unit = { nav.popBackStack() }
     val openNovel: (String) -> Unit = { id -> nav.navigate(Routes.detail(id)) }
+    val context = LocalContext.current
+    // Pictures open in the reader here, videos on the player's own full screen.
+    val openMediaPart: (com.deathknell.vellumnovel.data.media.MediaItem, Int) -> Unit = { item, part ->
+        container.media.remember(listOf(item))
+        if (MediaKind.of(item.kind)?.isVideo == true) PlayerActivity.open(context, item, part)
+        else nav.navigate(Routes.mediaRead(item.key, part))
+    }
 
     // What a row on the More page or an answer on the Help page opens.
     val openPage: (String) -> Unit = { target ->
@@ -217,6 +234,47 @@ fun VellumNavGraph(
                                 onOpenLibrary = { nav.openTab(Routes.LIBRARY) }
                             )
                         }
+                        composable(Routes.MEDIA) {
+                            MediaScreen(
+                                center = container.media,
+                                onOpenItem = { item -> container.media.remember(listOf(item)); nav.navigate(Routes.mediaItem(item.key)) },
+                                onResume = { p -> openMediaPart(p.item, p.partIndex) },
+                                onOpenSite = { source, url -> nav.navigate(Routes.mediaSite(source.name, url)) },
+                                onOpenSources = { nav.navigate(Routes.MEDIA_SOURCES) }
+                            )
+                        }
+                        composable(Routes.MEDIA_ITEM, arguments = listOf(navArgument("key") { type = NavType.StringType })) { entry ->
+                            MediaItemScreen(
+                                center = container.media,
+                                itemKey = entry.arguments?.getString("key").orEmpty(),
+                                onBack = back,
+                                onOpenPart = { item, part -> openMediaPart(item, part) },
+                                onOpenPage = { url -> nav.navigate(Routes.mediaSite("Page", url)) },
+                                onMessage = message
+                            )
+                        }
+                        composable(
+                            Routes.MEDIA_READ,
+                            arguments = listOf(navArgument("key") { type = NavType.StringType }, navArgument("part") { type = NavType.IntType })
+                        ) { entry ->
+                            PictureReaderScreen(
+                                center = container.media,
+                                itemKey = entry.arguments?.getString("key").orEmpty(),
+                                startPart = entry.arguments?.getInt("part") ?: 0,
+                                onBack = back,
+                                onOpenPage = { url -> nav.navigate(Routes.mediaSite("Page", url)) }
+                            )
+                        }
+                        composable(
+                            Routes.MEDIA_SITE,
+                            arguments = listOf(
+                                navArgument("name") { type = NavType.StringType; defaultValue = "" },
+                                navArgument("url") { type = NavType.StringType; defaultValue = "" }
+                            )
+                        ) { entry ->
+                            SiteScreen(entry.arguments?.getString("name").orEmpty(), entry.arguments?.getString("url").orEmpty(), onClose = back)
+                        }
+                        composable(Routes.MEDIA_SOURCES) { MediaSourcesScreen(container.media, back, message) }
                         composable(Routes.MORE) {
                             MoreScreen(container, onOpen = openPage)
                         }
@@ -366,7 +424,7 @@ fun VellumNavGraph(
     }
 }
 
-/** Four tabs, each always with its name. */
+/** Five tabs, each always with its name. */
 @Composable
 internal fun VellumBottomBar(currentRoute: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
     NavigationBar(

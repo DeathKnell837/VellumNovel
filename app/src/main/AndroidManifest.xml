@@ -39,6 +39,18 @@
         android:networkSecurityConfig="@xml/network_security_config"
         android:enableOnBackInvokedCallback="true">
 
+        <!-- Anime and films: full screen, and a small window when you leave it. -->
+        <activity
+            android:name=".ui.screens.media.PlayerActivity"
+            android:exported="false"
+            android:theme="@style/Theme.VellumNovel"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.deathknell.vellumnovel.player"
+            android:autoRemoveFromRecents="true"
+            android:supportsPictureInPicture="true"
+            android:resizeableActivity="true"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden|keyboard" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

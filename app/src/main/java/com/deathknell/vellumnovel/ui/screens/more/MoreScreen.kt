@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Spellcheck
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.ThumbUpOffAlt
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -72,6 +73,9 @@ private fun groups(l: MoreLines): List<Pair<String, List<MoreItem>>> = listOf(
         MoreItem(Routes.TASTE, "My taste", "What Discover looks for and leaves out", Icons.Rounded.ThumbUpOffAlt),
         MoreItem(Routes.SOURCES, "Sources", l.sources, Icons.Rounded.Public, l.sourcesWait),
         MoreItem(Routes.UPDATE_CHECKS, "New chapter checks", l.checks, Icons.Rounded.NotificationsNone)
+    ),
+    "Manga, anime and films" to listOf(
+        MoreItem(Routes.MEDIA_SOURCES, "Media sources", "Switch sources on or off, add repos by link", Icons.Rounded.VideoLibrary)
     ),
     "Reading" to listOf(
         MoreItem(Routes.READING, "Reading settings", l.reading, Icons.AutoMirrored.Rounded.MenuBook),

@@ -134,6 +134,10 @@ class AppContainer(application: Application) {
 
     val care: CareCenter = CareCenter(application, database, preferencesStore, libraryRepository, localBookImporter, bulkImportCoordinator, appScope,
         pluginIds = { plugins.installed.value.mapTo(HashSet()) { it.sourceId } }, isMoving = { bulkMover.state.value.running || bookDeleter.state.value is DeleteState.Deleting })
+    /** Manga, manhwa, anime and films. Its own small file, apart from the novel library. */
+    val media: com.deathknell.vellumnovel.data.media.MediaCenter by lazy {
+        com.deathknell.vellumnovel.data.media.MediaCenter(application, appScope)
+    }
     val discover: DiscoverRepository by lazy {
         DiscoverRepository({ sourceRegistry.allSources }, application.cacheDir.resolve("discover"), appScope, sourceRegistry::byId, pins = { sourceRegistry.pins.value })
     }

@@ -1,0 +1,198 @@
+package com.deathknell.vellumnovel.ui.screens.media
+
+import android.app.Activity
+import android.view.WindowManager
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.SubcomposeAsyncImage
+import com.deathknell.vellumnovel.data.media.MediaCenter
+import com.deathknell.vellumnovel.data.media.MediaPart
+import com.deathknell.vellumnovel.data.media.Playable
+import com.deathknell.vellumnovel.data.media.StripMode
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.launch
+
+/** Reads picture chapters: one long strip for webtoons, or page by page, left to right or right to left. */
+@OptIn(ExperimentalFoundationApi::class, FlowPreview::class)
+@Composable
+fun PictureReaderScreen(center: MediaCenter, itemKey: String, startPart: Int, onBack: () -> Unit, onOpenPage: (String) -> Unit) {
+    val item = remember(itemKey) { center.item(itemKey) } ?: run { onBack(); return }
+    val settings by center.store.state.collectAsStateWithLifecycle()
+    val mode = runCatching { StripMode.valueOf(settings.settings.stripMode) }.getOrDefault(StripMode.STRIP)
+    val rtl = settings.settings.rightToLeft
+    var parts by remember { mutableStateOf<List<MediaPart>>(emptyList()) }
+    var partIndex by remember { mutableIntStateOf(startPart) }
+    var pages by remember { mutableStateOf<List<String>?>(null) }
+    var failed by remember { mutableStateOf<String?>(null) }
+    var bars by remember { mutableStateOf(true) }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+
+    DisposableEffect(settings.settings.keepScreenOn) {
+        val window = (context as? Activity)?.window
+        if (settings.settings.keepScreenOn) window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    }
+    BackHandler(onBack = onBack)
+
+    LaunchedEffect(partIndex) {
+        pages = null; failed = null
+        runCatching {
+            if (parts.isEmpty()) parts = center.parts(item)
+            val part = parts.getOrNull(partIndex) ?: error("This chapter is gone")
+            when (val p = center.open(item, part)) {
+                is Playable.Pages -> p.urls.ifEmpty { error("This chapter has no pages") }
+                is Playable.Web -> { onOpenPage(p.url); emptyList() }
+                else -> error("This is not a picture chapter")
+            }
+        }.onSuccess { pages = it }.onFailure { failed = it.message ?: "Could not open the chapter" }
+    }
+    val part = parts.getOrNull(partIndex)
+    val startPage = remember(partIndex) {
+        center.store.progressOf(item.key)?.takeIf { it.partIndex == partIndex }?.position?.toInt() ?: 0
+    }
+    fun keep(page: Int, count: Int) { part?.let { center.store.record(item, it, page.toLong(), count.toLong()) } }
+
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        val list = pages
+        when {
+            failed != null -> Text(failed.orEmpty(), color = Color.White, modifier = Modifier.align(Alignment.Center).padding(32.dp))
+            list == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+            mode == StripMode.STRIP -> {
+                val state = rememberLazyListState(initialFirstVisibleItemIndex = startPage.coerceIn(0, (list.size - 1).coerceAtLeast(0)))
+                LaunchedEffect(list) { snapshotFlow { state.firstVisibleItemIndex }.debounce(600).collect { keep(it, list.size) } }
+                LazyColumn(state = state, modifier = Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onTap = { bars = !bars }) }) {
+                    itemsIndexed(list, key = { i, u -> "$i$u" }) { _, url -> Picture(url, fit = ContentScale.FillWidth) }
+                    item { ChapterEnd(partIndex, parts.size, onNext = { partIndex++ }) }
+                }
+            }
+            else -> {
+                val pager = rememberPagerState(initialPage = startPage.coerceIn(0, (list.size - 1).coerceAtLeast(0)), pageCount = { list.size })
+                LaunchedEffect(list) { snapshotFlow { pager.currentPage }.debounce(400).collect { keep(it, list.size) } }
+                HorizontalPager(state = pager, reverseLayout = rtl, beyondViewportPageCount = 1, modifier = Modifier.fillMaxSize()) { i ->
+                    ZoomPicture(list[i], onTap = { bars = !bars })
+                }
+            }
+        }
+
+        AnimatedVisibility(bars, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
+            Row(
+                Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.72f)).statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White) }
+                Column(Modifier.weight(1f)) {
+                    Text(item.title, color = Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(part?.title.orEmpty(), color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                }
+            }
+        }
+        AnimatedVisibility(bars, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
+            Row(
+                Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.72f)).navigationBarsPadding().padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                IconButton(onClick = { if (partIndex > 0) partIndex-- }, enabled = partIndex > 0) { Icon(Icons.Rounded.SkipPrevious, "Previous chapter", tint = Color.White) }
+                FilterChip(selected = mode == StripMode.STRIP, onClick = { center.store.settings { it.copy(stripMode = StripMode.STRIP.name) } }, label = { Text("Strip") })
+                FilterChip(selected = mode == StripMode.PAGES, onClick = { center.store.settings { it.copy(stripMode = StripMode.PAGES.name) } }, label = { Text("Pages") })
+                FilterChip(selected = rtl, enabled = mode == StripMode.PAGES, onClick = { center.store.settings { it.copy(rightToLeft = !rtl) } }, label = { Text("Right to left") })
+                Box(Modifier.weight(1f))
+                IconButton(onClick = { if (partIndex < parts.size - 1) partIndex++ }, enabled = partIndex < parts.size - 1) { Icon(Icons.Rounded.SkipNext, "Next chapter", tint = Color.White) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Picture(url: String, fit: ContentScale) {
+    SubcomposeAsyncImage(
+        model = url,
+        contentDescription = null,
+        contentScale = fit,
+        modifier = Modifier.fillMaxWidth(),
+        loading = { Box(Modifier.fillMaxWidth().heightIn(min = 420.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } },
+        error = { Box(Modifier.fillMaxWidth().heightIn(min = 200.dp), contentAlignment = Alignment.Center) { Text("This page did not load", color = Color.White) } }
+    )
+}
+
+@Composable
+private fun ZoomPicture(url: String, onTap: () -> Unit) {
+    var scale by remember { mutableFloatStateOf(1f) }
+    var x by remember { mutableFloatStateOf(0f) }
+    var y by remember { mutableFloatStateOf(0f) }
+    val zoom = rememberTransformableState { z, pan, _ ->
+        scale = (scale * z).coerceIn(1f, 4f)
+        if (scale > 1f) { x += pan.x; y += pan.y } else { x = 0f; y = 0f }
+    }
+    Box(
+        Modifier.fillMaxSize()
+            .pointerInput(Unit) { detectTapGestures(onTap = { onTap() }, onDoubleTap = { if (scale > 1f) { scale = 1f; x = 0f; y = 0f } else scale = 2.2f }) }
+            .transformable(zoom, canPan = { scale > 1f }),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(Modifier.graphicsLayer(scaleX = scale, scaleY = scale, translationX = x, translationY = y)) { Picture(url, ContentScale.Fit) }
+    }
+}
+
+@Composable
+private fun ChapterEnd(index: Int, count: Int, onNext: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 40.dp, horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("End of the chapter", color = Color.White, style = MaterialTheme.typography.titleMedium)
+        if (index < count - 1) com.deathknell.vellumnovel.ui.components.MainButton("Next chapter", onNext)
+    }
+}
