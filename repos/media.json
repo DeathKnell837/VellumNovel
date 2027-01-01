@@ -237,6 +237,34 @@
       "onByDefault": false
     },
     {
+      "id": "blender",
+      "name": "Blender open movies",
+      "kind": "movie",
+      "type": "commons",
+      "url": "https://studio.blender.org/films/",
+      "note": "17 short films by the Blender Studio, as Wikimedia Commons keeps them. Free to watch, keep and share.",
+      "query": "Blender movies",
+      "licence": "CC BY"
+    },
+    {
+      "id": "filmrise",
+      "name": "FilmRise Movies",
+      "kind": "movie",
+      "type": "youtube",
+      "url": "https://www.youtube.com/@FilmRiseMovies",
+      "note": "A film company's own channel of full films.",
+      "channelId": "UC8IHAQMuiJdY6ALuhG7iU8Q"
+    },
+    {
+      "id": "regal",
+      "name": "Regal Entertainment",
+      "kind": "movie",
+      "type": "youtube",
+      "url": "https://www.youtube.com/@RegalEntertainment",
+      "note": "The Filipino studio's own channel.",
+      "channelId": "UCaVpiCmnVIu-A4vykSx1QFQ"
+    },
+    {
       "id": "archive-silent",
       "name": "Silent era films (Internet Archive)",
       "kind": "movie",
@@ -254,16 +282,6 @@
       "url": "https://archive.org/details/prelinger",
       "note": "Old short films collected by Rick Prelinger, free to use.",
       "query": "collection:(prelinger)"
-    },
-    {
-      "id": "blender",
-      "name": "Blender open movies",
-      "kind": "movie",
-      "type": "commons",
-      "url": "https://studio.blender.org/films/",
-      "note": "Short films by Blender Studio, free to watch and share.",
-      "query": "Blender Foundation open movies",
-      "licence": "CC BY"
     },
     {
       "id": "nfb",
@@ -296,24 +314,6 @@
       "type": "site",
       "url": "https://www.viu.com/ott/ph/en",
       "note": "Korean and Asian dramas and films. Part of it free with ads in the Philippines."
-    },
-    {
-      "id": "filmrise",
-      "name": "FilmRise Movies",
-      "kind": "movie",
-      "type": "youtube",
-      "url": "https://www.youtube.com/@FilmRiseMovies",
-      "note": "A film company's own channel of full films.",
-      "channelId": "UC8IHAQMuiJdY6ALuhG7iU8Q"
-    },
-    {
-      "id": "regal",
-      "name": "Regal Entertainment",
-      "kind": "movie",
-      "type": "youtube",
-      "url": "https://www.youtube.com/@RegalEntertainment",
-      "note": "The Filipino studio's own channel.",
-      "channelId": "UCaVpiCmnVIu-A4vykSx1QFQ"
     },
     {
       "id": "viddsee-yt",

@@ -122,7 +122,9 @@ data class MediaSettings(
     val youtubeKey: String = "",
     val stripMode: String = StripMode.STRIP.name,
     val rightToLeft: Boolean = false,
-    val keepScreenOn: Boolean = true
+    val keepScreenOn: Boolean = true,
+    /** The last page seen on each site source, so it can open there again. */
+    val siteLast: Map<String, String> = emptyMap()
 )
 
 @Serializable

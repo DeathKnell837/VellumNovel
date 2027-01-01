@@ -239,7 +239,7 @@ fun VellumNavGraph(
                                 center = container.media,
                                 onOpenItem = { item -> container.media.remember(listOf(item)); nav.navigate(Routes.mediaItem(item.key)) },
                                 onResume = { p -> openMediaPart(p.item, p.partIndex) },
-                                onOpenSite = { source, url -> nav.navigate(Routes.mediaSite(source.name, url)) },
+                                onOpenSite = { source, url -> nav.navigate(Routes.mediaSite(source.name, url, source.id)) },
                                 onOpenSources = { nav.navigate(Routes.MEDIA_SOURCES) }
                             )
                         }
@@ -269,10 +269,13 @@ fun VellumNavGraph(
                             Routes.MEDIA_SITE,
                             arguments = listOf(
                                 navArgument("name") { type = NavType.StringType; defaultValue = "" },
-                                navArgument("url") { type = NavType.StringType; defaultValue = "" }
+                                navArgument("url") { type = NavType.StringType; defaultValue = "" },
+                                navArgument("source") { type = NavType.StringType; defaultValue = "" }
                             )
                         ) { entry ->
-                            SiteScreen(entry.arguments?.getString("name").orEmpty(), entry.arguments?.getString("url").orEmpty(), onClose = back)
+                            val source = entry.arguments?.getString("source").orEmpty()
+                            SiteScreen(entry.arguments?.getString("name").orEmpty(), entry.arguments?.getString("url").orEmpty(), onClose = back,
+                                onVisited = { url -> if (source.isNotBlank()) container.media.store.settings { it.copy(siteLast = it.siteLast + (source to url)) } })
                         }
                         composable(Routes.MEDIA_SOURCES) { MediaSourcesScreen(container.media, back, message) }
                         composable(Routes.MORE) {

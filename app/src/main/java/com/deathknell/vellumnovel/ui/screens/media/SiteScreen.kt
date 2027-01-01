@@ -48,7 +48,7 @@ import androidx.compose.ui.viewinterop.AndroidView
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun SiteScreen(name: String, url: String, onClose: () -> Unit) {
+fun SiteScreen(name: String, url: String, onClose: () -> Unit, onVisited: (String) -> Unit = {}) {
     val context = LocalContext.current
     val home = remember(url) { Uri.parse(url).host.orEmpty().split(".").takeLast(2).joinToString(".") }
     var title by remember { mutableStateOf(name) }
@@ -94,7 +94,10 @@ fun SiteScreen(name: String, url: String, onClose: () -> Unit) {
                             return true
                         }
                         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) { canBack = view.canGoBack() }
-                        override fun onPageFinished(view: WebView, url: String?) { canBack = view.canGoBack() }
+                        override fun onPageFinished(view: WebView, url: String?) {
+                            canBack = view.canGoBack()
+                            if (url != null && url.startsWith("https://") && Uri.parse(url).host.orEmpty().let { it == home || it.endsWith(".$home") }) onVisited(url)
+                        }
                     }
                     webChromeClient = object : WebChromeClient() {
                         private var full: View? = null

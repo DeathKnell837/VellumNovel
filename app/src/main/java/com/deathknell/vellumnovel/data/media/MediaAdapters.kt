@@ -238,7 +238,7 @@ class PepperCarrotAdapter(override val info: MediaSourceInfo, private val http: 
     private val base = "https://www.peppercarrot.com/0_sources/"
     private val lang get() = info.lang.ifBlank { "en" }
     private val series = MediaItem(info.id, "peppercarrot", "Pepper&Carrot", info.kind,
-        cover = "${base}ep01_Potion-of-Flight/low-res/Pepper-and-Carrot_by-David-Revoy_E01.jpg",
+        cover = "${base}ep01_Potion-of-Flight/low-res/en_Pepper-and-Carrot_by-David-Revoy_E01P00.jpg",
         summary = "Pepper, a young witch, and her cat Carrot, in a world of magic and potions. By David Revoy.",
         licence = "CC BY 4.0", pageUrl = "https://www.peppercarrot.com/$lang/")
 
@@ -306,11 +306,17 @@ class CommonsAdapter(override val info: MediaSourceInfo, private val http: OkHtt
     override suspend fun parts(item: MediaItem) = listOf(MediaPart(item.id, "Play", 0))
 
     override suspend fun open(item: MediaItem, part: MediaPart): Playable {
-        val r = ask(listOf("titles" to "File:${item.id}"))
-        val ii = r.obj("query")?.obj("pages")?.values?.firstOrNull()?.jsonObject?.arr("imageinfo")?.firstOrNull()?.jsonObject ?: error("This film is gone")
-        val original = ii["url"].str()
-        val name = original.substringAfterLast('/')
-        val small = original.replace("/wikipedia/commons/", "/wikipedia/commons/transcoded/") + "/$name.720p.vp9.webm"
-        return Playable.Video(small, downloadable = true, fileName = name.substringBeforeLast('.') + ".720p.webm")
+        val url = "https://commons.wikimedia.org/w/api.php".toHttpUrl().newBuilder()
+            .addQueryParameter("action", "query").addQueryParameter("format", "json").addQueryParameter("titles", "File:${item.id}")
+            .addQueryParameter("prop", "videoinfo").addQueryParameter("viprop", "derivatives|url").build().toString()
+        val info = json.parseToJsonElement(http.text(url)).jsonObject.obj("query")?.obj("pages")?.values?.firstOrNull()?.jsonObject
+            ?.arr("videoinfo")?.firstOrNull()?.jsonObject ?: error("This film is gone")
+        // The phone's screen is 720 pixels high: the largest copy up to 720p, else the smallest one.
+        val copies = info.arr("derivatives").mapNotNull { it as? JsonObject }
+            .filter { it["src"].str().startsWith("https://") && it["type"].str().startsWith("video/webm") }
+            .map { it["src"].str() to (it["height"].str().toIntOrNull() ?: 0) }
+        val pick = copies.filter { it.second in 1..720 }.maxByOrNull { it.second } ?: copies.minByOrNull { it.second }
+        val src = pick?.first ?: info["url"].str().substringBefore('?')
+        return Playable.Video(src, downloadable = true, fileName = src.substringAfterLast('/'))
     }
 }

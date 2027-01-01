@@ -39,6 +39,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -117,7 +118,12 @@ fun MediaScreen(
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         full {
-            TabHeader("Media", subtitle = "Manga, manhwa, anime and films", modifier = Modifier.padding(start = 0.dp)) {
+            // The grid already keeps the page's side space, so the header is drawn that much wider.
+            TabHeader("Media", subtitle = "Manga, manhwa, anime and films", modifier = Modifier.layout { m, c ->
+                val side = Dimens.Page.roundToPx()
+                val p = m.measure(c.copy(minWidth = c.maxWidth + 2 * side, maxWidth = c.maxWidth + 2 * side))
+                layout(c.maxWidth, p.height) { p.place(-side, 0) }
+            }) {
                 IconButton(onClick = onOpenSources) { Icon(Icons.Rounded.Tune, contentDescription = "Media sources") }
             }
         }
@@ -192,7 +198,8 @@ fun MediaScreen(
         }
 
         if (source != null && source.opensSiteOnly) {
-            full { SiteCard(source) { onOpenSite(source, source.url) } }
+            val last = state.settings.siteLast[source.id]
+            full { SiteCard(source, last != null, onOpen = { onOpenSite(source, source.url) }, onGoOn = { onOpenSite(source, last ?: source.url) }) }
             return@LazyVerticalGrid
         }
         if (source != null && source.note.isNotBlank()) full { HelpText(source.note + if (source.licence.isNotBlank()) " " + source.licence + "." else "") }
@@ -219,18 +226,21 @@ fun MediaScreen(
 private fun LazyGridScope.full(content: @Composable () -> Unit) = item(span = { GridItemSpan(maxLineSpan) }) { content() }
 
 @Composable
-private fun SiteCard(source: MediaSourceInfo, onOpen: () -> Unit) {
+private fun SiteCard(source: MediaSourceInfo, wasThere: Boolean, onOpen: () -> Unit, onGoOn: () -> Unit) {
     GroupCard {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(source.name, style = MaterialTheme.typography.titleLarge)
             if (source.note.isNotBlank()) Text(source.note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
-                "It opens in ${source.name}'s own reader or player inside this app, with its own free chapters, episodes and ads.",
+                "It opens in its own reader or player inside this app, with its own free chapters, episodes and ads.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(4.dp))
-            MainButton("Open ${source.name}", onOpen, icon = Icons.Rounded.OpenInBrowser)
+            if (wasThere) {
+                MainButton("Go on where you were", onGoOn, icon = Icons.Rounded.OpenInBrowser)
+                SecondButton("Open its home page", onOpen)
+            } else MainButton("Open ${source.name}", onOpen, icon = Icons.Rounded.OpenInBrowser)
         }
     }
 }
