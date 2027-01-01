@@ -9,9 +9,17 @@ enum class MediaKind(val key: String, val label: String, val isVideo: Boolean) {
     ANIME("anime", "Anime", true),
     MOVIE("movie", "Movies", true);
 
+    val section: MediaSection get() = if (isVideo) MediaSection.WATCH else MediaSection.COMICS
+
     companion object {
         fun of(key: String): MediaKind? = entries.firstOrNull { it.key == key }
     }
+}
+
+/** Manga and manhwa are read the same way, anime and films are watched the same way, so each pair is one section. */
+enum class MediaSection(val label: String, val kinds: List<MediaKind>, val isVideo: Boolean) {
+    COMICS("Comics", listOf(MediaKind.MANGA, MediaKind.MANHWA), false),
+    WATCH("Watch", listOf(MediaKind.ANIME, MediaKind.MOVIE), true)
 }
 
 /**
@@ -39,7 +47,9 @@ data class MediaSourceInfo(
     val channelId: String = "",
     /** For site: a search page with {q} where the words go. */
     val searchUrl: String = "",
-    val onByDefault: Boolean = true
+    val onByDefault: Boolean = true,
+    /** Rated for grown-ups. Shown only once 18+ is switched on in Media sources. */
+    val mature: Boolean = false
 ) {
     val mediaKind: MediaKind? get() = MediaKind.of(kind)
     val opensSiteOnly: Boolean get() = type == TYPE_SITE
@@ -123,6 +133,8 @@ data class MediaSettings(
     val stripMode: String = StripMode.STRIP.name,
     val rightToLeft: Boolean = false,
     val keepScreenOn: Boolean = true,
+    /** 18+ titles. Off until someone says they are 18 or older. */
+    val showMature: Boolean = false,
     /** The last page seen on each site source, so it can open there again. */
     val siteLast: Map<String, String> = emptyMap()
 )

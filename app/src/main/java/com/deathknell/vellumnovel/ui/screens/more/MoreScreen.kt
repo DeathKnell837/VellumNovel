@@ -74,8 +74,8 @@ private fun groups(l: MoreLines): List<Pair<String, List<MoreItem>>> = listOf(
         MoreItem(Routes.SOURCES, "Sources", l.sources, Icons.Rounded.Public, l.sourcesWait),
         MoreItem(Routes.UPDATE_CHECKS, "New chapter checks", l.checks, Icons.Rounded.NotificationsNone)
     ),
-    "Manga, anime and films" to listOf(
-        MoreItem(Routes.MEDIA_SOURCES, "Media sources", "Switch sources on or off, add repos by link", Icons.Rounded.VideoLibrary)
+    "Comics and Watch" to listOf(
+        MoreItem(Routes.MEDIA_SOURCES, "Comics and Watch sources", "Switch sources on or off, 18+, repos by link", Icons.Rounded.VideoLibrary)
     ),
     "Reading" to listOf(
         MoreItem(Routes.READING, "Reading settings", l.reading, Icons.AutoMirrored.Rounded.MenuBook),

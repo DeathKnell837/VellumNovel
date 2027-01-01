@@ -40,13 +40,14 @@ private const val REPO = "https://github.com/DeathKnell837/VellumNovel"
 private const val APACHE = "https://www.apache.org/licenses/LICENSE-2.0"
 
 private val WHATS_NEW = listOf(
-    "A Media tab" to "Manga, manhwa, anime and films next to your novels, from free sources that own or license them",
-    "Sources you switch" to "About ten for each kind under More and Media sources, each with its own switch",
-    "Repos by link" to "Add a list of sources by its link, the way plugin repos work for novels",
+    "Three sections, one app" to "Novels, Comics (manga and manhwa) and Watch (anime and films), each on its own tab with the same search, Library and Browse",
+    "A look for each" to "Paper for novels, with the dark looks still in Appearance, Night Shelf for comics and Poster for shows and films",
+    "A new icon" to "An open book with a play mark, on the home screen, the start screen and notifications",
+    "Sources you switch" to "Free sources that own or license what they show, each with its own switch, plus repos by link",
+    "18+" to "Off until you say you are 18 or older. Two public domain film sources, hidden everywhere while it is off",
     "A picture reader" to "One long strip for webtoons, or page by page, right to left for manga. Pinch or double tap to zoom",
     "A video player" to "Full screen, subtitles, speed, a small window when you leave, brightness and volume by sliding",
-    "Continue and Saved" to "Pick up where you stopped in a series, a chapter or a film",
-    "Downloads" to "Free-licence films can be kept on the phone and play without internet"
+    "In your backup" to "Saved titles and where you stopped in Comics and Watch now go into the library backup"
 )
 
 /** How the app itself stands, and the button that brings a newer one. */

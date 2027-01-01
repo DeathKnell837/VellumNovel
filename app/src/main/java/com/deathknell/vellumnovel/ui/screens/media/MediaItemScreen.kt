@@ -81,9 +81,18 @@ fun MediaItemScreen(
             Icon(if (saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder, contentDescription = if (saved) "Saved" else "Save")
         }
     }) {
-        item {
+        // Poster look for shows and films: the picture across the page, the title under it.
+        if (kind.isVideo) item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                MediaCover(item, kind.coverRatio())
+                Text(item.title, style = MaterialTheme.typography.headlineSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold)
+                Text(listOfNotNull(source?.name, item.year.takeIf { it.isNotBlank() }, item.licence.takeIf { it.isNotBlank() }).joinToString(" · "),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (!kind.isVideo) item {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                MediaCover(item, kind.coverRatio(), modifier = Modifier.width(if (kind.isVideo) 160.dp else 118.dp))
+                MediaCover(item, kind.coverRatio(), modifier = Modifier.width(118.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(item.title, style = MaterialTheme.typography.titleLarge)
                     Text(source?.name ?: "", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

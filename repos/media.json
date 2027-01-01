@@ -324,6 +324,28 @@
       "note": "Viddsee's short films on YouTube.",
       "channelId": "UClQMNIPzABe5FqUrOO0yEiQ",
       "onByDefault": false
+    },
+    {
+      "id": "pd-horror",
+      "name": "Midnight horror classics",
+      "kind": "movie",
+      "type": "archive",
+      "url": "https://archive.org/details/feature_films",
+      "note": "18+. Horror films from 1959 to 1968 that are in the public domain, with violence and frightening scenes.",
+      "licence": "Public domain",
+      "query": "identifier:(night_of_the_living_dead_dvd OR CarnivalofSouls OR house_on_haunted_hill_ipod OR lastmanonearth-1964 OR TheBrainThatWouldntDie_165 OR The_Little_Shop_of_Horrors.mpeg)",
+      "mature": true
+    },
+    {
+      "id": "pd-noir",
+      "name": "Crime and noir classics",
+      "kind": "movie",
+      "type": "archive",
+      "url": "https://archive.org/details/feature_films",
+      "note": "18+. Crime films from 1945 to 1953 that are in the public domain, with murder and violence.",
+      "licence": "Public domain",
+      "query": "identifier:(ScarletStreet OR doa_1949 OR Detour OR Hitch_Hiker)",
+      "mature": true
     }
   ]
 }

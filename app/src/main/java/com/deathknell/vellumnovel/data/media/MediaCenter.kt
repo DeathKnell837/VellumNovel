@@ -55,18 +55,30 @@ class MediaCenter(
     private fun rows(settings: MediaSettings): List<MediaSourceRow> {
         val seen = HashSet<String>()
         val out = ArrayList<MediaSourceRow>()
-        builtIn.sources.forEach { s -> if (seen.add(s.id)) out += MediaSourceRow(s, settings.switched[s.id] ?: s.onByDefault, null) }
+        builtIn.sources.forEach { s -> if (seen.add(s.id)) out += MediaSourceRow(s, allowed(s, settings) && (settings.switched[s.id] ?: s.onByDefault), null) }
         settings.repos.forEach { repo ->
             repo.sources.forEach { s ->
                 val id = if (s.id in seen) "${Uri.parse(repo.url).host}:${s.id}" else s.id
                 if (seen.add(id)) {
                     val info = s.copy(id = id)
-                    out += MediaSourceRow(info, settings.switched[id] ?: info.onByDefault, repo.name)
+                    out += MediaSourceRow(info, allowed(info, settings) && (settings.switched[id] ?: info.onByDefault), repo.name)
                 }
             }
         }
         return out
     }
+
+    /** 18+ sources count as off, wherever they are listed, while 18+ is off. */
+    private fun allowed(info: MediaSourceInfo, settings: MediaSettings) = !info.mature || settings.showMature
+
+    /** Whether an item from history or Saved may be shown now. Titles from 18+ sources hide while 18+ is off. */
+    fun mayShow(item: MediaItem): Boolean {
+        val settings = store.state.value.settings
+        if (settings.showMature) return true
+        return sources.value.firstOrNull { it.info.id == item.sourceId }?.info?.mature != true
+    }
+
+    fun setShowMature(on: Boolean) = store.settings { it.copy(showMature = on) }
 
     fun source(id: String): MediaSourceInfo? = sources.value.firstOrNull { it.info.id == id }?.info
     fun onSources(kind: MediaKind): List<MediaSourceInfo> = sources.value.filter { it.on && it.info.mediaKind == kind }.map { it.info }

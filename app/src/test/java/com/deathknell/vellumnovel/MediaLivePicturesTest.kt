@@ -89,18 +89,24 @@ class MediaLivePicturesTest : PictureTestBase() {
         // The picture tests can't draw hardware pictures, so this test loads them the plain way.
         coil.Coil.setImageLoader(coil.ImageLoader.Builder(app).allowHardware(false).build())
         runBlocking { media.sources.value.map { it.info }.filter { !it.opensSiteOnly && it.type != MediaSourceInfo.TYPE_YOUTUBE }.forEach { runCatching { media.browse(it) } } }
-        show(Routes.MEDIA) { MediaScreen(media, {}, {}, { _, _ -> }, {}) }
+        show(Routes.WATCH) {
+            com.deathknell.vellumnovel.ui.theme.SectionTheme(com.deathknell.vellumnovel.ui.theme.Section.WATCH) {
+                androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
+                    MediaScreen(media, com.deathknell.vellumnovel.data.media.MediaSection.WATCH, {}, {}, { _, _ -> }, {}, startBrowsing = true)
+                }
+            }
+        }
         compose.onNode(hasText("Movies")).performClick()
         waitReal(6000)
-        capture("live_movies")
+        capture("live_watch")
 
         val pepper = media.cached("peppercarrot")!!.first()
-        show { MediaItemScreen(media, pepper.key, {}, { _, _ -> }, {}, {}) }
+        show { com.deathknell.vellumnovel.ui.theme.SectionTheme(com.deathknell.vellumnovel.ui.theme.Section.COMICS) { androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) { MediaItemScreen(media, pepper.key, {}, { _, _ -> }, {}, {}) } } }
         waitForText("Episode 1", 40_000)
         waitReal(4000)
         capture("live_pepper_item")
 
-        show { PictureReaderScreen(media, pepper.key, 0, {}, {}) }
+        show { com.deathknell.vellumnovel.ui.theme.SectionTheme(com.deathknell.vellumnovel.ui.theme.Section.COMICS) { androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) { PictureReaderScreen(media, pepper.key, 0, {}, {}) } } }
         waitReal(12_000)
         capture("live_reader_strip")
         media.store.settings { it.copy(stripMode = com.deathknell.vellumnovel.data.media.StripMode.PAGES.name) }
@@ -110,7 +116,7 @@ class MediaLivePicturesTest : PictureTestBase() {
 
         val film = media.cached("blender")?.firstOrNull()
         if (film != null) {
-            show { MediaItemScreen(media, film.key, {}, { _, _ -> }, {}, {}) }
+            show { com.deathknell.vellumnovel.ui.theme.SectionTheme(com.deathknell.vellumnovel.ui.theme.Section.WATCH) { androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) { MediaItemScreen(media, film.key, {}, { _, _ -> }, {}, {}) } } }
             waitReal(6000)
             capture("live_blender_item")
         }

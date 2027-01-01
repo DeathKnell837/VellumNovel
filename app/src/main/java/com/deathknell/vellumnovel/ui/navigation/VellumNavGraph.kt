@@ -11,10 +11,15 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
-import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.animation.animateColorAsState
+import com.deathknell.vellumnovel.data.media.MediaSection
+import com.deathknell.vellumnovel.ui.theme.Section
+import com.deathknell.vellumnovel.ui.theme.SectionTheme
+import com.deathknell.vellumnovel.ui.theme.sectionBackground
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.ui.platform.LocalContext
 import com.deathknell.vellumnovel.data.media.MediaKind
 import com.deathknell.vellumnovel.ui.screens.media.MediaItemScreen
@@ -94,12 +99,30 @@ import kotlinx.coroutines.launch
 private data class NavTab(val route: String, val label: String, val icon: ImageVector)
 
 private val tabs = listOf(
-    NavTab(Routes.LIBRARY, "Library", Icons.AutoMirrored.Rounded.LibraryBooks),
-    NavTab(Routes.DISCOVER, "Discover", Icons.Rounded.Explore),
+    NavTab(Routes.LIBRARY, "Novels", Icons.AutoMirrored.Rounded.LibraryBooks),
+    NavTab(Routes.COMICS, "Comics", Icons.Rounded.AutoStories),
+    NavTab(Routes.WATCH, "Watch", Icons.Rounded.PlayCircle),
     NavTab(Routes.RECENT, "Recent", Icons.Rounded.History),
-    NavTab(Routes.MEDIA, "Media", Icons.Rounded.VideoLibrary),
     NavTab(Routes.MORE, "More", Icons.Rounded.MoreHoriz)
 )
+
+/** Pages that sit on a tab, so the bar shows under them. Browse for novels sits on the Novels tab. */
+private val tabPages = tabs.map { it.route } + Routes.DISCOVER
+
+/** The tab a page belongs to. */
+private fun tabOf(route: String): String = if (route == Routes.DISCOVER) Routes.LIBRARY else route
+
+/** Which section's look a page wears. */
+internal fun sectionOf(route: String?, mediaKey: String? = null, container: AppContainer? = null): Section = when (route) {
+    Routes.COMICS, Routes.MEDIA_READ -> Section.COMICS
+    Routes.WATCH -> Section.WATCH
+    Routes.MEDIA_ITEM, Routes.MEDIA_SITE -> {
+        val kind = mediaKey?.let { container?.media?.item(it)?.kind }?.let { MediaKind.of(it) }
+        if (kind?.isVideo == true) Section.WATCH else Section.COMICS
+    }
+    Routes.MEDIA_SOURCES -> Section.COMICS
+    else -> Section.NOVELS
+}
 
 private fun NavHostController.openTab(route: String) {
     navigate(route) {
@@ -139,7 +162,8 @@ fun VellumNavGraph(
 
     val backStack by nav.currentBackStackEntryAsState()
     val route = backStack?.destination?.route ?: Routes.LIBRARY
-    val showTabs = tabs.any { it.route == route }
+    val showTabs = route in tabPages
+    val section = sectionOf(route, backStack?.arguments?.getString("key"), container)
 
     val message: (String) -> Unit = { text ->
         scope.launch {
@@ -191,7 +215,8 @@ fun VellumNavGraph(
     CompositionLocalProvider(LocalContentLook provides look) {
         Surface(
             modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background,
+            // Eased between sections, so going from paper to a black page never flashes.
+            color = sectionBackground(section, MaterialTheme.colorScheme.background),
             contentColor = MaterialTheme.colorScheme.onBackground
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
@@ -199,8 +224,8 @@ fun VellumNavGraph(
                     NavHost(
                         navController = nav,
                         startDestination = Routes.LIBRARY,
-                        enterTransition = { fadeIn(tween(140)) },
-                        exitTransition = { fadeOut(tween(100)) }
+                        enterTransition = { fadeIn(tween(220)) },
+                        exitTransition = { fadeOut(tween(180)) }
                     ) {
                         composable(Routes.LIBRARY) {
                             LibraryScreen(
@@ -221,7 +246,8 @@ fun VellumNavGraph(
                                 onOpenNovel = openNovel,
                                 onOpenTaste = { nav.navigate(Routes.TASTE) },
                                 onOpenSources = { nav.navigate(Routes.SOURCES) },
-                                onMessage = message
+                                onMessage = message,
+                                onOpenLibrary = { nav.openTab(Routes.LIBRARY) }
                             )
                         }
                         composable(Routes.RECENT) {
@@ -234,36 +260,42 @@ fun VellumNavGraph(
                                 onOpenLibrary = { nav.openTab(Routes.LIBRARY) }
                             )
                         }
-                        composable(Routes.MEDIA) {
-                            MediaScreen(
-                                center = container.media,
-                                onOpenItem = { item -> container.media.remember(listOf(item)); nav.navigate(Routes.mediaItem(item.key)) },
-                                onResume = { p -> openMediaPart(p.item, p.partIndex) },
-                                onOpenSite = { source, url -> nav.navigate(Routes.mediaSite(source.name, url, source.id)) },
-                                onOpenSources = { nav.navigate(Routes.MEDIA_SOURCES) }
-                            )
+                        composable(Routes.COMICS) {
+                            SectionTheme(Section.COMICS) { MediaTab(container, MediaSection.COMICS, nav, openMediaPart) }
+                        }
+                        composable(Routes.WATCH) {
+                            SectionTheme(Section.WATCH) { MediaTab(container, MediaSection.WATCH, nav, openMediaPart) }
                         }
                         composable(Routes.MEDIA_ITEM, arguments = listOf(navArgument("key") { type = NavType.StringType })) { entry ->
-                            MediaItemScreen(
-                                center = container.media,
-                                itemKey = entry.arguments?.getString("key").orEmpty(),
-                                onBack = back,
-                                onOpenPart = { item, part -> openMediaPart(item, part) },
-                                onOpenPage = { url -> nav.navigate(Routes.mediaSite("Page", url)) },
-                                onMessage = message
-                            )
+                            val key = entry.arguments?.getString("key").orEmpty()
+                            SectionTheme(sectionOf(Routes.MEDIA_ITEM, key, container)) {
+                                MediaPage {
+                                    MediaItemScreen(
+                                        center = container.media,
+                                        itemKey = key,
+                                        onBack = back,
+                                        onOpenPart = { item, part -> openMediaPart(item, part) },
+                                        onOpenPage = { url -> nav.navigate(Routes.mediaSite("Page", url)) },
+                                        onMessage = message
+                                    )
+                                }
+                            }
                         }
                         composable(
                             Routes.MEDIA_READ,
                             arguments = listOf(navArgument("key") { type = NavType.StringType }, navArgument("part") { type = NavType.IntType })
                         ) { entry ->
-                            PictureReaderScreen(
-                                center = container.media,
-                                itemKey = entry.arguments?.getString("key").orEmpty(),
-                                startPart = entry.arguments?.getInt("part") ?: 0,
-                                onBack = back,
-                                onOpenPage = { url -> nav.navigate(Routes.mediaSite("Page", url)) }
-                            )
+                            SectionTheme(Section.COMICS) {
+                                MediaPage {
+                                    PictureReaderScreen(
+                                        center = container.media,
+                                        itemKey = entry.arguments?.getString("key").orEmpty(),
+                                        startPart = entry.arguments?.getInt("part") ?: 0,
+                                        onBack = back,
+                                        onOpenPage = { url -> nav.navigate(Routes.mediaSite("Page", url)) }
+                                    )
+                                }
+                            }
                         }
                         composable(
                             Routes.MEDIA_SITE,
@@ -274,10 +306,15 @@ fun VellumNavGraph(
                             )
                         ) { entry ->
                             val source = entry.arguments?.getString("source").orEmpty()
-                            SiteScreen(entry.arguments?.getString("name").orEmpty(), entry.arguments?.getString("url").orEmpty(), onClose = back,
-                                onVisited = { url -> if (source.isNotBlank()) container.media.store.settings { it.copy(siteLast = it.siteLast + (source to url)) } })
+                            val video = container.media.source(source)?.mediaKind?.isVideo == true
+                            SectionTheme(if (video) Section.WATCH else Section.COMICS) {
+                                MediaPage {
+                                    SiteScreen(entry.arguments?.getString("name").orEmpty(), entry.arguments?.getString("url").orEmpty(), onClose = back,
+                                        onVisited = { url -> if (source.isNotBlank()) container.media.store.settings { it.copy(siteLast = it.siteLast + (source to url)) } })
+                                }
+                            }
                         }
-                        composable(Routes.MEDIA_SOURCES) { MediaSourcesScreen(container.media, back, message) }
+                        composable(Routes.MEDIA_SOURCES) { SectionTheme(Section.COMICS) { MediaPage { MediaSourcesScreen(container.media, back, message) } } }
                         composable(Routes.MORE) {
                             MoreScreen(container, onOpen = openPage)
                         }
@@ -427,30 +464,62 @@ fun VellumNavGraph(
     }
 }
 
-/** Five tabs, each always with its name. */
+/** Comics and Watch pages paint their own dark page under them, whatever the app's look is. */
+@Composable
+private fun MediaPage(content: @Composable () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground, modifier = Modifier.fillMaxSize()) { content() }
+}
+
+@Composable
+private fun MediaTab(
+    container: AppContainer,
+    section: MediaSection,
+    nav: NavHostController,
+    openMediaPart: (com.deathknell.vellumnovel.data.media.MediaItem, Int) -> Unit
+) {
+    MediaPage {
+        MediaScreen(
+            center = container.media,
+            section = section,
+            onOpenItem = { item -> container.media.remember(listOf(item)); nav.navigate(Routes.mediaItem(item.key)) },
+            onResume = { p -> openMediaPart(p.item, p.partIndex) },
+            onOpenSite = { source, url -> nav.navigate(Routes.mediaSite(source.name, url, source.id)) },
+            onOpenSources = { nav.navigate(Routes.MEDIA_SOURCES) }
+        )
+    }
+}
+
+/** Five tabs, each always with its name. The bar takes the colours of the section it is under. */
 @Composable
 internal fun VellumBottomBar(currentRoute: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
-    NavigationBar(
-        modifier = modifier,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 0.dp
-    ) {
-        tabs.forEach { tab ->
-            val selected = currentRoute == tab.route
-            NavigationBarItem(
-                selected = selected,
-                onClick = { if (!selected) onSelect(tab.route) },
-                icon = { Icon(tab.icon, contentDescription = null) },
-                label = { Text(tab.label, style = MaterialTheme.typography.labelMedium, maxLines = 1) },
-                alwaysShowLabel = true,
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
-                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val section = sectionOf(currentRoute)
+    SectionTheme(section) {
+        val colors = MaterialTheme.colorScheme
+        val bar by animateColorAsState(colors.surfaceContainer, tween(360), label = "bar")
+        val pill by animateColorAsState(colors.secondaryContainer, tween(360), label = "bar pill")
+        NavigationBar(
+            modifier = modifier,
+            containerColor = bar,
+            tonalElevation = 0.dp
+        ) {
+            val here = tabOf(currentRoute)
+            tabs.forEach { tab ->
+                val selected = here == tab.route
+                NavigationBarItem(
+                    selected = selected,
+                    onClick = { if (currentRoute != tab.route) onSelect(tab.route) },
+                    icon = { Icon(tab.icon, contentDescription = null) },
+                    label = { Text(tab.label, style = MaterialTheme.typography.labelMedium, maxLines = 1) },
+                    alwaysShowLabel = true,
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = colors.onSecondaryContainer,
+                        indicatorColor = pill,
+                        selectedTextColor = colors.onSurface,
+                        unselectedIconColor = colors.onSurfaceVariant,
+                        unselectedTextColor = colors.onSurfaceVariant
+                    )
                 )
-            )
+            }
         }
     }
 }

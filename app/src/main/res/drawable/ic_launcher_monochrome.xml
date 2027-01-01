@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The same book for themed icons: one colour, the play mark cut out. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M32.4,39.6Q43.2,36 54,41.76Q64.8,36 75.6,39.6L75.6,69.12Q64.8,65.52 54,71.28Q43.2,65.52 32.4,69.12ZM48.24,48.96L48.24,62.64L59.76,55.8Z" />
+</vector>

@@ -90,6 +90,8 @@ import com.deathknell.vellumnovel.data.media.MediaItem
 import com.deathknell.vellumnovel.data.media.MediaPart
 import com.deathknell.vellumnovel.data.media.Playable
 import com.deathknell.vellumnovel.ui.theme.VellumNovelTheme
+import com.deathknell.vellumnovel.ui.theme.Section
+import com.deathknell.vellumnovel.ui.theme.SectionTheme
 import kotlinx.coroutines.delay
 
 /**
@@ -116,7 +118,9 @@ class PlayerActivity : ComponentActivity() {
         val part = intent.getIntExtra(EXTRA_PART, 0)
         setContent {
             VellumNovelTheme {
-                PlayerScreen(center, key, part, this, onClose = ::finish, onCanShrink = { shrink, isPlaying -> canShrink = shrink; playing = isPlaying })
+                SectionTheme(Section.WATCH) {
+                    PlayerScreen(center, key, part, this, onClose = ::finish, onCanShrink = { shrink, isPlaying -> canShrink = shrink; playing = isPlaying })
+                }
             }
         }
     }

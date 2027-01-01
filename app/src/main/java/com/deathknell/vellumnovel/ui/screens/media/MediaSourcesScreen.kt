@@ -13,6 +13,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,18 +61,48 @@ fun MediaSourcesScreen(center: MediaCenter, onBack: () -> Unit, onMessage: (Stri
     var adding by remember { mutableStateOf(false) }
     var key by rememberSaveable { mutableStateOf(state.settings.youtubeKey) }
     val scope = rememberCoroutineScope()
+    var askingAge by remember { mutableStateOf(false) }
+    val mature = state.settings.showMature
 
-    BackPage("Media sources", onBack) {
-        item { HelpText("Switch a source off and it leaves the Media tab and its search. Every source here is free and comes from the people who own or license it.") }
+    if (askingAge) {
+        AlertDialog(
+            onDismissRequest = { askingAge = false },
+            title = { Text("Are you 18 or older?") },
+            text = { Text("18+ shows films rated for grown-ups, with violence and frightening scenes. They come from public domain archives, never from adult sites. You can switch this off again at any time.") },
+            confirmButton = { TextButton(onClick = { askingAge = false; center.setShowMature(true); onMessage("18+ is on") }) { Text("Yes, I am 18 or older") } },
+            dismissButton = { TextButton(onClick = { askingAge = false }) { Text("No") } }
+        )
+    }
+
+    BackPage("Comics and Watch sources", onBack) {
+        item { HelpText("Switch a source off and it leaves Comics or Watch and their search. Every source here is free and comes from the people who own or license it.") }
+        item { SectionTitle("18+") }
+        item {
+            GroupCard {
+                SwitchRow(
+                    title = "Show 18+ titles",
+                    subtitle = if (mature) "On. 18+ sources show in Watch, its search and Keep watching." else "Off. 18+ sources stay hidden everywhere, with their history.",
+                    checked = mature,
+                    onCheckedChange = { on -> if (on) askingAge = true else { center.setShowMature(false); onMessage("18+ is off") } }
+                )
+            }
+        }
         MediaKind.entries.forEach { kind ->
             val list = rows.filter { it.info.mediaKind == kind }
             if (list.isEmpty()) return@forEach
-            item { SectionTitle("${kind.label} · ${list.count { it.on }} of ${list.size} on") }
+            item { SectionTitle("${kind.section.label} · ${kind.label} · ${list.count { it.on }} of ${list.size} on") }
             item {
                 GroupCard {
                     list.forEachIndexed { i, row ->
                         if (i > 0) RowDivider()
-                        SwitchRow(title = row.info.name, subtitle = row.info.line(row.fromRepo), checked = row.on, onCheckedChange = { center.setOn(row.info.id, it) })
+                        val locked = row.info.mature && !mature
+                        SwitchRow(
+                            title = if (row.info.mature) "${row.info.name} · 18+" else row.info.name,
+                            subtitle = if (locked) "Switch on 18+ above to use it" else row.info.line(row.fromRepo),
+                            checked = row.on,
+                            enabled = !locked,
+                            onCheckedChange = { center.setOn(row.info.id, it) }
+                        )
                     }
                 }
             }

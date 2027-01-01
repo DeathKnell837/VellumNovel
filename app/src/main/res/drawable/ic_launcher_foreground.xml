@@ -1,40 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- An open book, cream page and gold page, with a play mark across the spine. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Left open book page -->
     <path
-        android:fillColor="#F5EFE6"
-        android:pathData="M29,39 C36,36 46,37 53,42 L53,72 C46,67 36,66 29,69 Z" />
-    <!-- Right open book page -->
+        android:fillColor="#FFF2EEE6"
+        android:pathData="M32.4,39.6Q43.2,36 54,41.76L54,71.28Q43.2,65.52 32.4,69.12Z" />
     <path
-        android:fillColor="#E9DFCF"
-        android:pathData="M79,39 C72,36 62,37 55,42 L55,72 C62,67 72,66 79,69 Z" />
-    <!-- Golden spine accent -->
+        android:fillColor="#FFE9B872"
+        android:pathData="M75.6,39.6Q64.8,36 54,41.76L54,71.28Q64.8,65.52 75.6,69.12Z" />
     <path
-        android:fillColor="#E8B86D"
-        android:pathData="M52.8,41.5 L55.2,41.5 L55.2,73.5 L52.8,73.5 Z" />
-    <!-- Subtle text lines on left page -->
-    <path
-        android:fillColor="#8C7E6A"
-        android:fillAlpha="0.55"
-        android:pathData="M34,46 L48,48 L48,49.5 L34,47.5 Z M34,52 L48,54 L48,55.5 L34,53.5 Z M34,58 L44,59.5 L44,61 L34,59.5 Z" />
-    <!-- Subtle text lines on right page -->
-    <path
-        android:fillColor="#8C7E6A"
-        android:fillAlpha="0.55"
-        android:pathData="M60,48 L74,46 L74,47.5 L60,49.5 Z M60,54 L74,52 L74,53.5 L60,55.5 Z M60,60 L70,58.5 L70,60 L60,61.5 Z" />
-    <!-- Glowing quill nib hovering above the book -->
-    <path
-        android:fillColor="#E8B86D"
-        android:pathData="M54,23 C58,28 60,33 54,40 C48,33 50,28 54,23 Z" />
-    <path
-        android:fillColor="#1A1625"
-        android:pathData="M53.5,31 L54.5,31 L54.5,39.5 L53.5,39.5 Z" />
-    <!-- Sparkle star -->
-    <path
-        android:fillColor="#FFD88D"
-        android:pathData="M69,28 L70.2,31.2 L73.4,32.4 L70.2,33.6 L69,36.8 L67.8,33.6 L64.6,32.4 L67.8,31.2 Z" />
+        android:fillColor="#FF1C2040"
+        android:pathData="M48.24,48.96L48.24,62.64L59.76,55.8Z" />
 </vector>

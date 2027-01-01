@@ -123,6 +123,16 @@ class LibraryPicturesTest : PictureTestBase() {
         capture("library-grid-scrolled")
     }
 
+    /** Novels in the Paper look, picked for the 2.5 redesign. */
+    @Test
+    fun paperLook() {
+        fill(LibraryLayoutMode.GRID)
+        showLibrary(AppThemeMode.VELLUM_PAPER)
+        waitForText("Continue reading")
+        settle(1_500L)
+        capture("novels_paper")
+    }
+
     @Test
     fun list() {
         fill(LibraryLayoutMode.LIST)

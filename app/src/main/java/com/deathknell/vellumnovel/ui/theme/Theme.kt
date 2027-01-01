@@ -108,36 +108,38 @@ private val NordicSlateScheme = darkColorScheme(
     onErrorContainer = Color(0xFFFFDAD6)
 )
 
+/** Paper: warm white pages, ink text and one green accent. The look of Novels by day. */
 private val VellumPaperScheme = lightColorScheme(
-    primary = Color(0xFF734B16), // >= 5.7:1 WCAG AA on Vellum Paper surfaces
+    primary = Color(0xFF2F6B57), // 5.9:1 on the page colour
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFF2DEC0),
-    onPrimaryContainer = Color(0xFF2E1B02),
-    secondary = Color(0xFF435B75),
+    primaryContainer = Color(0xFFE3EEE8),
+    onPrimaryContainer = Color(0xFF0F3327),
+    secondary = Color(0xFF6B5E4A),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFDDE5EE),
-    onSecondaryContainer = Color(0xFF182839),
-    tertiary = Color(0xFF276148),
+    secondaryContainer = Color(0xFFE3EEE8),
+    onSecondaryContainer = Color(0xFF17382C),
+    tertiary = Color(0xFF8A5A1F),
     onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFD0EAE0),
-    onTertiaryContainer = Color(0xFF0C2E1F),
-    background = Color(0xFFF8F3EA),
-    onBackground = Color(0xFF1E1B16),
-    surface = Color(0xFFFFFBF4),
-    onSurface = Color(0xFF1E1B16),
-    surfaceVariant = Color(0xFFECE2D2),
-    onSurfaceVariant = Color(0xFF5B5246),
+    tertiaryContainer = Color(0xFFF3E3CC),
+    onTertiaryContainer = Color(0xFF2E1B02),
+    background = Color(0xFFF7F3EC),
+    onBackground = Color(0xFF22201C),
+    surface = Color(0xFFFFFDF9),
+    onSurface = Color(0xFF22201C),
+    surfaceVariant = Color(0xFFEFE8DC),
+    onSurfaceVariant = Color(0xFF6B6458),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFFAF5EC),
-    surfaceContainer = Color(0xFFF3ECE0),
-    surfaceContainerHigh = Color(0xFFEDE4D5),
-    surfaceContainerHighest = Color(0xFFE4DAC8),
-    outline = Color(0xFFC5B8A1),
-    outlineVariant = Color(0xFFDFD4C1),
+    surfaceContainerLow = Color(0xFFFBF8F2),
+    surfaceContainer = Color(0xFFF3EEE5),
+    surfaceContainerHigh = Color(0xFFEDE6DA),
+    surfaceContainerHighest = Color(0xFFE6DFD3),
+    outline = Color(0xFFCFC6B6),
+    outlineVariant = Color(0xFFE6DFD3),
     error = Color(0xFFB3261E),
     onError = Color(0xFFFFFFFF),
     errorContainer = Color(0xFFF9DEDC),
     onErrorContainer = Color(0xFF410E0B)
+)
 )
 
 private val SepiaTeaScheme = lightColorScheme(

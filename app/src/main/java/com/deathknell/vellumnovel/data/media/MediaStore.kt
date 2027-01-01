@@ -54,4 +54,49 @@ class MediaStore(private val file: File, private val scope: CoroutineScope) {
     fun forget(itemKey: String) = update { s -> s.copy(progress = s.progress.filterNot { it.item.key == itemKey }) }
 
     fun progressOf(itemKey: String): MediaProgress? = _state.value.progress.firstOrNull { it.item.key == itemKey }
+
+    init { open = this }
+
+    companion object {
+        /** The key the media part of a library backup goes under, next to the app's settings. */
+        const val BACKUP_KEY = "media.state"
+
+        @Volatile private var open: MediaStore? = null
+        private val codec = Json { ignoreUnknownKeys = true; encodeDefaults = false }
+
+        private fun fileOf(filesDir: File) = filesDir.resolve("media/state.json")
+
+        /**
+         * What a backup keeps: Saved, where you stopped, the switches and the repos added by link.
+         * Not the YouTube key, since the file may end up in a shared folder, and not the downloaded files.
+         */
+        fun exportFor(filesDir: File): String? {
+            val s = open?.state?.value ?: runCatching {
+                fileOf(filesDir).takeIf { it.exists() }?.let { codec.decodeFromString(MediaState.serializer(), it.readText()) }
+            }.getOrNull() ?: return null
+            if (s.saved.isEmpty() && s.progress.isEmpty() && s.settings == MediaSettings()) return null
+            return codec.encodeToString(MediaState.serializer(), s.copy(settings = s.settings.copy(youtubeKey = ""), downloads = emptyMap()))
+        }
+
+        /** Adds a backup's media to what is here. The newest place wins for each title; settings only come back if asked. */
+        fun importFrom(filesDir: File, raw: String, withSettings: Boolean) {
+            val incoming = runCatching { codec.decodeFromString(MediaState.serializer(), raw) }.getOrNull() ?: return
+            val merge: (MediaState) -> MediaState = { here ->
+                val places = (here.progress + incoming.progress).groupBy { it.item.key }.map { (_, list) -> list.maxBy { it.updatedAt } }
+                here.copy(
+                    saved = (here.saved + incoming.saved).distinctBy { it.key },
+                    progress = places.sortedByDescending { it.updatedAt }.take(300),
+                    settings = if (withSettings) incoming.settings.copy(youtubeKey = here.settings.youtubeKey) else here.settings
+                )
+            }
+            val store = open
+            if (store != null) { store.update(merge); return }
+            runCatching {
+                val file = fileOf(filesDir)
+                val here = if (file.exists()) codec.decodeFromString(MediaState.serializer(), file.readText()) else MediaState()
+                file.parentFile?.mkdirs()
+                file.writeText(codec.encodeToString(MediaState.serializer(), merge(here)))
+            }
+        }
+    }
 }

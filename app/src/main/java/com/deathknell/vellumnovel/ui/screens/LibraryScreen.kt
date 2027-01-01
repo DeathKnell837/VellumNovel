@@ -121,6 +121,7 @@ import com.deathknell.vellumnovel.ui.components.Pill
 import com.deathknell.vellumnovel.ui.components.SecondButton
 import com.deathknell.vellumnovel.ui.components.SourceBrowserDialog
 import com.deathknell.vellumnovel.ui.components.TabHeader
+import com.deathknell.vellumnovel.ui.components.SectionSwitch
 import com.deathknell.vellumnovel.ui.components.VellumSheet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -291,7 +292,8 @@ fun LibraryScreen(
 
         if (library.isEmpty()) {
             Column(modifier = Modifier.fillMaxSize()) {
-                TabHeader("Library")
+                TabHeader("Novels")
+                SectionSwitch(browsing = false, onMine = {}, onBrowse = onGoDiscover)
                 Column(modifier = Modifier.padding(horizontal = Dimens.Page)) { ImportCard(importState, container, onOpenImportHub) }
                 EmptyStatePanel(
                     icon = Icons.AutoMirrored.Rounded.MenuBook,
@@ -317,6 +319,7 @@ fun LibraryScreen(
             onAdd = onOpenImportHub,
             onOpenFilters = { showFilters = true }
         )
+        if (!selecting) SectionSwitch(browsing = false, onMine = {}, onBrowse = onGoDiscover)
 
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),

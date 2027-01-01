@@ -81,7 +81,8 @@ fun DiscoverScreen(
     onOpenNovel: (String) -> Unit,
     onOpenTaste: () -> Unit,
     onOpenSources: () -> Unit,
-    onMessage: (String) -> Unit
+    onMessage: (String) -> Unit,
+    onOpenLibrary: (() -> Unit)? = null
 ) {
     val repo = container.discover
     val session = container.sessionState
@@ -277,6 +278,7 @@ fun DiscoverScreen(
     LaunchedEffect(pins, taste != null) { if (taste != null) repo.pinsChanged(taste) }
 
     val actions = DiscoverActions(
+        onLibrary = onOpenLibrary,
         onSubmit = ::submit,
         onBack = { repo.close() },
         onTaste = onOpenTaste,

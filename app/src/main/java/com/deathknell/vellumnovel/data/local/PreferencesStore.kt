@@ -116,7 +116,8 @@ data class UpdatePrefs(
 )
 
 data class AppPreferences(
-    val themeMode: AppThemeMode = AppThemeMode.OBSIDIAN_INK,
+    /** Paper by default, the look picked for Novels. The dark ones stay a tap away for reading at night. */
+    val themeMode: AppThemeMode = AppThemeMode.VELLUM_PAPER,
     val dynamicColor: Boolean = false,
     val coverAuraEnabled: Boolean = true,
     val libraryLayout: LibraryLayoutMode = LibraryLayoutMode.LIST,
@@ -231,7 +232,7 @@ class PreferencesStore(private val context: Context) {
     val preferencesFlow: Flow<AppPreferences> = context.vellumDataStore.data.map { p ->
         AppPreferences(
             themeMode = p[Keys.THEME_MODE]?.let { runCatching { AppThemeMode.valueOf(it) }.getOrNull() }
-                ?: AppThemeMode.OBSIDIAN_INK,
+                ?: AppThemeMode.VELLUM_PAPER,
             dynamicColor = p[Keys.DYNAMIC_COLOR] ?: false,
             coverAuraEnabled = p[Keys.COVER_AURA] ?: true,
             libraryLayout = p[Keys.LIBRARY_LAYOUT]?.let { runCatching { LibraryLayoutMode.valueOf(it) }.getOrNull() }

@@ -8,7 +8,8 @@ object Routes {
     const val DISCOVER = "discover"
     const val RECENT = "recent"
     const val MORE = "more"
-    const val MEDIA = "media"
+    const val COMICS = "comics"
+    const val WATCH = "watch"
 
     const val MEDIA_ITEM = "media/item/{key}"
     const val MEDIA_READ = "media/read/{key}/{part}"

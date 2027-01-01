@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import com.deathknell.vellumnovel.ui.components.SectionSwitch
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -122,7 +123,9 @@ internal class DiscoverActions(
     val onOpenSite: (SiteProblem) -> Unit = {},
     val onShowAll: () -> Unit = {},
     val onStopLinking: () -> Unit = {},
-    val onDismissLink: () -> Unit = {}
+    val onDismissLink: () -> Unit = {},
+    /** Back to the novels you keep, the other half of the Novels tab. */
+    val onLibrary: (() -> Unit)? = null
 )
 
 @Composable
@@ -146,6 +149,7 @@ internal fun DiscoverView(ui: DiscoverUi, actions: DiscoverActions, listState: L
     Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
         val searching = ui.way == Way.SEARCH
         DiscoverSearchBar(if (searching) ui.text else "", ui.tasteIsSet, actions.onSubmit, actions.onTaste, actions.onBack.takeIf { searching })
+        actions.onLibrary?.let { if (!searching) SectionSwitch(browsing = true, onMine = it, onBrowse = {}) }
         if (searching) SitePills(ui, actions) else WayPills(ui, actions)
         if (ui.way != null && (ui.sites.size > 1 || (searching && ui.sites.isNotEmpty()))) ProgressStrip(ui, actions.onSites)
         PullToRefreshBox(isRefreshing = false, onRefresh = actions.onRefresh, modifier = Modifier.weight(1f).fillMaxWidth()) {

@@ -1,5 +1,6 @@
 package com.deathknell.vellumnovel.data.work
 
+import com.deathknell.vellumnovel.data.media.MediaStore
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -93,6 +94,8 @@ class BackupRunner(
         // A library from 1.x has not had the repairs this version did when it first started.
         if (mode == RestoreMode.REPLACE && ready.summary.version < 2) LibraryTidy.tidyShelvesAndTitles(context, db)
         if (withSettings) preferences.importAll(result.settings)
+        // Comics and Watch ride along in the same file: Saved and where you stopped always come back.
+        result.settings[MediaStore.BACKUP_KEY]?.let { MediaStore.importFrom(context.filesDir, it.substringAfter(':'), withSettings) }
         SampleLibrarySeeder.seedIfNeeded(db)
         _state.value = BackupState.Restored(result, mode)
     }
@@ -168,7 +171,7 @@ class BackupRunner(
                 context.contentResolver.openOutputStream(uri)
             } ?: throw FileNotFoundException()
             val end = out.use {
-                LibraryBackupManager.write(db, preferences.exportAll(), BuildConfig.VERSION_NAME, it, withText) { done, total ->
+                LibraryBackupManager.write(db, preferences.exportAll() + listOfNotNull(MediaStore.exportFor(context.filesDir)?.let { m -> MediaStore.BACKUP_KEY to "m:$m" }), BuildConfig.VERSION_NAME, it, withText) { done, total ->
                     tell(BackupState.Working(BackupStep.SAVING, if (total == 0) null else done.toFloat() / total, done, total))
                 }
             }
