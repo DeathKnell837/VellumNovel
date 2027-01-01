@@ -84,8 +84,6 @@ fun BHome() {
         T("Reading and watching now", 13.sp, B.dim, FontWeight.Medium, modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 4.dp))
         Column(Modifier.weight(1f)) {
             Row1(DEMOS[3], 1); Row1(DEMOS[0], 3); Row1(DEMOS[1]); Row1(DEMOS[2], 2); Row1(DEMOS[4])
-            T("Saved for later", 13.sp, B.dim, FontWeight.Medium, modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 4.dp))
-            Row1(DEMOS[7]); Row1(DEMOS[8])
         }
         BottomBar(0)
     }

@@ -2,6 +2,8 @@ package com.deathknell.vellumnovel.redesign
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -59,7 +61,7 @@ fun CHome() {
     Column(Modifier.fillMaxSize().background(C.bg)) {
         TopTabs(0)
         // A big poster with the next two peeking at the sides.
-        Row(Modifier.padding(top = 16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(top = 16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             DemoArt(DEMOS[9], Modifier.width(44.dp).height(240.dp).clip(RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp)), showTitle = false)
             Box(Modifier.width(228.dp).height(300.dp).clip(RoundedCornerShape(18.dp))) {
                 DemoArt(DEMOS[3], Modifier.fillMaxSize(), showTitle = false)
@@ -76,7 +78,7 @@ fun CHome() {
             DemoArt(DEMOS[6], Modifier.width(44.dp).height(240.dp).clip(RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp)), showTitle = false)
         }
         T("Keep going", 18.sp, C.text, FontWeight.Bold, modifier = Modifier.padding(start = 20.dp, top = 22.dp, bottom = 10.dp))
-        Row(Modifier.padding(start = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             listOf(DEMOS[4], DEMOS[1], DEMOS[0]).forEach { d ->
                 Column(Modifier.width(176.dp)) {
                     Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))) {
@@ -88,7 +90,7 @@ fun CHome() {
             }
         }
         T("Top comics this week", 18.sp, C.text, FontWeight.Bold, modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 10.dp))
-        Row(Modifier.padding(start = 20.dp).weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(start = 20.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(DEMOS[2], DEMOS[5], DEMOS[10], DEMOS[11]).forEachIndexed { i, d ->
                 Row(verticalAlignment = Alignment.Bottom) {
                     T("${i + 1}", 56.sp, C.line, FontWeight.Black)
@@ -127,7 +129,7 @@ fun CBrowse() {
             }
         }
         T("From official channels", 18.sp, C.text, FontWeight.Bold, modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 10.dp))
-        Row(Modifier.padding(start = 20.dp).weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(start = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             listOf(DEMOS[8], DEMOS[9], DEMOS[4]).forEach { d -> Column(Modifier.width(150.dp)) { DemoArt(d, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)), showTitle = false); Spacer(Modifier.height(6.dp)); T(d.title, 14.sp, C.text, FontWeight.SemiBold) } }
         }
         Dock(0)

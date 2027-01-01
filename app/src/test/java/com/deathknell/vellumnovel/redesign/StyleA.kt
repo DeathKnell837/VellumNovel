@@ -2,6 +2,8 @@ package com.deathknell.vellumnovel.redesign
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -117,7 +119,7 @@ fun AHome() {
                 Chip("All", true); Chip("Novels", false); Chip("Comics", false); Chip("Watch", false)
             }
             Section("Continue")
-            Row(Modifier.padding(start = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 listOf(DEMOS[0], DEMOS[1], DEMOS[2], DEMOS[4]).forEach { c ->
                     Column(Modifier.width(104.dp)) {
                         Cover(c, 104.dp)
@@ -128,7 +130,7 @@ fun AHome() {
                 }
             }
             Section("New chapters for you")
-            Row(Modifier.padding(start = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 listOf(DEMOS[5], DEMOS[6], DEMOS[10], DEMOS[11]).forEach { c -> Cover(c, 104.dp, title = true) }
             }
         }
@@ -144,7 +146,7 @@ fun ABrowse() {
             Row(Modifier.padding(20.dp).fillMaxWidth().height(52.dp).clip(CircleShape).background(A.card).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Search, null, tint = A.dim); Spacer(Modifier.width(10.dp)); T("Search novels, comics and shows", 15.sp, A.dim)
             }
-            Row(Modifier.padding(start = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Chip("Comics", true); Chip("Watch", false); Chip("Novels", false)
                 // 18+ stays off until you switch it on and say you are 18 or older.
                 Row(Modifier.clip(CircleShape).border(1.dp, A.line, CircleShape).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -162,7 +164,7 @@ fun ABrowse() {
                 }
             }
             Section("Official sites", "All 26")
-            Row(Modifier.padding(start = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 listOf("Comics Site" to Color(0xFF2F6E4F), "Toon Hub" to Color(0xFF3A5BA0), "Manga Daily" to Color(0xFF9C3D54)).forEach { (n, c) ->
                     Column(Modifier.width(140.dp).clip(RoundedCornerShape(16.dp)).background(A.card).padding(12.dp)) {
                         Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(c), contentAlignment = Alignment.Center) { T(n.take(1), 16.sp, Color.White, FontWeight.Bold) }
