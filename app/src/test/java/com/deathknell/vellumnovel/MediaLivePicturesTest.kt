@@ -63,10 +63,18 @@ class MediaLivePicturesTest : PictureTestBase() {
                 is Playable.YouTube -> "youtube ${opened.videoId}"
                 is Playable.Web -> "web ${opened.url}"
             }
+            val picture = (opened as? Playable.Pages)?.urls?.firstOrNull() ?: item.cover
+            if (picture.isNotBlank()) line("   picture ${picture.takeLast(60)}: " + runCatching {
+                media.http.newCall(okhttp3.Request.Builder().url(picture).header("User-Agent", com.deathknell.vellumnovel.data.media.MEDIA_USER_AGENT).build()).execute().use { r ->
+                    val bytes = r.body?.bytes() ?: ByteArray(0)
+                    val bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    "${r.code}, ${bytes.size} bytes, ${bmp?.width}x${bmp?.height}"
+                }
+            }.getOrElse { it.message })
             line("${s.id}: ${list.size} items, first \"${item.title}\" (${item.licence} ${item.year}), ${parts.size} parts, $what")
             if (opened is Playable.Video) {
                 val code = runCatching {
-                    media.http.newCall(okhttp3.Request.Builder().url(opened.url).head().build()).execute().use { "${it.code} ${it.header("Content-Type")} ${it.header("Content-Length")}" }
+                    media.http.newCall(okhttp3.Request.Builder().url(opened.url).header("User-Agent", com.deathknell.vellumnovel.data.media.MEDIA_USER_AGENT).header("Range", "bytes=0-1023").build()).execute().use { "${it.code} ${it.header("Content-Type")} ${it.header("Content-Length")}" }
                 }.getOrElse { it.message }
                 line("   file answers: $code")
             }
@@ -78,6 +86,8 @@ class MediaLivePicturesTest : PictureTestBase() {
 
     @Test
     fun realPages() {
+        // The picture tests can't draw hardware pictures, so this test loads them the plain way.
+        coil.Coil.setImageLoader(coil.ImageLoader.Builder(app).allowHardware(false).build())
         runBlocking { media.sources.value.map { it.info }.filter { !it.opensSiteOnly && it.type != MediaSourceInfo.TYPE_YOUTUBE }.forEach { runCatching { media.browse(it) } } }
         show(Routes.MEDIA) { MediaScreen(media, {}, {}, { _, _ -> }, {}) }
         compose.onNode(hasText("Movies")).performClick()

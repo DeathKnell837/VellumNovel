@@ -214,7 +214,11 @@ private fun FilePlayer(
 ) {
     val context = activity
     val player = remember(video.url) {
-        ExoPlayer.Builder(context).setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000).build().apply {
+        val web = androidx.media3.datasource.DefaultHttpDataSource.Factory()
+            .setUserAgent(com.deathknell.vellumnovel.data.media.MEDIA_USER_AGENT).setAllowCrossProtocolRedirects(true)
+        ExoPlayer.Builder(context)
+            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(context, web)))
+            .setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000).build().apply {
             val subs = video.subtitles.map { s ->
                 ExoItem.SubtitleConfiguration.Builder(Uri.parse(s.url))
                     .setMimeType(if (s.url.endsWith(".vtt", true)) MimeTypes.TEXT_VTT else MimeTypes.APPLICATION_SUBRIP)

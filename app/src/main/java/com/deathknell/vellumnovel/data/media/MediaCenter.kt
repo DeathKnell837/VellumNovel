@@ -174,6 +174,7 @@ class MediaCenter(
         val id = runCatching {
             dm.enqueue(
                 DownloadManager.Request(Uri.parse(video.url))
+                    .addRequestHeader("User-Agent", MEDIA_USER_AGENT)
                     .setTitle(item.title)
                     .setDescription(part.title)
                     .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)

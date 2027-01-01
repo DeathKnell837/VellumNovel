@@ -22,8 +22,11 @@ interface MediaAdapter {
     suspend fun open(item: MediaItem, part: MediaPart): Playable
 }
 
+/** Wikimedia and others turn away unnamed apps, so every media request says who it is. */
+const val MEDIA_USER_AGENT = "VellumNovel/2.5 (Android app; https://github.com/DeathKnell837/VellumNovel)"
+
 internal fun OkHttpClient.text(url: String): String =
-    newCall(Request.Builder().url(url).header("User-Agent", "VellumNovel (Android reader app)").build()).execute().use { r ->
+    newCall(Request.Builder().url(url).header("User-Agent", MEDIA_USER_AGENT).build()).execute().use { r ->
         if (!r.isSuccessful) error("The site answered ${r.code}")
         r.body?.string() ?: error("Empty answer")
     }
