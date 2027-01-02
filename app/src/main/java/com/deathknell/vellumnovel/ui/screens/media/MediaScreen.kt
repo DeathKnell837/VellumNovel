@@ -81,6 +81,7 @@ import com.deathknell.vellumnovel.data.network.PlainError
 import com.deathknell.vellumnovel.ui.components.Dimens
 import com.deathknell.vellumnovel.ui.components.GroupCard
 import com.deathknell.vellumnovel.ui.components.HelpText
+import com.deathknell.vellumnovel.ui.components.IconPill
 import com.deathknell.vellumnovel.ui.components.ListRow
 import com.deathknell.vellumnovel.ui.components.MainButton
 import com.deathknell.vellumnovel.ui.components.Notice
@@ -256,7 +257,8 @@ fun MediaScreen(
                     item { Pill("All", selected = kindIndex == 0, onClick = { kindIndex = 0 }) }
                     section.kinds.forEachIndexed { i, k -> item { Pill(k.label, selected = kindIndex == i + 1, onClick = { kindIndex = i + 1 }) } }
                     item(key = "source-filter") {
-                        Pill(source?.name ?: "Filter", selected = source != null, onClick = { showFilterSheet = true }, leadingIcon = Icons.Rounded.FilterList)
+                        if (source == null) IconPill(Icons.Rounded.FilterList, "Filter by source", selected = false, onClick = { showFilterSheet = true })
+                        else Pill(source.name, selected = true, onClick = { showFilterSheet = true }, leadingIcon = Icons.Rounded.FilterList)
                     }
                 }
             }

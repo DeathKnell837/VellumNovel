@@ -7,8 +7,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipe
 import com.deathknell.vellumnovel.data.network.BrowserCheckRequiredException
 import com.deathknell.vellumnovel.data.network.PlainException
 import com.deathknell.vellumnovel.data.plugins.InstallResult
@@ -105,7 +103,6 @@ class PluginPicturesTest : PictureTestBase() {
         show { SourcesScreen(container, {}, {}, {}, {}, online = { true }) }
         waitForText("Built in")
         settle(1_000L)
-        compose.onNodeWithText("Check now").performTouchInput { swipe(center, center.copy(y = center.y - 1_400f), 300L) }
         waitForText("Add another repo")
         capture("sources_plugins")
         runBlocking { container.plugins.removeList(list.id) }

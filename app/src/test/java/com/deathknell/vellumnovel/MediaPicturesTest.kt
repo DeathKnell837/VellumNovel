@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Dp
@@ -113,7 +114,7 @@ class MediaPicturesTest : PictureTestBase() {
         showSection(MediaSection.COMICS, browsing = true)
         settle(1200)
         capture("comics_browse")
-        compose.onNode(hasText("Filter")).performClick()
+        compose.onNode(hasContentDescription("Filter by source")).performClick()
         settle(600)
         capture("media_filter_sheet")
     }
@@ -203,7 +204,7 @@ class MediaPicturesTest : PictureTestBase() {
         media.showForTest(anime.id, listOf(item), mapOf(item.key to (1..8).map { MediaPart("e$it", "Episode $it", it - 1, "${120 + it} MB") }))
         media.store.record(item, MediaPart("e3", "Episode 3", 2), 600_000, 1_400_000)
         show { Dark(Section.WATCH) { MediaItemScreen(media, item.key, {}, { _, _ -> }, {}, {}) } }
-        waitForText("Episode 8")
+        waitForText("Episode 4")
         capture("watch_item")
     }
 

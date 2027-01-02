@@ -49,7 +49,7 @@ internal fun SetupCopyCard(state: SetupKeeper.State, onSwitch: (Boolean) -> Unit
     GroupCard {
         SwitchRow(
             title = "Keep my sources and settings",
-            subtitle = "A small copy in Documents, VellumNovel. If you remove the app and put it back, it finds your repos, sources and pins there. Your books are not in it.",
+            subtitle = "A small copy in Documents brings back your repos, sources and pins after a reinstall. Your books are not in it.",
             checked = state.on,
             onCheckedChange = onSwitch
         )

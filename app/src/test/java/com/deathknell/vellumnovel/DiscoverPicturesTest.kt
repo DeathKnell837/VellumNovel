@@ -94,7 +94,7 @@ class DiscoverPicturesTest : PictureTestBase() {
     private fun draw(ui: DiscoverUi, theme: AppThemeMode = AppThemeMode.OBSIDIAN_INK, fontScale: Float = 1f) {
         DemoCovers.loadAtOnce(app)
         show(Routes.DISCOVER, ContentLook(nsfwIds = ui.list.novels.filter { it.nsfw }.map { it.novel.id }.toSet()), theme) {
-            Scaled(fontScale) { DiscoverView(ui.copy(names = names, sites = ui.sites.ifEmpty { names.toList() }), DiscoverActions()) }
+            Scaled(fontScale) { DiscoverView(ui.copy(names = names, sites = ui.sites.ifEmpty { names.toList() }), DiscoverActions(onLibrary = {})) }
         }
     }
 

@@ -222,7 +222,7 @@ fun PictureReaderScreen(center: MediaCenter, itemKey: String, startPart: Int, on
                     IconButton(onClick = { if (partIndex > 0) partIndex-- }, enabled = partIndex > 0) { Icon(Icons.Rounded.SkipPrevious, "Previous chapter", tint = Color.White.copy(alpha = if (partIndex > 0) 1f else 0.35f)) }
                     FilterChip(selected = mode == StripMode.STRIP, onClick = { center.store.settings { it.copy(stripMode = StripMode.STRIP.name) } }, label = { Text("Strip", maxLines = 1) })
                     FilterChip(selected = mode == StripMode.PAGES, onClick = { center.store.settings { it.copy(stripMode = StripMode.PAGES.name) } }, label = { Text("Pages", maxLines = 1) })
-                    FilterChip(selected = rtl, enabled = mode == StripMode.PAGES, onClick = { center.store.settings { it.copy(rightToLeft = !rtl) } }, label = { Text("Right to left", maxLines = 1) })
+                    if (mode == StripMode.PAGES) FilterChip(selected = rtl, onClick = { center.store.settings { it.copy(rightToLeft = !rtl) } }, label = { Text("From right", maxLines = 1) })
                     Box(Modifier.weight(1f))
                     IconButton(onClick = { if (partIndex < parts.size - 1) partIndex++ }, enabled = partIndex < parts.size - 1) { Icon(Icons.Rounded.SkipNext, "Next chapter", tint = Color.White.copy(alpha = if (partIndex < parts.size - 1) 1f else 0.35f)) }
                 }

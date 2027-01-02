@@ -66,7 +66,7 @@ internal fun progressTitle(ui: DiscoverUi): String {
 internal fun progressDetail(ui: DiscoverUi): String {
     val hidden = ui.list.leftOutByTaste
     return listOfNotNull(
-        (if (ui.way == Way.SEARCH) "Still searching" else "Still looking").takeIf { ui.stillOut.isNotEmpty() },
+        (if (ui.way == Way.SEARCH) "Still searching" else "Still looking").takeIf { ui.stillOut.isNotEmpty() && ui.problems.isEmpty() },
         ui.problems.count { it.kind != ProblemKind.CHECK }.takeIf { it > 0 }?.let { "$it did not answer" },
         ui.problems.count { it.kind == ProblemKind.CHECK }.takeIf { it > 0 }?.let { if (it == 1) "1 wants a check" else "$it want a check" },
         (if (ui.way == Way.SEARCH) "$hidden hidden by Never show" else "$hidden left out by My taste").takeIf { hidden > 0 }
