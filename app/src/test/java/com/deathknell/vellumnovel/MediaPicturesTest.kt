@@ -59,6 +59,26 @@ class MediaPicturesTest : PictureTestBase() {
     @Before
     fun readyCovers() {
         DemoCovers.loadAtOnce(app)
+        seedTestSources()
+    }
+
+    private fun seedTestSources() {
+        val testRepo = com.deathknell.vellumnovel.data.media.AddedMediaRepo(
+            url = "https://test.vellum/demo.json",
+            name = "Demo",
+            sources = listOf(
+                com.deathknell.vellumnovel.data.media.MediaSourceInfo("demo-manga", "Demo Manga", "manga", "peppercarrot", "https://example.com/manga"),
+                com.deathknell.vellumnovel.data.media.MediaSourceInfo("demo-manhwa", "Demo Manhwa", "manhwa", "site", "https://example.com/manhwa"),
+                com.deathknell.vellumnovel.data.media.MediaSourceInfo("demo-anime", "Demo Anime", "anime", "commons", "https://example.com/anime", query = "demo"),
+                com.deathknell.vellumnovel.data.media.MediaSourceInfo("demo-movie", "Demo Movies", "movie", "commons", "https://example.com/movies", query = "demo"),
+                com.deathknell.vellumnovel.data.media.MediaSourceInfo("demo-mature-1", "Mature One", "movie", "commons", "https://example.com/m1", query = "m1", mature = true),
+                com.deathknell.vellumnovel.data.media.MediaSourceInfo("demo-mature-2", "Mature Two", "movie", "commons", "https://example.com/m2", query = "m2", mature = true)
+            ),
+            checkedAt = 1L
+        )
+        media.store.settings { it.copy(repos = listOf(testRepo)) }
+        val deadline = System.currentTimeMillis() + 3000L
+        while (System.currentTimeMillis() < deadline && media.sources.value.size < 6) settle(60)
     }
 
     private fun demo(source: String, kind: String, n: Int, prefix: String): List<MediaItem> {
@@ -83,6 +103,7 @@ class MediaPicturesTest : PictureTestBase() {
     fun tidy() {
         media.sources.value.forEach { media.setOn(it.info.id, it.info.onByDefault) }
         media.setShowMature(false)
+        media.store.settings { it.copy(repos = emptyList()) }
         media.store.state.value.progress.forEach { media.store.forget(it.item.key) }
         media.store.state.value.saved.forEach { media.store.toggleSaved(it) }
     }
@@ -209,14 +230,14 @@ class MediaPicturesTest : PictureTestBase() {
 
     @Test
     fun sourcesPage() {
+        media.store.settings { it.copy(repos = emptyList()) }
         show { Dark(Section.COMICS) { MediaSourcesScreen(media, {}, {}) } }
-        settle(800)
-        capture("sources_18_off")
-        compose.onNode(hasText("Show 18+ titles")).performClick()
+        waitForText("Sora Modules")
         settle(600)
-        capture("sources_age_question")
-        assertTrue(media.sources.value.size >= 20)
-        assertTrue("Muse Philippines removed", media.sources.value.none { it.info.id == "muse-ph" || it.info.name.contains("Philippines", ignoreCase = true) })
+        capture("sources_18_off")
+        val lists = container.mediaPlugins.lists.value
+        assertTrue("Sora built-in repo shown", lists.any { it.id == com.deathknell.vellumnovel.data.media.MediaPluginManager.SORA_LIST.id })
+        assertTrue("Miru built-in repo shown", lists.any { it.id == com.deathknell.vellumnovel.data.media.MediaPluginManager.MIRU_LIST.id })
     }
 
     /** The new icon as phones show it: cut round, cut square, and on a home screen row. */
@@ -255,8 +276,7 @@ class MediaPicturesTest : PictureTestBase() {
         val text = java.io.File("../repos/media.json").takeIf { it.exists() }?.readText()
             ?: java.io.File("repos/media.json").readText()
         val repo = MediaCenter.parseRepo(text)!!
-        assertTrue(repo.sources.size >= 20)
-        assertTrue(repo.sources.count { it.mature } == 2)
+        assertTrue("Built-in media.json has 0 sources so users pick from plugin repos", repo.sources.isEmpty())
         val starterText = java.io.File("../repos/starter.json").takeIf { it.exists() }?.readText() ?: java.io.File("repos/starter.json").readText()
         val starter = MediaCenter.parseRepo(starterText)!!
         assertTrue("every starter source is usable", starter.sources.size == 5 && MediaCenter.whyNotRepo(starterText) == null)

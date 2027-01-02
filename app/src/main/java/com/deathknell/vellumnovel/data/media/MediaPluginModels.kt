@@ -13,7 +13,9 @@ data class MediaPluginEntry(
     val lang: String = "en",
     val version: String = "1.0.0",
     val url: String,
-    val iconUrl: String = ""
+    val iconUrl: String = "",
+    val format: String = InstalledMediaPlugin.FORMAT_VELLUM,
+    val sampleQuery: String = ""
 ) {
     val mediaKind: MediaKind? get() = MediaKind.of(kind)
 }
@@ -47,7 +49,9 @@ data class InstalledMediaPlugin(
     val enabled: Boolean = true,
     val installedAt: Long = 0L,
     val updatedAt: Long = 0L,
-    val pictureHeaders: Map<String, String> = emptyMap()
+    val pictureHeaders: Map<String, String> = emptyMap(),
+    val format: String = FORMAT_VELLUM,
+    val sampleQuery: String = ""
 ) {
     val sourceId: String get() = SOURCE_PREFIX + id
     val mediaKind: MediaKind? get() = MediaKind.of(kind)
@@ -66,6 +70,9 @@ data class InstalledMediaPlugin(
     companion object {
         const val SOURCE_PREFIX = "mplug_"
         const val PICTURE_PREFIX = "media_"
+        const val FORMAT_VELLUM = "vellum"
+        const val FORMAT_SORA = "sora"
+        const val FORMAT_MIRU = "miru"
     }
 }
 
