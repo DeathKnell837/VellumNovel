@@ -107,6 +107,14 @@ abstract class PictureTestBase {
             if (found) return
         }
         runCatching { capture("failed_" + text.lowercase().filter { it.isLetterOrDigit() }.take(20)) }
+        // What everybody was busy with, beside the picture.
+        val cwd = File(System.getProperty("user.dir") ?: ".")
+        File(if (cwd.name == "app") cwd else File(cwd, "app"), "build/pictures/failed_${text.lowercase().filter { it.isLetterOrDigit() }.take(20)}.txt").printWriter().use { out ->
+            org.robolectric.shadows.ShadowLog.getLogs().takeLast(60).forEach { out.println("${it.tag}: ${it.msg} ${it.throwable?.stackTraceToString()?.take(1500).orEmpty()}") }
+            Thread.getAllStackTraces().forEach { (t, at) ->
+                if (at.any { "vellumnovel" in it.className || "sqlite" in it.className || "room" in it.className }) out.println("${t.name} ${t.state}\n" + at.take(40).joinToString("\n") { "    $it" })
+            }
+        }
         error("Never saw the text '$text'")
     }
 

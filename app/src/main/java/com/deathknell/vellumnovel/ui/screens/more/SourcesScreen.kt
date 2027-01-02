@@ -242,7 +242,7 @@ fun SourcesScreen(
                     }
                     ListRow(
                         title = "Add another repo",
-                        subtitle = "Plugins made for LNReader, by link",
+                        subtitle = "By its link",
                         icon = Icons.Rounded.Add,
                         onClick = { open = Open.AddRepository }
                     )
@@ -332,7 +332,7 @@ fun SourcesScreen(
                     }
                     ListRow(
                         title = "Add a feed",
-                        subtitle = "Follow one story, or open your own book collection",
+                        subtitle = "Follow a story or a catalog",
                         icon = Icons.Rounded.Add,
                         onClick = { open = Open.AddFeed }
                     )

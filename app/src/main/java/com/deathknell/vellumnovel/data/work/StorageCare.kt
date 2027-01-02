@@ -1,6 +1,7 @@
 package com.deathknell.vellumnovel.data.work
 
 import android.content.Context
+import android.util.Log
 import android.webkit.CookieManager
 import android.webkit.WebStorage
 import androidx.room.withTransaction
@@ -172,6 +173,7 @@ class StorageCare(
                 // Freed room inside the library file is used again by the app before the file gets smaller.
                 won = maxOf(before - after.total, removed)
             } catch (e: Exception) {
+                Log.w("StorageCare", "Could not measure", e)
                 // Often only busy for a moment. Without an answer the page would say "Measuring" for good.
                 for (wait in longArrayOf(0L, 400L, 1_500L)) {
                     delay(wait)

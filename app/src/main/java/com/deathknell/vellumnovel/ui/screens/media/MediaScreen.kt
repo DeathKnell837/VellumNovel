@@ -377,7 +377,7 @@ fun MediaScreen(
                     }
                 }
                 item {
-                    MainButton("Manage sources & plugins", { showFilterSheet = false; onOpenSources() }, modifier = Modifier.fillMaxWidth())
+                    MainButton("Open the sources", { showFilterSheet = false; onOpenSources() }, modifier = Modifier.fillMaxWidth())
                 }
             }
         }

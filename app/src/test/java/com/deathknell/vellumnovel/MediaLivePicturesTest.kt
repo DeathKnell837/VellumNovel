@@ -117,6 +117,8 @@ class MediaLivePicturesTest : PictureTestBase() {
     fun realPages() {
         // Use the app's REAL ImageLoader (with MEDIA_USER_AGENT interceptor) with software bitmaps for Robolectric.
         coil.Coil.setImageLoader(app.createImageLoader(allowHardware = false))
+        // The app comes without sources of its own, so the starter list stands in.
+        runBlocking { media.addRepo("https://raw.githubusercontent.com/DeathKnell837/VellumNovel/main/repos/starter.json") }
         runBlocking { media.sources.value.map { it.info }.filter { !it.opensSiteOnly && it.type != MediaSourceInfo.TYPE_YOUTUBE }.forEach { runCatching { media.browse(it) } } }
 
         show(Routes.COMICS) {
@@ -141,7 +143,7 @@ class MediaLivePicturesTest : PictureTestBase() {
         waitReal(8000)
         capture("live_watch")
 
-        val pepper = media.cached("peppercarrot")?.firstOrNull()
+        val pepper = media.cached("my-peppercarrot")?.firstOrNull()
         if (pepper != null) {
             show { com.deathknell.vellumnovel.ui.theme.SectionTheme(com.deathknell.vellumnovel.ui.theme.Section.COMICS) { androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) { MediaItemScreen(media, pepper.key, {}, { _, _ -> }, {}, {}) } } }
             waitForText("Episode 1", 40_000)
@@ -153,12 +155,13 @@ class MediaLivePicturesTest : PictureTestBase() {
             capture("live_reader_strip")
         }
 
-        val film = media.cached("blender")?.firstOrNull()
+        val film = media.cached("my-blender")?.firstOrNull()
         if (film != null) {
             show { com.deathknell.vellumnovel.ui.theme.SectionTheme(com.deathknell.vellumnovel.ui.theme.Section.WATCH) { androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) { MediaItemScreen(media, film.key, {}, { _, _ -> }, {}, {}) } } }
             waitReal(8000)
             capture("live_blender_item")
         }
+        media.store.settings { it.copy(repos = emptyList()) }
         assertTrue(MediaKind.entries.size == 4)
     }
 

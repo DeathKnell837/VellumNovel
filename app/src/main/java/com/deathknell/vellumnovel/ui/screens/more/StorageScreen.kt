@@ -32,6 +32,7 @@ import com.deathknell.vellumnovel.ui.components.ListRow
 import com.deathknell.vellumnovel.ui.components.MainButton
 import com.deathknell.vellumnovel.ui.components.RowDivider
 import com.deathknell.vellumnovel.ui.components.SectionTitle
+import kotlinx.coroutines.delay
 
 private enum class Ask { ONLINE, LEFTOVER, SITES, SHRINK }
 
@@ -46,7 +47,14 @@ fun StorageScreen(
     val report by storage.report.collectAsStateWithLifecycle()
     val job by storage.job.collectAsStateWithLifecycle()
     var ask by rememberSaveable { mutableStateOf<Ask?>(null) }
-    LaunchedEffect(Unit) { storage.refresh() }
+    LaunchedEffect(Unit) {
+        storage.refresh()
+        // The library can be busy for longer than one try lasts.
+        while (storage.report.value == null) {
+            delay(3_000)
+            storage.refresh()
+        }
+    }
     val freed: (Long) -> Unit = { onMessage(if (it > 0L) "Freed ${sizeText(it)}." else "There was nothing left to free.") }
 
     BackPage(title = "Storage", onBack = onBack) {

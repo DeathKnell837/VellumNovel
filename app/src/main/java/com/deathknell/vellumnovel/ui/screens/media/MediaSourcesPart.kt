@@ -223,7 +223,7 @@ internal fun mediaSourceRows(
                         )
                         RowDivider()
                     }
-                    ListRow(title = "Add another repo", subtitle = "Plugins made for Comics and Watch, by link", icon = Icons.Rounded.Add, onClick = { open = Sheet.AddRepo })
+                    ListRow(title = "Add another repo", subtitle = "By its link", icon = Icons.Rounded.Add, onClick = { open = Sheet.AddRepo })
                 }
             }
         }

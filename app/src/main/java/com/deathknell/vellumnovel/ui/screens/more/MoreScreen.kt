@@ -59,9 +59,9 @@ const val MORE_IMPORT = "import"
 /** Four groups, each row in the one place a reader would look for it: what you have, where it comes from, how it reads, the app. */
 private fun groups(l: MoreLines): List<Pair<String, List<MoreItem>>> = listOf(
     "Library" to listOf(
-        MoreItem(MORE_IMPORT, "Add books", "From this phone or another reader app", Icons.Rounded.FileDownload),
+        MoreItem(MORE_IMPORT, "Add books", "From files or another app", Icons.Rounded.FileDownload),
         MoreItem(Routes.CONTENT, "NSFW sorting", l.sorting, Icons.Rounded.VisibilityOff, l.sortingWaits),
-        MoreItem(Routes.CLEANUP, "Clean up", "Find books and files you have twice", Icons.Rounded.CleaningServices),
+        MoreItem(Routes.CLEANUP, "Clean up", "Find books you have twice", Icons.Rounded.CleaningServices),
         MoreItem(Routes.BACKUP, "Backup", l.backup, Icons.Rounded.Backup)
     ),
     "Sources" to listOf(
@@ -71,7 +71,7 @@ private fun groups(l: MoreLines): List<Pair<String, List<MoreItem>>> = listOf(
             when (l.withoutSource) { 0 -> "Move many novels at once"; 1 -> "1 novel has none"; else -> "${l.withoutSource} novels have none" },
             Icons.Rounded.SwapHoriz, l.withoutSource
         ),
-        MoreItem(Routes.TASTE, "My taste", "What Browse looks for and leaves out", Icons.Rounded.ThumbUpOffAlt),
+        MoreItem(Routes.TASTE, "My taste", "What Browse looks for", Icons.Rounded.ThumbUpOffAlt),
         MoreItem(Routes.UPDATE_CHECKS, "New chapter checks", l.checks, Icons.Rounded.NotificationsNone)
     ),
     "Reading" to listOf(
@@ -82,8 +82,8 @@ private fun groups(l: MoreLines): List<Pair<String, List<MoreItem>>> = listOf(
     "App" to listOf(
         MoreItem(Routes.APPEARANCE, "Appearance", l.appearance, Icons.Rounded.Palette),
         MoreItem(Routes.STORAGE, "Storage", "What takes up space", Icons.Rounded.Storage),
-        MoreItem(Routes.HELP, "Help", "Short answers to common questions", Icons.AutoMirrored.Rounded.HelpOutline),
-        if (l.newVersion.isEmpty()) MoreItem(Routes.ABOUT, "About", "Version ${BuildConfig.VERSION_NAME}, updates and what is new", Icons.Rounded.Info)
+        MoreItem(Routes.HELP, "Help", "Answers to common questions", Icons.AutoMirrored.Rounded.HelpOutline),
+        if (l.newVersion.isEmpty()) MoreItem(Routes.ABOUT, "About", "Version ${BuildConfig.VERSION_NAME}, what is new", Icons.Rounded.Info)
         else MoreItem(Routes.ABOUT, "About", "Version ${l.newVersion} is here", Icons.Rounded.Info, 1)
     )
 )

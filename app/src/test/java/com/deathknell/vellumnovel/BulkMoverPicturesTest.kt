@@ -4,6 +4,8 @@ import android.Manifest
 import android.app.Notification
 import android.app.NotificationManager
 import android.os.Looper
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
@@ -209,7 +211,8 @@ class BulkMoverPicturesTest : PictureTestBase() {
         waitForText("The Iron Gate")
         waitForText("Have a look") // it comes a moment later and moves the books down
         settle(500L)
-        compose.onAllNodes(hasText("The Iron Gate", substring = true) and hasClickAction())[0].performTouchInput { longClick() }
+        // Either book can be the one on the Continue card, which has nothing to hold.
+        compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick))[0].performTouchInput { longClick() }
         waitForText("Select all")
         compose.onNode(hasText("Select all")).performClick()
         settle()
