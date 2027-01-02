@@ -164,8 +164,18 @@ class AppUpdates(
         val release = _state.value.release ?: return
         if (_state.value.step == AppUpdateState.Step.READY) return install()
         _state.update { it.copy(wanted = true, problem = "") }
-        if (job?.isActive == true) return // it is loading already
-        job = scope.launch(Dispatchers.IO) { load(release) }
+        val running = job?.takeIf { it.isActive }
+        if (running != null && _state.value.step == AppUpdateState.Step.LOADING) return // it is loading already
+        job = scope.launch(Dispatchers.IO) {
+            // A look for new versions can be in its last moment. The tap counts all the same.
+            try {
+                running?.join()
+            } catch (e: CancellationException) {
+                running?.cancel()
+                throw e
+            }
+            if (_state.value.let { it.step == AppUpdateState.Step.FOUND && it.wanted && it.problem.isEmpty() }) load(release)
+        }
     }
 
     fun stop() {
