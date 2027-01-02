@@ -40,6 +40,9 @@ import com.deathknell.vellumnovel.ui.components.RowDivider
 import com.deathknell.vellumnovel.ui.components.SecondButton
 import com.deathknell.vellumnovel.ui.screens.more.sizeText
 
+/** What the only part of a film or a single comic is called in its source. */
+private val WHOLE = setOf("Play", "Read")
+
 /** Everything kept on the phone for Comics or Watch: how far it is, pausing, trying again and deleting. */
 @Composable
 fun MediaDownloadsScreen(
@@ -90,7 +93,7 @@ fun MediaDownloadsScreen(
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(item.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(
-                                (if (group.size == 1) "1 $word" else "${group.size} ${word}s") + ", " + sizeText(group.sumOf { it.bytes }),
+                                (if (group.size > 1) "${group.size} ${word}s, " else if (group[0].part.title in WHOLE) "" else "1 $word, ") + sizeText(group.sumOf { it.bytes }),
                                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -101,8 +104,8 @@ fun MediaDownloadsScreen(
                     group.sortedBy { it.part.index }.forEach { d ->
                         RowDivider()
                         PartRow(
-                            d.part, here = false, finished = false, download = d, mayKeep = false,
-                            onOpen = { onOpenItem(item) }, onMenu = { asking = d.part.title.takeIf { it != "Play" && it != "Read" }.orEmpty().ifEmpty { item.title } to setOf(d.key) },
+                            if (d.part.title in WHOLE) d.part.copy(title = if (tab.isVideo) "Whole film" else "Whole comic") else d.part, here = false, finished = false, download = d, mayKeep = false,
+                            onOpen = { onOpenItem(item) }, onMenu = { asking = d.part.title.takeIf { it !in WHOLE } ?: item.title to setOf(d.key) },
                             onDownload = { if (d.isOpen) center.downloads.pause(d.key) else if (d.state != MediaDownload.State.DONE) center.downloads.goOn(d.key) },
                             menuIcon = Icons.Rounded.DeleteOutline, menuLabel = "Delete ${d.part.title} from this phone"
                         )

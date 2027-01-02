@@ -373,7 +373,7 @@ internal fun TrialLine(trial: MediaPluginTrial) = Text(
     if (trial.works) "Works" else "Didn't work: " + PlainError.blameShort(trial.problem ?: PlainError.Kind.OTHER).replaceFirstChar { it.lowercase() },
     style = MaterialTheme.typography.bodyMedium,
     color = if (trial.works) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-    maxLines = 1, overflow = TextOverflow.Ellipsis
+    maxLines = 2, overflow = TextOverflow.Ellipsis
 )
 
 /** One plugin: what it is, what it may do, trying it before or after adding, and adding, updating or removing it. */
