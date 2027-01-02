@@ -175,7 +175,7 @@ class StorageCare(
             } catch (e: Exception) {
                 Log.w("StorageCare", "Could not measure", e)
                 // Often only busy for a moment. Without an answer the page would say "Measuring" for good.
-                for (wait in longArrayOf(0L, 400L, 1_500L)) {
+                for (wait in longArrayOf(0L, 400L, 1_500L, 3_000L, 6_000L, 12_000L)) {
                     delay(wait)
                     if (runCatching { _report.value = measure() }.isSuccess) break
                 }

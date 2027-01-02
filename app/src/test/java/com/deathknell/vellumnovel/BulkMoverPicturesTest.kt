@@ -212,7 +212,7 @@ class BulkMoverPicturesTest : PictureTestBase() {
         waitForText("Have a look") // it comes a moment later and moves the books down
         settle(500L)
         // Either book can be the one on the Continue card, which has nothing to hold.
-        compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick))[0].performTouchInput { longClick() }
+        compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick) and (hasText("The Iron Gate", substring = true) or hasText("Quiet Rain", substring = true)))[0].performTouchInput { longClick() }
         waitForText("Select all")
         compose.onNode(hasText("Select all")).performClick()
         settle()

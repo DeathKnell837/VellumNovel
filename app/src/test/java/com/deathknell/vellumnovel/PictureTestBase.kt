@@ -123,7 +123,8 @@ abstract class PictureTestBase {
         for (i in 0..60) {
             if (runCatching { compose.onAllNodes(hasScrollToIndexAction())[0].performScrollToIndex(i) }.isFailure) break
             settle(160L)
-            if (compose.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()) break
+            // Rows just below the edge are there already, but nobody can tap them yet.
+            if (compose.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().any { it.boundsInRoot.height > 0f && it.boundsInRoot.bottom < 1_450f }) break
         }
         settle()
     }
