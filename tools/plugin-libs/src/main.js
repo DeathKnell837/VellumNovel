@@ -121,7 +121,7 @@ const address = (path, isNovel) => {
 const novelItem = n => ({ name: text(n.name), path: text(n.path), cover: text(n.cover), url: n.path ? address(text(n.path), true) : undefined });
 const chapterItem = c => ({
   name: text(c.name), path: text(c.path), url: c.path ? address(text(c.path), false) : undefined,
-  number: typeof c.chapterNumber === 'number' && isFinite(c.chapterNumber) ? c.chapterNumber : undefined, page: text(c.page)
+  number: typeof c.chapterNumber === 'number' && isFinite(c.chapterNumber) ? c.chapterNumber : undefined, page: text(c.page), date: text(c.releaseTime)
 });
 
 // ---- Sora / Luna global fetchv2 helper ----

@@ -90,7 +90,13 @@ class AppContainer(application: Application) {
         plugins = plugins,
         pinned = preferencesStore.preferencesFlow.map { Pins(it.sourcesPinned, it.pinnedOnly) }.distinctUntilChanged()
     )
-    val pluginTests: PluginTests = PluginTests(application.filesDir.resolve("added_plugins/tests.json"), appScope, plugins::tryOut)
+    val pluginTests: PluginTests = PluginTests(application.filesDir.resolve("added_plugins/tests.json"), appScope, { plugins.tryOut(it) })
+    /** The sites the app recommends, tried on this phone. */
+    val novelPicks: com.deathknell.vellumnovel.data.sources.NovelPickTester by lazy {
+        com.deathknell.vellumnovel.data.sources.NovelPickTester(
+            application.filesDir.resolve("added_plugins/picks.json"), appScope, { sourceRegistry.byId(it) }, plugins
+        )
+    }
     val extensionManager: ExtensionManager = ExtensionManager(
         database, httpClient, sourceRegistry, appScope, application.filesDir.resolve("source_lists")
     )

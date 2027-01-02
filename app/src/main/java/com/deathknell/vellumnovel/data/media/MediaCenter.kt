@@ -309,6 +309,22 @@ class MediaCenter(
         readRepo(url)
     }
 
+    /** Adds one of [MediaPicks]. They live in a list of their own, which has no address to look for news at. */
+    fun addPick(pick: MediaSourceInfo) = store.settings { s ->
+        val old = s.repos.firstOrNull { it.url == PICKS_LIST }
+        val now = AddedMediaRepo(PICKS_LIST, "Recommended", (old?.sources.orEmpty().filterNot { it.id == pick.id } + pick), Long.MAX_VALUE)
+        s.copy(repos = if (old == null) s.repos + now else s.repos.map { if (it.url == PICKS_LIST) now else it }, switched = s.switched - pick.id)
+    }
+
+    fun removePick(id: String) {
+        val left = store.state.value.settings.repos.firstOrNull { it.url == PICKS_LIST }?.sources.orEmpty().filterNot { it.id == id }
+        if (left.isEmpty()) removeRepo(PICKS_LIST)
+        else store.settings { s -> s.copy(repos = s.repos.map { if (it.url == PICKS_LIST) it.copy(sources = left) else it }, switched = s.switched - id) }
+    }
+
+    /** The recommended sources, tried on this phone. */
+    val picks: MediaPickTester by lazy { MediaPickTester(context.filesDir.resolve("media/picks.json"), scope, this) }
+
     /** Gets the newest version of an added list. What the reader switched on or off stays. */
     suspend fun refreshRepo(url: String): RepoAnswer = withContext(Dispatchers.IO) { readRepo(url) }
 
@@ -386,6 +402,8 @@ class MediaCenter(
     }
 
     companion object {
+        const val PICKS_LIST = "vellum:recommended"
+        const val DAY_MS = 24 * 60 * 60_000L
         const val OFFICIAL_REPO = "https://raw.githubusercontent.com/DeathKnell837/VellumNovel/main/repos/media.json"
         private const val AT_ONCE = 8
         private const val MAX_REPO_BYTES = 512 * 1024

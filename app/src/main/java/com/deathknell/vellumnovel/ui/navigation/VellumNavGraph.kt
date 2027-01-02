@@ -353,7 +353,8 @@ fun VellumNavGraph(
                                 onOpenMyPlugins = { nav.navigate(Routes.MY_PLUGINS) },
                                 onOpenMediaList = { section, id -> nav.navigate(Routes.mediaPluginList(section.name, id)) },
                                 onOpenMyMediaPlugins = { nav.navigate(Routes.myMediaPlugins(it.name)) },
-                                start = remember { start(entry) }
+                                start = remember { start(entry) },
+                                testPicks = true
                             )
                         }
                         sourcesAt(Routes.SOURCES) { Section.NOVELS }

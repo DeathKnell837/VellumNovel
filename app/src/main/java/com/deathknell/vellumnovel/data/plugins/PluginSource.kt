@@ -9,6 +9,7 @@ import com.deathknell.vellumnovel.data.sources.DiscoverPage
 import com.deathknell.vellumnovel.data.sources.DiscoverQuery
 import com.deathknell.vellumnovel.data.sources.DiscoverSort
 import com.deathknell.vellumnovel.data.sources.NovelSource
+import com.deathknell.vellumnovel.data.sources.PostedDates
 import com.deathknell.vellumnovel.data.sources.RemoteChapterRef
 import com.deathknell.vellumnovel.data.sources.RemoteNovelDetails
 import com.deathknell.vellumnovel.data.sources.SourceFilterOption
@@ -75,6 +76,8 @@ class PluginSource internal constructor(
 
     override suspend fun browse(page: Int): List<NovelEntity> = browseWith(page)
 
+    override suspend fun latest(): List<NovelEntity> = browseWith(1, latest = true)
+
     /** [values] holds only what differs from the filters' own start values, by the filter's key. */
     suspend fun browseWith(page: Int, latest: Boolean = false, values: Map<String, JsonElement> = emptyMap()): List<NovelEntity> =
         novels(box.call("popular", buildJsonObject { put("page", page); put("latest", latest); put("filters", JsonObject(values)) }, mustFind = true))
@@ -121,7 +124,7 @@ class PluginSource internal constructor(
                 chapters += chapters(box.call("page", buildJsonObject { put("path", path); put("page", page.toString()) }, mustFind = true))
             }
         }
-        val list = inOrder(chapters.distinctBy { it.path }).mapIndexed { i, c -> RemoteChapterRef(i, c.name.ifBlank { "Chapter ${i + 1}" }, c.url) }
+        val list = inOrder(chapters.distinctBy { it.path }).mapIndexed { i, c -> RemoteChapterRef(i, c.name.ifBlank { "Chapter ${i + 1}" }, c.url, postedAt = c.posted) }
         val summary = got.text("summary").let { if ('<' in it) Jsoup.parse(it).wholeText().trim() else it.trim() }
         val tags = got.text("genres").split(',').map { it.trim() }.filter { it.isNotEmpty() && it.length <= 60 }.distinct().take(40)
         val updated = novel.copy(
@@ -178,12 +181,12 @@ class PluginSource internal constructor(
 
     // ---- from the plugin's words to the app's ----
 
-    private class Chapter(val name: String, val path: String, val url: String, val number: Double?)
+    private class Chapter(val name: String, val path: String, val url: String, val number: Double?, val posted: Long)
 
     private fun chapters(list: JsonElement?): List<Chapter> = (list as? JsonArray).orEmpty().mapNotNull {
         val o = it as? JsonObject ?: return@mapNotNull null
         val path = o.text("path").ifBlank { return@mapNotNull null }
-        Chapter(o.text("name").trim(), path, address(path, o.text("url")), (o["number"] as? JsonPrimitive)?.doubleOrNull)
+        Chapter(o.text("name").trim(), path, address(path, o.text("url")), (o["number"] as? JsonPrimitive)?.doubleOrNull, PostedDates.read(o.text("date")))
     }
 
     /** Plugins give the first chapter first. The few that don't show it by their own numbers. */

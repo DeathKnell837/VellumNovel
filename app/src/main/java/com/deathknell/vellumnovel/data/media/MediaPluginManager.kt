@@ -25,6 +25,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -117,7 +118,15 @@ class MediaPluginManager(
         return parseList(ResilientHttpClient.decodeSmart(got.body, got.contentType), address, link)
     }
 
-    suspend fun keepList(list: MediaPluginList) = changing { store.saveList(list) }
+    suspend fun keepList(list: MediaPluginList) = changing {
+        store.saveList(list)
+        // Plugins from before the app kept the repo's own version: what the repo says now is what later ones are newer than.
+        for (p in store.all()) {
+            if (p.listId != list.id || p.listedVersion.isNotEmpty()) continue
+            val listed = list.entries.firstOrNull { it.id == p.id }?.version ?: continue
+            if (PluginVersion.isDate(listed) != PluginVersion.isDate(p.version)) store.change(p.id) { it.copy(listedVersion = listed) }
+        }
+    }
 
     suspend fun removeList(id: String) = changing { store.removeList(id) }
 
@@ -128,7 +137,7 @@ class MediaPluginManager(
     }
 
     fun updates(list: MediaPluginList): List<MediaPluginEntry> = list.entries.filter { e ->
-        _installed.value.any { it.id == e.id && it.listId == list.id && PluginVersion.isNewer(e.version, it.version) }
+        _installed.value.any { it.id == e.id && it.listId == list.id && PluginVersion.isUpdate(e.version, it.listedVersion, it.version) }
     }
 
     // ---- install / enable / remove / test ----
@@ -226,26 +235,33 @@ class MediaPluginManager(
         store.remove(id)
     }
 
+    private val _trials = MutableStateFlow<Map<String, MediaPluginTrial>>(emptyMap())
+
+    /** What came out of the tries since the app started, by plugin id. */
+    val trials: StateFlow<Map<String, MediaPluginTrial>> = _trials.asStateFlow()
+
+    private fun noted(id: String, trial: MediaPluginTrial): MediaPluginTrial = trial.also { t -> _trials.update { it + (id to t) } }
+
     /** Runs the plugin closed-in to confirm it lists items, has parts, and opens the first chapter or video. */
-    suspend fun tryOut(entry: MediaPluginEntry): MediaPluginTrial = withContext(Dispatchers.IO) {
+    suspend fun tryOut(entry: MediaPluginEntry): MediaPluginTrial = noted(entry.id, withContext(Dispatchers.IO) {
         store.dropTried(entry.id)
         val (plugin, code) = try {
             fetch(entry)
         } catch (e: Exception) {
-            return@withContext MediaPluginTrial(false, "download", PlainError.of(e))
+            return@withContext MediaPluginTrial(false, "download", PlainError.of(e), problem = PlainError.kind(e))
         }
         tryPluginCode(plugin, code, saveIfOk = true, listedVersion = entry.version)
-    }
+    })
 
     /** Tests an already-installed plugin in its own throwaway trial box (no edits to its saved state). */
-    suspend fun tryInstalled(plugin: InstalledMediaPlugin): MediaPluginTrial = withContext(Dispatchers.IO) {
+    suspend fun tryInstalled(plugin: InstalledMediaPlugin): MediaPluginTrial = noted(plugin.id, withContext(Dispatchers.IO) {
         val code = try {
             store.code(plugin)
         } catch (e: Exception) {
-            return@withContext MediaPluginTrial(false, "code", PlainError.of(e))
+            return@withContext MediaPluginTrial(false, "code", PlainError.of(e), problem = PlainError.kind(e))
         }
         tryPluginCode(plugin, code, saveIfOk = false, listedVersion = plugin.version)
-    }
+    })
 
     private suspend fun tryPluginCode(
         plugin: InstalledMediaPlugin,
@@ -263,21 +279,21 @@ class MediaPluginManager(
             val items = try {
                 adapter.list(1)
             } catch (e: Exception) {
-                return MediaPluginTrial(false, "list", PlainError.of(e))
+                return MediaPluginTrial(false, "list", PlainError.of(e), problem = PlainError.kind(e))
             }
-            if (items.isEmpty()) return MediaPluginTrial(false, "list", "Returned no titles.")
+            if (items.isEmpty()) return MediaPluginTrial(false, "list", "It found no titles.", problem = PlainError.Kind.SITE_CHANGED)
             val first = items.first()
             val hasCover = first.cover.isNotBlank()
             val parts = try {
                 adapter.parts(first)
             } catch (e: Exception) {
-                return MediaPluginTrial(false, "parts", PlainError.of(e), itemCount = items.size, hasCover = hasCover)
+                return MediaPluginTrial(false, "parts", PlainError.of(e), problem = PlainError.kind(e), itemCount = items.size, hasCover = hasCover)
             }
-            if (parts.isEmpty()) return MediaPluginTrial(false, "parts", "No chapters or episodes found for \"${first.title}\".", itemCount = items.size, hasCover = hasCover)
+            if (parts.isEmpty()) return MediaPluginTrial(false, "parts", "No chapters or episodes found for \"${first.title}\".", problem = PlainError.Kind.SITE_CHANGED, itemCount = items.size, hasCover = hasCover)
             val opened = try {
                 adapter.open(first, parts.first())
             } catch (e: Exception) {
-                return MediaPluginTrial(false, "open", PlainError.of(e), itemCount = items.size, partCount = parts.size, hasCover = hasCover)
+                return MediaPluginTrial(false, "open", PlainError.of(e), problem = PlainError.kind(e), itemCount = items.size, partCount = parts.size, hasCover = hasCover)
             }
             val openDetail = when (opened) {
                 is Playable.Pages -> "${opened.urls.size} pages"
@@ -312,7 +328,7 @@ class MediaPluginManager(
     }
 
     private suspend fun fetch(entry: MediaPluginEntry): Pair<InstalledMediaPlugin, String> {
-        store.tried(entry)?.let { return it.plugin to it.code }
+        store.tried(entry)?.let { return it.plugin.copy(listedVersion = entry.version) to it.code }
         val resolved = resolveEntry(entry)
         val code = downloadCode(resolved.url)
         val about = about(code, resolved)
@@ -325,6 +341,7 @@ class MediaPluginManager(
             version = about.version.ifBlank { resolved.version },
             url = resolved.url,
             iconUrl = resolved.iconUrl,
+            listedVersion = entry.version,
             sha256 = "",
             pictureHeaders = about.pictureHeaders,
             format = about.format,
@@ -382,7 +399,7 @@ class MediaPluginManager(
         val old = _adapters.value.associateBy { it.plugin.id }
         val next = now.map { p ->
             val prev = old[p.id]
-            if (prev != null && !prev.closed && prev.plugin.copy(enabled = p.enabled) == p) {
+            if (prev != null && !prev.closed && prev.plugin.copy(enabled = p.enabled, listedVersion = p.listedVersion) == p) {
                 if (prev.plugin == p) prev else prev.withPlugin(p)
             } else {
                 build(p)

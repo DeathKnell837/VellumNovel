@@ -57,6 +57,8 @@ import com.deathknell.vellumnovel.ui.components.ExtensionIconAvatar
 import com.deathknell.vellumnovel.ui.components.GroupCard
 import com.deathknell.vellumnovel.ui.components.HelpText
 import com.deathknell.vellumnovel.ui.components.ListRow
+import com.deathknell.vellumnovel.data.sources.NovelPick
+import com.deathknell.vellumnovel.data.sources.NovelPicks
 import com.deathknell.vellumnovel.ui.components.Notice
 import com.deathknell.vellumnovel.ui.components.Pill
 import com.deathknell.vellumnovel.ui.components.PinButton
@@ -80,6 +82,7 @@ private sealed interface Open {
     data object AddFeed : Open
     data class Plugin(val id: String) : Open
     data object AddRepository : Open
+    data class Pick(val id: String) : Open
 }
 
 /** All sources on one page. Novels, Comics and Watch have the same groups in the same order. */
@@ -95,6 +98,8 @@ fun SourcesScreen(
     onOpenMediaList: (MediaSection, String) -> Unit = { _, _ -> },
     onOpenMyMediaPlugins: (MediaSection) -> Unit = {},
     start: Section = Section.NOVELS,
+    /** Tries the recommended sites when that was long ago. */
+    testPicks: Boolean = false,
     online: () -> Boolean = { ResilientHttpClient.looksOnline() != false },
     now: Long = remember { System.currentTimeMillis() }
 ) {
@@ -111,6 +116,10 @@ fun SourcesScreen(
     val waiting by container.plugins.waiting.collectAsStateWithLifecycle()
     val addingMany by container.plugins.adding.collectAsStateWithLifecycle()
     val setup by container.setup.state.collectAsStateWithLifecycle()
+    val picks = container.novelPicks
+    val pickTests by picks.tests.collectAsStateWithLifecycle()
+    val pickRuns by picks.running.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { if (testPicks) picks.testIfOld() }
     // Known here too, so a source shows up in the moment it is added.
     val active by registry.sourcesFlow.collectAsStateWithLifecycle()
 
@@ -152,7 +161,7 @@ fun SourcesScreen(
         Section.WATCH -> MediaSection.WATCH
     }
     val mediaRows = media?.let { m ->
-        key(m) { mediaSourceRows(container.media, m, onMessage, onOpenPluginList = { onOpenMediaList(m, it) }, onOpenMyPlugins = { onOpenMyMediaPlugins(m) }) }
+        key(m) { mediaSourceRows(container.media, m, onMessage, onOpenPluginList = { onOpenMediaList(m, it) }, onOpenMyPlugins = { onOpenMyMediaPlugins(m) }, testPicks = testPicks) }
     }
 
     BackPage(title = "Sources", onBack = onBack) {
@@ -195,6 +204,27 @@ fun SourcesScreen(
 
         if (waiting > 0) item(key = "waiting") {
             SourcesComingBack(waiting, addingMany, onTryAgain = { container.appScope.launch { container.plugins.fetchWaiting() } })
+        }
+
+        item(key = "recommended") {
+            fun added(pick: NovelPick) = plugins.firstOrNull { it.id == pick.id }
+            fun showPick(pick: NovelPick) { open = if (!pick.plugin) Open.Site(pick.id) else if (added(pick) != null) Open.Plugin(pick.id) else Open.Pick(pick.id) }
+            RecommendedNovels(
+                NovelPicks.ALL, pickTests, pickRuns, clock,
+                stateOf = { pick ->
+                    val on = if (pick.plugin) added(pick)?.enabled else pick.id !in prefs.sourcesOff
+                    when (on) { null -> PickState.ADD; true -> PickState.IN_USE; false -> PickState.OFF }
+                },
+                onOpen = ::showPick,
+                onAct = { pick ->
+                    when {
+                        !pick.plugin -> scope.launch { container.preferencesStore.setSourceOn(pick.id, true) }
+                        added(pick) != null -> scope.launch { container.plugins.setEnabled(pick.id, true) }
+                        else -> showPick(pick)
+                    }
+                },
+                onTest = { if (online()) picks.test() else onMessage("You are offline. Try again when you have a connection.") }
+            )
         }
 
         item(key = "plugins") {
@@ -364,6 +394,7 @@ fun SourcesScreen(
     val close: () -> Unit = { open = null }
     when (val o = open) {
         null -> Unit
+        is Open.Pick -> NovelPicks.ALL.firstOrNull { it.id == o.id }?.let { PickSheet(container, it, onMessage, close) }
         is Open.Site -> registry.byId(o.id)?.let { source ->
             val on = o.id !in prefs.sourcesOff
             SourceSheet(

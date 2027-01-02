@@ -100,6 +100,8 @@ class RoyalRoadSource(
 
     override suspend fun browse(page: Int): List<NovelEntity> = browseFiltered(page, "trending", null)
 
+    override suspend fun latest(): List<NovelEntity> = browseFiltered(1, "LatestUpdates", null)
+
     override suspend fun browseFiltered(page: Int, orderBy: String?, tag: String?): List<NovelEntity> {
         val p = page.coerceAtLeast(1)
         val type = orderBy?.takeIf { it.isNotBlank() } ?: "bestrated"
@@ -225,7 +227,7 @@ class RoyalRoadSource(
         val rows = (obj["chapters"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
         val free = rows.filter { it.isOpenChapter() && it.text("id").isNotBlank() }
         val chapters = free.sortedBy { it.int("order") ?: 0 }.mapIndexed { i, ch ->
-            RemoteChapterRef(i, ch.text("title").ifBlank { "Chapter ${i + 1}" }, "$url/chapter/${ch.text("id")}/")
+            RemoteChapterRef(i, ch.text("title").ifBlank { "Chapter ${i + 1}" }, "$url/chapter/${ch.text("id")}/", postedAt = ch.posted())
         }
 
         val numbers = obj["advancedStats"] as? JsonObject
@@ -342,11 +344,11 @@ class RoyalRoadSource(
             val path = ch.text("url")
             RemoteChapterRef(
                 i, ch.text("title").ifBlank { "Chapter ${i + 1}" },
-                "$WEB_BASE${path.substringBefore("/chapter/")}/chapter/${ch.text("id")}/"
+                "$WEB_BASE${path.substringBefore("/chapter/")}/chapter/${ch.text("id")}/", postedAt = ch.posted()
             )
         } ?: doc.select("table#chapters tbody tr").mapIndexedNotNull { i, row ->
             val a = row.selectFirst("a[href*=/chapter/]") ?: return@mapIndexedNotNull null
-            RemoteChapterRef(i, a.text().trim(), a.absUrl("href").substringBefore('?'))
+            RemoteChapterRef(i, a.text().trim(), a.absUrl("href").substringBefore('?'), postedAt = PostedDates.read(row.selectFirst("time")?.attr("datetime")))
         }.mapIndexed { i, ref -> ref.copy(index = i) }
 
         val warnings = doc.select(".fiction-info .font-red-sunglo ul.list-inline li").map { it.text().trim() }.filter { it.isNotEmpty() }
@@ -470,6 +472,7 @@ class RoyalRoadSource(
 
     private fun JsonObject.prim(key: String): JsonPrimitive? = this[key] as? JsonPrimitive
     private fun JsonObject.text(key: String): String = prim(key)?.contentOrNull?.trim().orEmpty()
+    private fun JsonObject.posted(): Long = POSTED_KEYS.firstNotNullOfOrNull { k -> PostedDates.read(text(k)).takeIf { it > 0L } } ?: 0L
     private fun JsonObject.int(key: String): Int? = prim(key)?.intOrNull
     private fun JsonObject.long(key: String): Long? = prim(key)?.longOrNull
     private fun JsonObject.double(key: String): Double? = prim(key)?.doubleOrNull
@@ -480,6 +483,7 @@ class RoyalRoadSource(
     companion object {
         const val API_BASE = "https://api.royalroad.com/v1"
         const val WEB_BASE = "https://www.royalroad.com"
+        private val POSTED_KEYS = listOf("date", "releaseDate", "publishedAt", "createdAt")
         private val WEB_LISTS = mapOf(
             "bestrated" to "best-rated",
             "RisingStars" to "rising-stars",

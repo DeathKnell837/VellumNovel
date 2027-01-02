@@ -61,6 +61,7 @@ import com.deathknell.vellumnovel.data.plugins.PluginList
 import com.deathknell.vellumnovel.data.plugins.PluginManager
 import com.deathknell.vellumnovel.data.plugins.PluginPictures
 import com.deathknell.vellumnovel.data.plugins.PluginQuestion
+import com.deathknell.vellumnovel.data.plugins.PluginTest
 import com.deathknell.vellumnovel.data.plugins.PluginVersion
 import com.deathknell.vellumnovel.data.sources.SourceTrial
 import com.deathknell.vellumnovel.ui.components.BackHeader
@@ -86,7 +87,7 @@ internal object PluginLists {
     fun state(entry: PluginEntry, list: PluginList, mine: InstalledPlugin?): PluginState = when {
         mine == null -> PluginState.NEW
         mine.listId != list.id -> PluginState.FROM_ELSEWHERE
-        PluginVersion.isNewer(entry.version, mine.version) -> PluginState.UPDATE
+        PluginVersion.isUpdate(entry.version, mine.listedVersion, mine.version) -> PluginState.UPDATE
         else -> PluginState.ADDED
     }
 
@@ -99,14 +100,14 @@ internal object PluginLists {
     fun language(entry: PluginEntry): String = entry.lang.filterNot { it.category == CharCategory.FORMAT }.trim().ifEmpty { "Other" }
 
     /** Every word has to be somewhere in the name, the site or the language. New versions come first. */
-    fun find(list: PluginList, installed: Map<String, InstalledPlugin>, words: String, language: String?): List<PluginEntry> {
+    fun find(list: PluginList, installed: Map<String, InstalledPlugin>, words: String, language: String?, failed: Set<String> = emptySet()): List<PluginEntry> {
         val wanted = words.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
         return list.entries
             .filter { e ->
                 (language == null || language(e) == language) &&
                     "${e.name} ${host(e.site)} ${language(e)}".lowercase().let { text -> wanted.all { it in text } }
             }
-            .sortedWith(compareBy({ order(state(it, list, installed[it.id])) }, { it.name.lowercase() }))
+            .sortedWith(compareBy({ it.id in failed }, { order(state(it, list, installed[it.id])) }, { it.name.lowercase() }))
     }
 
     private fun order(state: PluginState) = when (state) {
@@ -195,6 +196,7 @@ fun PluginListScreen(container: AppContainer, listId: String, onBack: () -> Unit
     LaunchedEffect(listId) { if (System.currentTimeMillis() - list.loadedAt > DAY_MS) look(quiet = list.entries.isNotEmpty()) }
 
     val adding by plugins.adding.collectAsStateWithLifecycle()
+    val tested by container.pluginTests.found.collectAsStateWithLifecycle()
     PluginListPage(
         list, installed, looking, problem, onBack, { scope.launch { look(quiet = false) } },
         // The app's own list stays.
@@ -202,6 +204,7 @@ fun PluginListScreen(container: AppContainer, listId: String, onBack: () -> Unit
         onOpen = { openId = it.id },
         onAddMany = { onAddMany(listId) },
         adding = adding?.takeIf { it.listId == listId },
+        tests = tested[listId].orEmpty(),
         onUpdateAll = {
             container.appScope.launch {
                 val failed = java.util.concurrent.atomic.AtomicInteger()
@@ -257,12 +260,18 @@ internal fun PluginListPage(
     onOpen: (PluginEntry) -> Unit,
     onAddMany: () -> Unit = {},
     adding: PluginManager.Adding? = null,
+    tests: Map<String, PluginTest> = emptyMap(),
     onUpdateAll: () -> Unit = {}
 ) {
     var words by rememberSaveable { mutableStateOf("") }
     var language by rememberSaveable { mutableStateOf<String?>(null) }
     val languages = remember(list) { PluginLists.languages(list) }
-    val found = remember(list, installed, words, language) { PluginLists.find(list, installed, words, language?.takeIf { it in languages }) }
+    // A test counts for the version it was made with.
+    val known = remember(list, tests) { list.entries.mapNotNull { e -> tests[e.id]?.takeIf { it.version == e.version }?.let { e.id to it } }.toMap() }
+    val found = remember(list, installed, words, language, known) {
+        val failed = known.values.filter { it.result == PluginTest.Result.FAILS }.mapTo(HashSet()) { it.id }
+        PluginLists.find(list, installed, words, language?.takeIf { it in languages }, failed)
+    }
     val scroll = rememberLazyListState()
     LaunchedEffect(words, language) { scroll.scrollToItem(0) }
     Column(modifier = Modifier.fillMaxSize().imePadding()) {
@@ -322,7 +331,7 @@ internal fun PluginListPage(
             GroupCard(modifier = Modifier.weight(1f, fill = false).padding(horizontal = Dimens.Page)) {
                 LazyColumn(state = scroll, contentPadding = PaddingValues(bottom = 4.dp)) {
                     items(found, key = { it.id }, contentType = { "plugin" }) { entry ->
-                        PluginRow(entry, PluginLists.state(entry, list, installed[entry.id])) { onOpen(entry) }
+                        PluginRow(entry, PluginLists.state(entry, list, installed[entry.id]), known[entry.id]) { onOpen(entry) }
                         RowDivider()
                     }
                 }
@@ -333,7 +342,7 @@ internal fun PluginListPage(
 }
 
 @Composable
-private fun PluginRow(entry: PluginEntry, state: PluginState, onOpen: () -> Unit) {
+private fun PluginRow(entry: PluginEntry, state: PluginState, test: PluginTest?, onOpen: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().clickable(onClickLabel = "Details", onClick = onOpen)
             .defaultMinSize(minHeight = 72.dp).padding(start = 18.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
@@ -354,6 +363,16 @@ private fun PluginRow(entry: PluginEntry, state: PluginState, onOpen: () -> Unit
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             Text(PluginLists.language(entry), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (test != null) Text(
+                when (test.result) {
+                    PluginTest.Result.WORKS -> "Works"
+                    PluginTest.Result.SLOW -> "Works, but slow"
+                    PluginTest.Result.WANTS_CHECK -> "Wants to check you're human"
+                    PluginTest.Result.FAILS -> "Didn't work in the test"
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (test.works) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+            )
         }
         Spacer(Modifier.width(8.dp))
         when (state) {
@@ -416,7 +435,7 @@ internal fun PluginBody(
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(host, style = MaterialTheme.typography.titleMedium)
             HelpText(
-                PluginLists.language(entry) + if (state == PluginState.UPDATE) ". You have version ${mine?.version}, and ${entry.version} is out." else ". Version ${mine?.version ?: entry.version}."
+                PluginLists.language(entry) + if (state == PluginState.UPDATE) ". You have version ${mine?.listedVersion.orEmpty().ifEmpty { mine?.version.orEmpty() }}, and ${entry.version} is out." else ". Version ${mine?.version ?: entry.version}."
             )
         }
         val shown = trial
@@ -426,6 +445,7 @@ internal fun PluginBody(
                 Notice(title = "Added, but the site wants to check you're human", text = "Open $host once from the Sources page and pass its check. The plugin can read it after that.")
             } else {
                 TrialResult(AddedSource.Doubtful(entry.name, shown))
+                if (!shown.trackingOnly) HelpText(PlainError.blame(shown.error?.let(PlainError::kind) ?: PlainError.Kind.SITE_CHANGED))
             }
             SecondButton("Keep it", { onDone("${entry.name} was added") }, Modifier.fillMaxWidth())
         } else {

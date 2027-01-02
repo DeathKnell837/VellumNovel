@@ -77,6 +77,40 @@ object PlainError {
         return Kind.OTHER
     }
 
+    /** Whose fault something was, so that nobody looks for it in the wrong place. */
+    enum class Fault { CONNECTION, SITE, PLUGIN, PHONE }
+
+    fun fault(kind: Kind): Fault = when (kind) {
+        Kind.OFFLINE -> Fault.CONNECTION
+        Kind.SITE_CHECK, Kind.SLOW, Kind.BUSY, Kind.REFUSED, Kind.NOT_FOUND, Kind.SITE_DOWN, Kind.SITE_GONE -> Fault.SITE
+        Kind.SITE_CHANGED, Kind.OTHER -> Fault.PLUGIN
+        Kind.PHONE_FULL -> Fault.PHONE
+    }
+
+    /** One sentence that says whose fault it was. */
+    fun blame(kind: Kind): String = when {
+        kind == Kind.SLOW -> "The site was too slow. If all of them are, it is your connection."
+        kind == Kind.SITE_CHECK -> "The site wants to check that you are human first."
+        else -> when (fault(kind)) {
+            Fault.CONNECTION -> "It is your connection, not the site or the plugin."
+            Fault.SITE -> "It is the site, not your connection."
+            Fault.PLUGIN -> "It is the plugin: it can't read the site. It needs a new version from its maker."
+            Fault.PHONE -> "It is your phone, not the site."
+        }
+    }
+
+    /** The same in two or three words, for a row. */
+    fun blameShort(kind: Kind): String = when {
+        kind == Kind.SLOW -> "Site too slow"
+        kind == Kind.SITE_CHECK -> "Site wants a check"
+        else -> when (fault(kind)) {
+            Fault.CONNECTION -> "No connection"
+            Fault.SITE -> "Site doesn't answer"
+            Fault.PLUGIN -> "Plugin is out of date"
+            Fault.PHONE -> "Phone is full"
+        }
+    }
+
     /** The site check behind [e], also when it is wrapped in another error. */
     fun siteCheck(e: Throwable?): BrowserCheckRequiredException? =
         chain(e).filterIsInstance<BrowserCheckRequiredException>().firstOrNull()

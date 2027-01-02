@@ -62,7 +62,9 @@ data class RemoteChapterRef(
     val title: String,
     val sourceUrl: String,
     val audioUrl: String? = null,
-    val audioDurationSec: Int = 0
+    val audioDurationSec: Int = 0,
+    /** When the site put it up. 0 when the site or the plugin doesn't say. */
+    val postedAt: Long = 0L
 )
 
 data class RemoteNovelDetails(
@@ -102,6 +104,8 @@ interface NovelSource {
     val meta: SourceMeta
     suspend fun browse(page: Int = 1): List<NovelEntity>
     suspend fun browseFiltered(page: Int = 1, orderBy: String? = null, tag: String? = null): List<NovelEntity> = browse(page)
+    /** The novels with the newest chapters, when the site has such a list. Otherwise what it shows first. */
+    suspend fun latest(): List<NovelEntity> = browse(1)
     suspend fun search(query: String, page: Int = 1): List<NovelEntity>
     suspend fun discover(query: DiscoverQuery): DiscoverPage = DiscoverPage(browse(query.page))
     /** The site's own mature mark on a novel from a list, when the list shows it. */

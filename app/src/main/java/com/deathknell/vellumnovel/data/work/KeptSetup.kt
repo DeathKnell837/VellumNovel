@@ -71,11 +71,11 @@ data class PluginSetup(
             val watched = media.installed.value
             // What a list offers changes all the time and is loaded again when it is opened.
             return PluginSetup(
-                plugins = mine.map { PluginEntry(it.id, it.name, it.site, it.lang, it.version, it.url, it.iconUrl) },
+                plugins = mine.map { PluginEntry(it.id, it.name, it.site, it.lang, it.listedVersion.ifEmpty { it.version }, it.url, it.iconUrl) },
                 from = mine.associate { it.id to it.listId },
                 off = mine.filterNot { it.enabled }.mapTo(LinkedHashSet()) { it.id },
                 lists = novels.lists.value.filter { it.id != PluginManager.OWN_LIST.id }.map { it.copy(entries = emptyList(), loadedAt = 0L) },
-                mediaPlugins = watched.map { MediaPluginEntry(it.id, it.name, it.kind, it.site, it.lang, it.version, it.url, it.iconUrl, it.format, it.sampleQuery) },
+                mediaPlugins = watched.map { MediaPluginEntry(it.id, it.name, it.kind, it.site, it.lang, it.listedVersion.ifEmpty { it.version }, it.url, it.iconUrl, it.format, it.sampleQuery) },
                 mediaFrom = watched.associate { it.id to it.listId },
                 mediaOff = watched.filterNot { it.enabled }.mapTo(LinkedHashSet()) { it.id },
                 mediaLists = media.lists.value.filterNot { MediaPluginManager.isBuiltInList(it.id) }.map { it.copy(entries = emptyList(), loadedAt = 0L) }

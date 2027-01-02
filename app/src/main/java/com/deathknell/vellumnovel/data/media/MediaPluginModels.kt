@@ -1,5 +1,6 @@
 package com.deathknell.vellumnovel.data.media
 
+import com.deathknell.vellumnovel.data.network.PlainError
 import com.deathknell.vellumnovel.data.plugins.PluginQuestion
 import kotlinx.serialization.Serializable
 
@@ -45,6 +46,8 @@ data class InstalledMediaPlugin(
     val url: String,
     val iconUrl: String = "",
     val listId: String = "",
+    /** What its repo called this version. Repos may count in another way than the plugin itself, so updates go by this. */
+    val listedVersion: String = "",
     val sha256: String,
     val enabled: Boolean = true,
     val installedAt: Long = 0L,
@@ -95,5 +98,7 @@ data class MediaPluginTrial(
     val detail: String,
     val itemCount: Int = 0,
     val partCount: Int = 0,
-    val hasCover: Boolean = false
+    val hasCover: Boolean = false,
+    /** What kind of problem it was. Null when it works. */
+    val problem: PlainError.Kind? = null
 )

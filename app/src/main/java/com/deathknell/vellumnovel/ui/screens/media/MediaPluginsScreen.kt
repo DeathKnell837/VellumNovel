@@ -83,7 +83,7 @@ import kotlinx.coroutines.launch
 internal fun pluginState(entry: MediaPluginEntry, list: MediaPluginList, mine: InstalledMediaPlugin?): PluginState = when {
     mine == null -> PluginState.NEW
     mine.listId != list.id -> PluginState.FROM_ELSEWHERE
-    PluginVersion.isNewer(entry.version, mine.version) -> PluginState.UPDATE
+    PluginVersion.isUpdate(entry.version, mine.listedVersion, mine.version) -> PluginState.UPDATE
     else -> PluginState.ADDED
 }
 
@@ -99,6 +99,7 @@ fun MediaPluginListScreen(
     val lists by manager.lists.collectAsStateWithLifecycle()
     val mine by manager.installed.collectAsStateWithLifecycle()
     val adding by manager.adding.collectAsStateWithLifecycle()
+    val trials by manager.trials.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var looking by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
@@ -140,7 +141,8 @@ fun MediaPluginListScreen(
         onRemove = { askRemove = true }.takeIf { !MediaPluginManager.isBuiltInList(listId) },
         onOpen = { openId = it.id },
         onAddAll = { askAll = true }.takeIf { !MediaPluginManager.isBuiltInList(listId) },
-        onUpdateAll = { many(manager.updates(list), "updated") }
+        onUpdateAll = { many(manager.updates(list), "updated") },
+        trials = trials
     )
 
     list.entries.firstOrNull { it.id == openId }?.let { entry ->
@@ -150,7 +152,8 @@ fun MediaPluginListScreen(
                 onAdd = { yes -> manager.install(entry, whole, yes) },
                 onTry = { manager.tryOut(entry) },
                 onDone = { openId = null; onMessage(it) },
-                onRemove = { manager.remove(entry.id) }
+                onRemove = { manager.remove(entry.id) },
+                lastTrial = trials[entry.id]
             )
         }
     }
@@ -191,20 +194,23 @@ internal fun MediaPluginListPage(
     onRemove: (() -> Unit)?,
     onOpen: (MediaPluginEntry) -> Unit,
     onAddAll: (() -> Unit)?,
-    onUpdateAll: () -> Unit
+    onUpdateAll: () -> Unit,
+    trials: Map<String, MediaPluginTrial> = emptyMap()
 ) {
     var words by rememberSaveable { mutableStateOf("") }
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
     var language by rememberSaveable { mutableStateOf<String?>(null) }
     val languages = remember(list) { mediaLanguages(list.entries) }
     val kinds = remember(list) { MediaKind.entries.filter { k -> list.entries.any { it.mediaKind == k } } }
-    val found = remember(list, installed, words, picked, language) {
+    val found = remember(list, installed, words, picked, language, trials) {
         val wanted = words.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
         list.entries
             .filter { e -> (picked == null || e.kind == picked) && (language == null || e.lang == language || e.lang == "all") &&
                 "${e.name} ${siteName(e)} ${languageName(e.lang)}".lowercase().let { t -> wanted.all { it in t } } }
             .sortedWith(
                 compareBy(
+                    // What was tried and didn't work goes to the end, so the rest is easier to look through.
+                    { trials[it.id]?.works == false },
                     { when (pluginState(it, list, installed[it.id])) { PluginState.UPDATE -> 0; PluginState.NEW -> 2; else -> 1 } },
                     { it.name.lowercase() }
                 )
@@ -253,7 +259,7 @@ internal fun MediaPluginListPage(
             GroupCard(modifier = Modifier.weight(1f, fill = false).padding(horizontal = Dimens.Page)) {
                 LazyColumn(contentPadding = PaddingValues(bottom = 4.dp)) {
                     items(found, key = { it.id }, contentType = { "plugin" }) { entry ->
-                        EntryRow(entry, pluginState(entry, list, installed[entry.id])) { onOpen(entry) }
+                        EntryRow(entry, pluginState(entry, list, installed[entry.id]), trials[entry.id]) { onOpen(entry) }
                         RowDivider()
                     }
                 }
@@ -296,7 +302,7 @@ fun MyMediaPluginsScreen(manager: MediaPluginManager, section: MediaSection, onB
     var words by rememberSaveable { mutableStateOf("") }
     var on by rememberSaveable { mutableStateOf<Boolean?>(null) }
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
-    var trials by remember { mutableStateOf<Map<String, MediaPluginTrial>>(emptyMap()) }
+    val trials by manager.trials.collectAsStateWithLifecycle()
     val mine = remember(installed, section) { installed.filter { it.mediaKind in section.kinds } }
     val shown = remember(mine, words, on) {
         mine.filter { (on == null || it.enabled == on) && "${it.name} ${PluginLists.host(it.site)}".contains(words.trim(), ignoreCase = true) }.sortedBy { it.name.lowercase() }
@@ -319,7 +325,7 @@ fun MyMediaPluginsScreen(manager: MediaPluginManager, section: MediaSection, onB
             }
         }
     }
-    openId?.let { id -> MediaPluginSheet(manager, id, trials[id], { trials = trials + (id to it) }, onMessage) { openId = null } }
+    openId?.let { id -> MediaPluginSheet(manager, id, trials[id], onMessage) { openId = null } }
 }
 
 @Composable
@@ -335,7 +341,7 @@ private fun SearchField(words: String, onWords: (String) -> Unit, modifier: Modi
 )
 
 @Composable
-private fun EntryRow(entry: MediaPluginEntry, state: PluginState, onOpen: () -> Unit) {
+private fun EntryRow(entry: MediaPluginEntry, state: PluginState, trial: MediaPluginTrial?, onOpen: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
         modifier = Modifier.fillMaxWidth().clickable(onClickLabel = "Details", onClick = onOpen)
@@ -349,6 +355,7 @@ private fun EntryRow(entry: MediaPluginEntry, state: PluginState, onOpen: () -> 
             val site = siteName(entry)
             if (site.isNotEmpty()) Text(site, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("${entry.mediaKind?.label ?: entry.kind}, ${languageName(entry.lang)}", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            if (trial != null) TrialLine(trial)
         }
         Spacer(Modifier.width(8.dp))
         when (state) {
@@ -360,6 +367,15 @@ private fun EntryRow(entry: MediaPluginEntry, state: PluginState, onOpen: () -> 
     }
 }
 
+/** How trying a plugin went, in a few words. */
+@Composable
+internal fun TrialLine(trial: MediaPluginTrial) = Text(
+    if (trial.works) "Works" else "Didn't work: " + PlainError.blameShort(trial.problem ?: PlainError.Kind.OTHER).replaceFirstChar { it.lowercase() },
+    style = MaterialTheme.typography.bodyMedium,
+    color = if (trial.works) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+    maxLines = 1, overflow = TextOverflow.Ellipsis
+)
+
 /** One plugin: what it is, what it may do, trying it before or after adding, and adding, updating or removing it. */
 @Composable
 internal fun MediaPluginBody(
@@ -369,13 +385,14 @@ internal fun MediaPluginBody(
     onAdd: suspend (Set<PluginQuestion>) -> MediaInstallResult,
     onTry: suspend () -> MediaPluginTrial,
     onDone: (String) -> Unit,
-    onRemove: suspend () -> Unit
+    onRemove: suspend () -> Unit,
+    lastTrial: MediaPluginTrial? = null
 ) {
     val scope = rememberCoroutineScope()
     var step by remember { mutableStateOf<String?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
     var ask by remember { mutableStateOf<MediaInstallResult.Ask?>(null) }
-    var trial by remember { mutableStateOf<MediaPluginTrial?>(null) }
+    var trial by remember { mutableStateOf(lastTrial) }
     var askRemove by remember { mutableStateOf(false) }
     val host = PluginLists.host(entry.site)
 
@@ -406,7 +423,7 @@ internal fun MediaPluginBody(
             if (siteName(entry).isNotEmpty()) Text(host, style = MaterialTheme.typography.titleMedium)
             HelpText(
                 (entry.mediaKind?.label ?: entry.kind) +
-                    if (state == PluginState.UPDATE) ". You have version ${mine?.version}, and ${entry.version} is out." else ". Version ${mine?.version ?: entry.version}."
+                    if (state == PluginState.UPDATE) ". You have version ${mine?.listedVersion.orEmpty().ifEmpty { mine?.version.orEmpty() }}, and ${entry.version} is out." else ". Version ${mine?.version ?: entry.version}."
             )
         }
         Notice(

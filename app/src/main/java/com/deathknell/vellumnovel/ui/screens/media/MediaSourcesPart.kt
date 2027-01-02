@@ -44,6 +44,10 @@ import com.deathknell.vellumnovel.data.media.MediaPluginEntry
 import com.deathknell.vellumnovel.data.media.MediaPluginList
 import com.deathknell.vellumnovel.data.media.MediaPluginManager
 import com.deathknell.vellumnovel.data.media.MediaPluginTrial
+import com.deathknell.vellumnovel.data.media.MediaPicks
+import com.deathknell.vellumnovel.data.network.PlainError
+import com.deathknell.vellumnovel.data.network.ResilientHttpClient
+import com.deathknell.vellumnovel.data.sources.NovelPicks
 import com.deathknell.vellumnovel.data.media.MediaSection
 import com.deathknell.vellumnovel.data.media.MediaSourceInfo
 import com.deathknell.vellumnovel.data.media.MediaSourceRow
@@ -61,7 +65,10 @@ import com.deathknell.vellumnovel.ui.components.SwitchRow
 import com.deathknell.vellumnovel.ui.components.VellumSheet
 import com.deathknell.vellumnovel.ui.screens.more.AddRepositorySheet
 import com.deathknell.vellumnovel.ui.screens.more.Field
+import com.deathknell.vellumnovel.ui.screens.more.PickState
 import com.deathknell.vellumnovel.ui.screens.more.PluginLists
+import com.deathknell.vellumnovel.ui.screens.more.RecommendedRow
+import com.deathknell.vellumnovel.ui.screens.more.SourceStatus
 import com.deathknell.vellumnovel.ui.screens.more.SheetColumn
 import com.deathknell.vellumnovel.ui.screens.more.countOf
 import kotlinx.coroutines.CancellationException
@@ -83,6 +90,7 @@ private sealed interface Sheet {
     data class Plugin(val id: String) : Sheet
     data class SourceList(val url: String) : Sheet
     data object AddRepo : Sheet
+    data class Pick(val id: String) : Sheet
     data object AddSource : Sheet
     data object YouTube : Sheet
 }
@@ -97,7 +105,9 @@ internal fun mediaSourceRows(
     section: MediaSection,
     onMessage: (String) -> Unit,
     onOpenPluginList: (String) -> Unit,
-    onOpenMyPlugins: () -> Unit
+    onOpenMyPlugins: () -> Unit,
+    /** Tries the recommended ones when that was long ago. */
+    testPicks: Boolean = false
 ): LazyListScope.() -> Unit {
     val rows by center.sources.collectAsStateWithLifecycle()
     val state by center.store.state.collectAsStateWithLifecycle()
@@ -107,8 +117,17 @@ internal fun mediaSourceRows(
     val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf<Sheet?>(null) }
     var askingAge by remember { mutableStateOf(false) }
-    var trials by remember { mutableStateOf<Map<String, MediaPluginTrial>>(emptyMap()) }
+    val trials by (manager?.trials ?: flowOf(emptyMap())).collectAsStateWithLifecycle(initialValue = emptyMap())
     val mature = state.settings.showMature
+    val picks = remember(section) { MediaPicks.of(section) }
+    val pickTests by center.picks.tests.collectAsStateWithLifecycle()
+    val pickRuns by center.picks.running.collectAsStateWithLifecycle()
+    LaunchedEffect(section) { if (testPicks) center.picks.testIfOld(section) }
+    fun rowOf(pick: MediaSourceInfo) = rows.firstOrNull { MediaPicks.same(it.info, pick) }
+    fun use(pick: MediaSourceInfo) {
+        val row = rowOf(pick)
+        if (row == null) { center.addPick(pick); onMessage("${pick.name} was added") } else center.setOn(row.info.id, true)
+    }
     val close: () -> Unit = { open = null }
     val plugins = remember(installed, section) { installed.filter { it.mediaKind in section.kinds }.sortedBy { it.name.lowercase() } }
     val sites = remember(rows, section) { rows.filter { it.info.mediaKind in section.kinds && it.info.type != MediaSourceInfo.TYPE_PLUGIN } }
@@ -120,7 +139,7 @@ internal fun mediaSourceRows(
     // Lists added by link change now and then. Once a day is enough, and a failure can wait for the next time.
     LaunchedEffect(Unit) {
         val old = System.currentTimeMillis() - DAY_MS
-        center.store.state.value.settings.repos.filter { it.checkedAt < old }.forEach { center.refreshRepo(it.url) }
+        center.store.state.value.settings.repos.filter { it.checkedAt < old && it.url != MediaCenter.PICKS_LIST }.forEach { center.refreshRepo(it.url) }
     }
 
     if (askingAge) {
@@ -135,14 +154,28 @@ internal fun mediaSourceRows(
 
     when (val now = open) {
         null -> Unit
-        is Sheet.Plugin -> MediaPluginSheet(manager, now.id, trials[now.id], { trials = trials + (now.id to it) }, onMessage, close)
+        is Sheet.Plugin -> MediaPluginSheet(manager, now.id, trials[now.id], onMessage, close)
+        is Sheet.Pick -> picks.firstOrNull { it.id == now.id }?.let { pick ->
+            val row = rowOf(pick)
+            VellumSheet(title = pick.name, onDismiss = close) {
+                SheetColumn {
+                    HelpText("${pick.mediaKind?.label ?: pick.kind} from ${PluginLists.host(pick.url)}. ${pick.note}.")
+                    HelpText(if (pick.opensSiteOnly) "It opens its own site inside the app." else if (pick.type == MediaSourceInfo.TYPE_YOUTUBE) "It plays in YouTube's own player, so it can't be downloaded." else "It opens right in the app, and its licence (${pick.licence}) lets you keep a copy.")
+                    if (row == null) MainButton("Add", { use(pick); close() }, Modifier.fillMaxWidth())
+                    else if (!row.on) MainButton("Turn on", { use(pick); close() }, Modifier.fillMaxWidth())
+                    if (row != null && row.fromRepo != null && state.settings.repos.any { r -> r.url == MediaCenter.PICKS_LIST && r.sources.any { it.id == pick.id } }) {
+                        SecondButton("Remove", { center.removePick(pick.id); close(); onMessage("${pick.name} was removed") }, Modifier.fillMaxWidth(), danger = true)
+                    }
+                }
+            }
+        }
         is Sheet.SourceList -> {
             val repo = state.settings.repos.firstOrNull { it.url == now.url }
             if (repo == null) LaunchedEffect(now) { close() }
             else VellumSheet(title = repo.name, onDismiss = close) {
                 SourceListBody(
                     repo,
-                    onRefresh = {
+                    onRefresh = if (repo.url == MediaCenter.PICKS_LIST) null else suspend {
                         when (val r = center.refreshRepo(repo.url)) {
                             is MediaCenter.RepoAnswer.Added -> "Up to date, ${countOf(r.count, "source")}" to false
                             is MediaCenter.RepoAnswer.Failed -> r.reason to true
@@ -192,6 +225,35 @@ internal fun mediaSourceRows(
     }
 
     return {
+        if (picks.isNotEmpty()) item(key = "recommended") {
+            val clock = remember { System.currentTimeMillis() }
+            val last = picks.maxOf { pickTests[it.id]?.at ?: 0L }
+            Column {
+                SectionTitle(
+                    "Recommended",
+                    actionLabel = when { pickRuns.isNotEmpty() -> null; last > 0L -> "Test again"; else -> "Test" },
+                    onAction = { if (ResilientHttpClient.looksOnline() != false) center.picks.test(section) else onMessage("You are offline. Try again when you have a connection.") }
+                )
+                HelpText(
+                    "Free and from the makers themselves, or free to share. What has something new and answers fast on your phone is on top." +
+                        if (last > 0L) " Tested ${SourceStatus.ago(last, maxOf(clock, last))}." else "",
+                    Modifier.padding(bottom = 12.dp)
+                )
+                GroupCard {
+                    MediaPicks.inOrder(picks, pickTests, clock).forEachIndexed { i, pick ->
+                        val test = pickTests[pick.id]
+                        val row = rowOf(pick)
+                        if (i > 0) RowDivider()
+                        RecommendedRow(
+                            name = pick.name, line = pick.note, reason = NovelPicks.reason(test, clock), reasonIsBad = test?.works == false, numbers = null,
+                            testing = pick.id in pickRuns, state = if (row == null) PickState.ADD else if (row.on) PickState.IN_USE else PickState.OFF,
+                            onOpen = { open = Sheet.Pick(pick.id) }, onAct = { use(pick) }
+                        )
+                    }
+                }
+            }
+        }
+
         if (manager != null) item(key = "plugins") {
             Column {
                 SectionTitle("Plugins")
@@ -301,14 +363,14 @@ internal fun entriesFor(repo: MediaPluginList, section: MediaSection?): List<Med
 
 /** An added plugin in its sheet. Closes by itself when the plugin is gone. */
 @Composable
-internal fun MediaPluginSheet(manager: MediaPluginManager?, id: String, trial: MediaPluginTrial?, onTrial: (MediaPluginTrial) -> Unit, onMessage: (String) -> Unit, onClose: () -> Unit) {
+internal fun MediaPluginSheet(manager: MediaPluginManager?, id: String, trial: MediaPluginTrial?, onMessage: (String) -> Unit, onClose: () -> Unit) {
     val plugins by (manager?.installed ?: flowOf(emptyList())).collectAsStateWithLifecycle(initialValue = emptyList())
     val plugin = plugins.firstOrNull { it.id == id }
     if (manager == null || plugin == null) return
     VellumSheet(title = plugin.name, onDismiss = onClose) {
         InstalledPluginBody(
             plugin, trial,
-            onTest = { manager.tryInstalled(plugin).also(onTrial) },
+            onTest = { manager.tryInstalled(plugin) },
             onRemove = { manager.remove(plugin.id); onClose(); onMessage("${plugin.name} was removed") }
         )
     }
@@ -333,7 +395,7 @@ internal fun InstalledRow(plugin: InstalledMediaPlugin, trial: MediaPluginTrial?
                 when {
                     !plugin.enabled -> "Off"
                     trial?.works == true -> "Works, checked just now"
-                    trial != null -> "Didn't work just now"
+                    trial != null -> "Didn't work: " + PlainError.blameShort(trial.problem ?: PlainError.Kind.OTHER).replaceFirstChar { it.lowercase() }
                     else -> "${plugin.mediaKind?.label ?: plugin.kind}, ${PluginLists.host(plugin.site)}"
                 },
                 style = MaterialTheme.typography.bodyMedium,
@@ -389,23 +451,29 @@ internal fun TrialNotice(trial: MediaPluginTrial, kind: MediaKind?) {
             trial.step == "open" -> "Titles show, but no $parts opens"
             else -> "It could not be tried"
         },
-        text = if (trial.works) "${countOf(trial.itemCount, "title")} on the first page, and the first $parts opens." else trial.detail,
+        text = if (trial.works) "${countOf(trial.itemCount, "title")} on the first page, and the first $parts opens." else trialWords(trial),
         isError = !trial.works
     )
 }
 
+/** Whose fault it was, then what happened. Nothing is said twice. */
+internal fun trialWords(trial: MediaPluginTrial): String {
+    val kind = trial.problem ?: return trial.detail
+    return if (PlainError.fault(kind) == PlainError.Fault.PLUGIN && trial.step != "download") PlainError.blame(kind) else "${PlainError.blame(kind)} ${trial.detail}"
+}
+
 @Composable
-internal fun SourceListBody(repo: AddedMediaRepo, onRefresh: suspend () -> Pair<String, Boolean>, onRemove: () -> Unit) {
+internal fun SourceListBody(repo: AddedMediaRepo, onRefresh: (suspend () -> Pair<String, Boolean>)?, onRemove: () -> Unit) {
     val scope = rememberCoroutineScope()
     var looking by remember { mutableStateOf(false) }
     var answer by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var askRemove by remember { mutableStateOf(false) }
     SheetColumn {
         HelpText(repo.sources.take(8).joinToString(", ") { it.name } + if (repo.sources.size > 8) " and ${repo.sources.size - 8} more." else ".")
-        HelpText(repo.url)
+        if (onRefresh != null) HelpText(repo.url)
         answer?.let { (text, bad) -> Notice(text = text, isError = bad) }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SecondButton(
+            if (onRefresh != null) SecondButton(
                 if (looking) "Looking" else "Update", enabled = !looking, modifier = Modifier.weight(1f),
                 onClick = { looking = true; scope.launch { try { answer = onRefresh() } finally { looking = false } } }
             )
@@ -448,4 +516,4 @@ internal fun YouTubeKeyBody(saved: String, onSave: (String) -> Unit) {
 
 /** More plugins than this get a page of their own, as with novels. */
 private const val FEW = 6
-internal const val DAY_MS = 24 * 60 * 60_000L
+internal const val DAY_MS = MediaCenter.DAY_MS

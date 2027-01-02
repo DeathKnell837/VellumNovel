@@ -44,6 +44,8 @@ class ScribbleHubSource(
 
     override suspend fun browse(page: Int): List<NovelEntity> = browseFiltered(page, "popular", null)
 
+    override suspend fun latest(): List<NovelEntity> = browseFiltered(1, "latest", null)
+
     override suspend fun browseFiltered(page: Int, orderBy: String?, tag: String?): List<NovelEntity> {
         val genre = if (tag.isNullOrBlank()) "" else "&gi=$tag&mgi=and"
         val url = when {
@@ -273,7 +275,9 @@ class ScribbleHubSource(
         doc.select(".toc_w").ifEmpty { doc.select("ol.toc_ol > li") }.mapNotNull { row ->
             val a = row.selectFirst("a.toc_a") ?: row.selectFirst("a[href]") ?: return@mapNotNull null
             val href = a.absUrl("href").ifBlank { return@mapNotNull null }
-            (row.attr("order").toIntOrNull() ?: -1) to RemoteChapterRef(0, a.text().trim(), href)
+            (row.attr("order").toIntOrNull() ?: -1) to RemoteChapterRef(
+                0, a.text().trim(), href, postedAt = row.selectFirst(".fic_date_pub")?.let { PostedDates.read(it.attr("title").ifBlank { it.text() }) } ?: 0L
+            )
         }.distinctBy { it.second.sourceUrl }
 
     /** The site lists newest first, and gives most rows their number in the story. */

@@ -64,6 +64,8 @@ data class InstalledPlugin(
     val url: String,
     val iconUrl: String = "",
     val listId: String = "",
+    /** What its list called this version. Lists may count in another way than the plugin itself, so updates go by this. */
+    val listedVersion: String = "",
     /** SHA-256 of the code. Code that doesn't match any more is not run. */
     val sha256: String,
     val enabled: Boolean = true,
@@ -137,6 +139,21 @@ object PluginVersion : Comparator<String> {
     }
 
     fun isNewer(candidate: String, than: String): Boolean = compare(candidate, than) > 0
+
+    /**
+     * Whether a list now has a newer one than it had when the plugin was added. [listedThen] is empty for plugins from
+     * before the app kept it: then the plugin's [own] version counts, unless one is a date and the other is not.
+     */
+    fun isUpdate(listed: String, listedThen: String, own: String): Boolean = when {
+        listedThen.isNotEmpty() -> isNewer(listed, listedThen)
+        isDate(listed) != isDate(own) -> false
+        else -> isNewer(listed, own)
+    }
+
+    /** "2026-12-23" or "20261223". */
+    fun isDate(version: String): Boolean = DATE.containsMatchIn(version.trim())
+
+    private val DATE = Regex("^v?20\\d\\d[-._/]?(0[1-9]|1[0-2])[-._/]?[0-3]\\d")
 
     private val ZERO = java.math.BigInteger.ZERO
 

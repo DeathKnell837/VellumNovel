@@ -94,7 +94,15 @@ class PluginManager(
     /** Looks what a pasted link offers. Nothing is saved or added yet. */
     suspend fun openLink(link: String): PluginList = withContext(Dispatchers.IO) { repo.open(link) }
 
-    suspend fun keepList(list: PluginList) = changing { store.saveList(list) }
+    suspend fun keepList(list: PluginList) = changing {
+        store.saveList(list)
+        // Plugins from before the app kept the list's own version: what the list says now is what later ones are newer than.
+        for (p in store.all()) {
+            if (p.listId != list.id || p.listedVersion.isNotEmpty()) continue
+            val listed = list.entries.firstOrNull { it.id == p.id }?.version ?: continue
+            if (PluginVersion.isDate(listed) != PluginVersion.isDate(p.version)) store.change(p.id) { it.copy(listedVersion = listed) }
+        }
+    }
 
     /** The plugins of that list stay. The app's own list can't be removed. */
     suspend fun removeList(id: String) = changing { if (id != OWN_LIST.id) store.removeList(id) }
@@ -114,7 +122,7 @@ class PluginManager(
 
     /** New versions, but only from the list a plugin came from. Another list can't slip in its own. */
     fun updates(list: PluginList): List<PluginEntry> = list.entries.filter { e ->
-        _installed.value.any { it.id == e.id && it.listId == list.id && PluginVersion.isNewer(e.version, it.version) }
+        _installed.value.any { it.id == e.id && it.listId == list.id && PluginVersion.isUpdate(e.version, it.listedVersion, it.version) }
     }
 
     // ---- plugins ----
@@ -168,7 +176,10 @@ class PluginManager(
     }
 
     /** Tries a plugin down to a chapter without adding it. It gets no notes and leaves none. */
-    suspend fun tryOut(entry: PluginEntry): SourceTrial = withContext(Dispatchers.IO) {
+    suspend fun tryOut(entry: PluginEntry): SourceTrial = tryOut(entry) {}
+
+    /** [ifItWorks] may ask it something more before it is put away. */
+    suspend fun tryOut(entry: PluginEntry, ifItWorks: suspend (PluginSource) -> Unit): SourceTrial = withContext(Dispatchers.IO) {
         store.dropTried(entry.id)
         val (plugin, code) = fetch(entry)
         val notes = PluginStorage(null)
@@ -177,7 +188,8 @@ class PluginManager(
             network.limits, limits.copy(callMs = minOf(limits.callMs, TRY_MS))
         )
         val trial = try {
-            SourceTrial.run(PluginSource(plugin, box, notes, network, shortLook = true))
+            val source = PluginSource(plugin, box, notes, network, shortLook = true)
+            SourceTrial.run(source).also { if (it.works) ifItWorks(source) }
         } finally {
             withContext(NonCancellable) { box.close() }
         }
@@ -239,12 +251,12 @@ class PluginManager(
 
     /** The code of a plugin and what it says about itself. Taken from its test, if there was one, else from the internet. */
     private suspend fun fetch(entry: PluginEntry): Pair<InstalledPlugin, String> {
-        store.tried(entry)?.let { return it.plugin to it.code }
+        store.tried(entry)?.let { return it.plugin.copy(listedVersion = entry.version) to it.code }
         val code = repo.downloadCode(entry.url)
         val about = about(code, entry)
         return InstalledPlugin(
             id = entry.id, name = entry.name, site = about.site, lang = entry.lang,
-            version = about.version.ifBlank { entry.version }, url = entry.url, iconUrl = entry.iconUrl, sha256 = "",
+            version = about.version.ifBlank { entry.version }, url = entry.url, iconUrl = entry.iconUrl, listedVersion = entry.version, sha256 = "",
             filters = about.filters, settings = about.settings, pictureHeaders = about.pictureHeaders, chapterPages = about.chapterPages
         ) to code
     }
@@ -289,7 +301,7 @@ class PluginManager(
     private suspend fun reload() {
         val now = store.all()
         val old = _sources.value.associateBy { it.plugin.id }
-        val sources = now.map { p -> old[p.id]?.takeIf { !it.closed && it.plugin.copy(enabled = p.enabled) == p }?.let { if (it.plugin == p) it else it.with(p) } ?: build(p) }
+        val sources = now.map { p -> old[p.id]?.takeIf { !it.closed && it.plugin.copy(enabled = p.enabled, listedVersion = p.listedVersion) == p }?.let { if (it.plugin == p) it else it.with(p) } ?: build(p) }
         old.values.filter { gone -> sources.none { it.sharesBoxWith(gone) } }.forEach { it.close() }
         _sources.value = sources
         _installed.value = now
