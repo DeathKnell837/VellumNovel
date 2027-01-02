@@ -101,7 +101,8 @@ object NovelPicks {
         return picks.sortedWith(compareBy({ group(it) }, { points(it) }, { it.fan }, { it.name }))
     }
 
-    private const val FAN = 4
+    /** More than size and visitors can make up against an original site that does as well. */
+    private const val FAN = 7
 
     /** Why it stands where it stands: "Fast, updated today". */
     fun reason(t: PickTest?, now: Long): String = when {
