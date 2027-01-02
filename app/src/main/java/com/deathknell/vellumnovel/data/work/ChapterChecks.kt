@@ -39,7 +39,8 @@ class ChapterChecks(
     private val preferences: PreferencesStore,
     private val library: LibraryRepository,
     private val notes: CareState,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val onCheckMedia: (suspend () -> Unit)? = null
 ) {
     private val busy = AtomicBoolean(false)
     private val _running = MutableStateFlow(false)
@@ -55,6 +56,7 @@ class ChapterChecks(
         _running.value = true
         val startedAt = System.currentTimeMillis()
         try {
+            runCatching { onCheckMedia?.invoke() }
             if (db.novelDao().getLibraryOnce().none { LibraryRepository.isOnlineSource(it.sourceId) }) {
                 note(startedAt, emptyList(), CheckEnd.NOTHING_TO_CHECK)
                 return@withContext true

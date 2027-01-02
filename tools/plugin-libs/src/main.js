@@ -156,8 +156,71 @@ const calls = {
   async suggest({ key, words }) {
     if (typeof plugin.getFilterSuggestions !== 'function') return [];
     return list(await plugin.getFilterSuggestions(key, words)).map(o => ({ label: text(o.label), value: text(o.value) }));
+  },
+  mediaAbout() {
+    const picture = plugin.imageRequestInit && plugin.imageRequestInit.headers;
+    const hasParts = typeof plugin.parts === 'function' || typeof plugin.chapters === 'function' || typeof plugin.episodes === 'function';
+    const missing = ['list', 'search', 'open'].filter(m => typeof plugin[m] !== 'function');
+    if (!hasParts) missing.push('parts');
+    return {
+      id: text(plugin.id),
+      name: text(plugin.name),
+      site: text(plugin.site),
+      version: text(plugin.version),
+      kind: text(plugin.kind),
+      lang: text(plugin.lang),
+      imageHeaders: picture ? Object.fromEntries(new Headers(picture)) : undefined,
+      missing
+    };
+  },
+  async mediaList({ page }) {
+    return list(await plugin.list(page)).map(mediaItem);
+  },
+  async mediaSearch({ words, page }) {
+    return list(await plugin.search(words, page)).map(mediaItem);
+  },
+  async mediaParts({ item }) {
+    const fn = plugin.parts || plugin.chapters || plugin.episodes;
+    return list(await fn.call(plugin, item)).map(mediaPart);
+  },
+  async mediaOpen({ item, part }) {
+    const out = await plugin.open(item, part);
+    if (!out) return null;
+    if (Array.isArray(out)) return { pages: out.map(text).filter(Boolean) };
+    if (typeof out === 'string') {
+      if (out.startsWith('http://') || out.startsWith('https://')) return { video: out };
+      return null;
+    }
+    if (typeof out !== 'object') return null;
+    return {
+      pages: Array.isArray(out.pages) ? out.pages.map(text).filter(Boolean) : undefined,
+      video: text(out.video || out.url),
+      subtitles: Array.isArray(out.subtitles)
+        ? out.subtitles.filter(s => s && typeof s === 'object').map(s => ({ url: text(s.url) || '', label: text(s.label) || 'Subtitles', lang: text(s.lang) || '' }))
+        : undefined,
+      downloadable: !!out.downloadable,
+      fileName: text(out.fileName),
+      youtube: text(out.youtube || out.videoId),
+      web: text(out.web)
+    };
   }
 };
+
+const mediaItem = n => ({
+  id: text(n.id || n.path),
+  title: text(n.title || n.name),
+  cover: text(n.cover || n.image),
+  summary: text(n.summary || n.description),
+  year: text(n.year),
+  licence: text(n.licence || n.license),
+  pageUrl: text(n.pageUrl || n.url)
+});
+const mediaPart = (p, i) => ({
+  id: text(p.id || p.path),
+  title: text(p.title || p.name),
+  index: typeof p.index === 'number' && isFinite(p.index) ? Math.floor(p.index) : i,
+  detail: text(p.detail || p.date || p.size)
+});
 
 const told = e => {
   const x = e && typeof e === 'object' ? e : { message: String(e) };

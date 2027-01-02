@@ -33,28 +33,50 @@ import com.deathknell.vellumnovel.ui.navigation.Routes
 import com.deathknell.vellumnovel.ui.screens.media.MediaItemScreen
 import com.deathknell.vellumnovel.ui.screens.media.MediaScreen
 import com.deathknell.vellumnovel.ui.screens.media.MediaSourcesScreen
+import com.deathknell.vellumnovel.ui.screens.media.PictureReaderScreen
 import com.deathknell.vellumnovel.ui.theme.Section
 import com.deathknell.vellumnovel.ui.theme.SectionTheme
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
 
-/** Comics, Watch, a title page, the sources with 18+ and the new icon, at 720x1612. Titles are made up; no site is asked. */
+/** Comics, Watch, a title page, brightness reader, Filter sheet, sources with plugin repos, and icon at 720x1612. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [33], qualifiers = "w360dp-h806dp-xhdpi", application = VellumApplication::class)
 class MediaPicturesTest : PictureTestBase() {
 
     private val media: MediaCenter get() = container.media
+    private val coverDir: File get() = File(app.cacheDir, "demo_media_covers")
 
-    private fun demo(source: String, kind: String, n: Int, prefix: String) = (1..n).map {
-        MediaItem(source, "$prefix$it", "$prefix ${listOf("Lantern Road", "Harbor of Ash", "Tin Crown", "Night Post", "Ember Garden", "Salt and Sky")[it % 6]} $it", kind,
-            year = "${1930 + it}", licence = "Public domain", summary = "A made-up title, drawn for the picture of this page.")
+    @Before
+    fun readyCovers() {
+        DemoCovers.loadAtOnce(app)
+    }
+
+    private fun demo(source: String, kind: String, n: Int, prefix: String): List<MediaItem> {
+        val titles = listOf("Lantern Road", "Harbor of Ash", "Tin Crown", "Night Post", "Ember Garden", "Salt and Sky")
+        return (1..n).map { i ->
+            val title = "$prefix ${titles[i % titles.size]} $i"
+            val cover = DemoCovers.file(coverDir, i + (prefix.hashCode() and 0xFF), title)
+            MediaItem(
+                sourceId = source,
+                id = "$prefix$i",
+                title = title,
+                kind = kind,
+                cover = cover,
+                year = if (kind == "anime") "Episode ${i + 10}" else "${1930 + i}",
+                licence = "Public domain",
+                summary = "A made-up title, drawn for the picture of this page."
+            )
+        }
     }
 
     @After
@@ -84,25 +106,42 @@ class MediaPicturesTest : PictureTestBase() {
     }
 
     @Test
-    fun comicsBrowse() {
+    fun comicsBrowseAndFilterSheet() {
         val first = media.onSources(MediaKind.MANGA).first { !it.opensSiteOnly }
         media.sources.value.filter { it.info.mediaKind?.section == MediaSection.COMICS && it.info.id != first.id }.forEach { media.setOn(it.info.id, false) }
         media.showForTest(first.id, demo(first.id, "manga", 12, "Comic"))
         showSection(MediaSection.COMICS, browsing = true)
         settle(1200)
         capture("comics_browse")
+        compose.onNode(hasText("Filter")).performClick()
+        settle(600)
+        capture("media_filter_sheet")
     }
 
     @Test
-    fun comicsLibrary() {
+    fun comicsLibraryWithNewChapterBadge() {
         val first = media.onSources(MediaKind.MANGA).first { !it.opensSiteOnly }
         val list = demo(first.id, "manga", 7, "Comic")
         media.showForTest(first.id, list)
         list.take(4).forEachIndexed { i, item -> media.store.record(item, MediaPart("c${i + 3}", "Chapter ${i + 3}", i + 2), 4, 20) }
-        list.drop(2).forEach { media.store.toggleSaved(it) }
+        list.drop(2).forEach { media.store.toggleSaved(it, knownPartIds = setOf("c1", "c2")) }
+        // Simulate 2 new chapters arriving on the first saved comic.
+        media.store.recordPartsChecked(list[2].key, listOf("c1", "c2", "c3", "c4"))
         showSection(MediaSection.COMICS, browsing = false)
         waitForText("Keep reading")
+        settle(800)
         capture("comics_library")
+    }
+
+    @Test
+    fun comicsReaderBrightnessSlider() {
+        val first = media.onSources(MediaKind.MANGA).first { !it.opensSiteOnly }
+        val comic = demo(first.id, "manga", 1, "Reader").first()
+        media.showForTest(first.id, listOf(comic), mapOf(comic.key to listOf(MediaPart("ep1", "Episode 1", 0), MediaPart("ep2", "Episode 2", 1))))
+        media.store.settings { it.copy(comicBrightness = 0.65f) }
+        show(Routes.MEDIA_READ) { Dark(Section.COMICS) { PictureReaderScreen(media, comic.key, 0, {}, {}) } }
+        settle(800)
+        capture("comics_reader_brightness")
     }
 
     @Test
@@ -115,22 +154,24 @@ class MediaPicturesTest : PictureTestBase() {
     }
 
     @Test
-    fun watchLibrary() {
+    fun watchLibraryWithNewEpisodeBadge() {
         val films = media.onSources(MediaKind.MOVIE).first { !it.opensSiteOnly }
         val list = demo(films.id, "movie", 6, "Film")
         media.showForTest(films.id, list)
         list.take(3).forEachIndexed { i, item -> media.store.record(item, MediaPart("e${i + 2}", "Episode ${i + 2}", i + 1), 500_000L + i * 200_000, 1_400_000) }
-        list.drop(2).forEach { media.store.toggleSaved(it) }
+        list.drop(2).forEach { media.store.toggleSaved(it, knownPartIds = setOf("e1")) }
+        media.store.recordPartsChecked(list[2].key, listOf("e1", "e2"))
         showSection(MediaSection.WATCH, browsing = false)
         waitForText("Keep watching")
+        settle(800)
         capture("watch_library")
     }
 
     @Test
     fun watchBrowse() {
-        val films = media.onSources(MediaKind.MOVIE).first { !it.opensSiteOnly }
-        media.sources.value.filter { it.info.mediaKind?.section == MediaSection.WATCH && it.info.id != films.id }.forEach { media.setOn(it.info.id, false) }
-        media.showForTest(films.id, demo(films.id, "movie", 8, "Film"))
+        val anime = media.onSources(MediaKind.ANIME).first { !it.opensSiteOnly }
+        media.sources.value.filter { it.info.mediaKind?.section == MediaSection.WATCH && it.info.id != anime.id }.forEach { media.setOn(it.info.id, false) }
+        media.showForTest(anime.id, demo(anime.id, "anime", 8, "Railgun"))
         showSection(MediaSection.WATCH, browsing = true)
         settle(1200)
         capture("watch_browse")
@@ -145,9 +186,13 @@ class MediaPicturesTest : PictureTestBase() {
         media.store.record(item, MediaPart("p", "Play", 0), 10, 100)
         assertFalse(media.mayShow(item))
         media.setShowMature(true)
+        val onDeadline = System.currentTimeMillis() + 3000L
+        while (System.currentTimeMillis() < onDeadline && !media.sources.value.filter { it.info.mature }.all { it.on }) settle(80)
         assertTrue(media.sources.value.filter { it.info.mature }.all { it.on })
         assertTrue(media.mayShow(item))
         media.setShowMature(false)
+        val offDeadline = System.currentTimeMillis() + 3000L
+        while (System.currentTimeMillis() < offDeadline && media.sources.value.filter { it.info.mature }.any { it.on }) settle(80)
         assertFalse(media.mayShow(item))
     }
 
@@ -171,6 +216,7 @@ class MediaPicturesTest : PictureTestBase() {
         settle(600)
         capture("sources_age_question")
         assertTrue(media.sources.value.size >= 20)
+        assertTrue("Muse Philippines removed", media.sources.value.none { it.info.id == "muse-ph" || it.info.name.contains("Philippines", ignoreCase = true) })
     }
 
     /** The new icon as phones show it: cut round, cut square, and on a home screen row. */
@@ -198,7 +244,6 @@ class MediaPicturesTest : PictureTestBase() {
 
     @Composable
     private fun AppIcon(size: Dp, shape: androidx.compose.ui.graphics.Shape) {
-        // A launcher shows the middle 72 of the icon's 108, so it is drawn that much larger and cut.
         Box(Modifier.size(size).clip(shape), contentAlignment = Alignment.Center) {
             Image(painterResource(R.drawable.ic_launcher_background), contentDescription = null, modifier = Modifier.size(size * 1.5f))
             Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null, modifier = Modifier.size(size * 1.5f))

@@ -69,7 +69,10 @@ fun MediaItemScreen(
     var failed by remember(itemKey) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(itemKey) {
-        runCatching { center.parts(item) }.onSuccess { parts = it }.onFailure { failed = it.message ?: "Could not load the list" }
+        center.markOpened(item)
+        runCatching { center.parts(item) }
+            .onSuccess { loaded -> parts = loaded; center.markSeen(item, loaded) }
+            .onFailure { failed = it.message ?: "Could not load the list" }
     }
     val progress = state.progress.firstOrNull { it.item.key == item.key }
     val saved = state.saved.any { it.key == item.key }
@@ -77,14 +80,14 @@ fun MediaItemScreen(
     val word = if (kind.isVideo) "episode" else "chapter"
 
     BackPage(item.title, onBack, actions = {
-        IconButton(onClick = { center.store.toggleSaved(item); onMessage(if (saved) "Taken out of Saved" else "Saved") }) {
+        IconButton(onClick = { center.toggleSaved(item); onMessage(if (saved) "Taken out of Saved" else "Saved") }) {
             Icon(if (saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder, contentDescription = if (saved) "Saved" else "Save")
         }
     }) {
         // Poster look for shows and films: the picture across the page, the title under it.
         if (kind.isVideo) item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                MediaCover(item, kind.coverRatio())
+                MediaCover(item, kind.coverRatio(), coverStore = center.covers)
                 Text(item.title, style = MaterialTheme.typography.headlineSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold)
                 Text(listOfNotNull(source?.name, item.year.takeIf { it.isNotBlank() }, item.licence.takeIf { it.isNotBlank() }).joinToString(" · "),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -92,7 +95,7 @@ fun MediaItemScreen(
         }
         if (!kind.isVideo) item {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                MediaCover(item, kind.coverRatio(), modifier = Modifier.width(118.dp))
+                MediaCover(item, kind.coverRatio(), modifier = Modifier.width(118.dp), coverStore = center.covers)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(item.title, style = MaterialTheme.typography.titleLarge)
                     Text(source?.name ?: "", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -24,11 +24,13 @@ class CareCenter(
     /** The source ids of added plugins. */
     pluginIds: () -> Set<String> = { emptySet() },
     /** Many novels are being moved to another source. */
-    isMoving: () -> Boolean = { false }
+    isMoving: () -> Boolean = { false },
+    /** Also checks saved Comics and Watch items for new chapters or episodes. */
+    onCheckMedia: (suspend () -> Unit)? = null
 ) {
     val state = CareState(context)
     val backups = BackupRunner(context, db, preferences, state, scope)
-    val checks = ChapterChecks(context, db, preferences, library, state, scope)
+    val checks = ChapterChecks(context, db, preferences, library, state, scope, onCheckMedia = onCheckMedia)
     val opener = BookOpener(context, db, preferences, importer, imports, scope)
     val cleanup = CleanupRunner(context, db, scope)
     val storage = StorageCare(

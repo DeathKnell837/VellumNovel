@@ -41,9 +41,49 @@ class MediaStore(private val file: File, private val scope: CoroutineScope) {
 
     fun settings(change: (MediaSettings) -> MediaSettings) = update { it.copy(settings = change(it.settings)) }
 
-    fun toggleSaved(item: MediaItem) = update { s ->
-        if (s.saved.any { it.key == item.key }) s.copy(saved = s.saved.filterNot { it.key == item.key })
-        else s.copy(saved = listOf(item) + s.saved)
+    fun toggleSaved(item: MediaItem, knownPartIds: Set<String> = emptySet(), now: Long = System.currentTimeMillis()) = update { s ->
+        if (s.saved.any { it.key == item.key }) {
+            s.copy(saved = s.saved.filterNot { it.key == item.key }, updates = s.updates - item.key)
+        } else {
+            val nextUpdates = if (knownPartIds.isNotEmpty()) {
+                s.updates + (item.key to MediaUpdateMark(seenPartIds = knownPartIds, newCount = 0, totalParts = knownPartIds.size, checkedAt = now))
+            } else s.updates
+            s.copy(saved = listOf(item) + s.saved, updates = nextUpdates)
+        }
+    }
+
+    fun recordPartsSeen(itemKey: String, partIds: List<String>, now: Long = System.currentTimeMillis()) = update { s ->
+        val prev = s.updates[itemKey]
+        val next = MediaUpdateMark(
+            seenPartIds = (prev?.seenPartIds.orEmpty() + partIds),
+            newCount = 0,
+            totalParts = partIds.size,
+            checkedAt = now
+        )
+        s.copy(updates = s.updates + (itemKey to next))
+    }
+
+    fun clearNewMark(itemKey: String) = update { s ->
+        val prev = s.updates[itemKey] ?: return@update s
+        if (prev.newCount == 0) return@update s
+        s.copy(updates = s.updates + (itemKey to prev.copy(newCount = 0)))
+    }
+
+    fun recordPartsChecked(itemKey: String, partIds: List<String>, now: Long = System.currentTimeMillis()): Int {
+        var foundNew = 0
+        update { s ->
+            val prev = s.updates[itemKey]
+            val mark = if (prev == null || prev.seenPartIds.isEmpty()) {
+                foundNew = 0
+                MediaUpdateMark(seenPartIds = partIds.toSet(), newCount = 0, totalParts = partIds.size, checkedAt = now)
+            } else {
+                val fresh = partIds.count { it !in prev.seenPartIds }
+                foundNew = fresh
+                prev.copy(newCount = fresh, totalParts = partIds.size, checkedAt = now)
+            }
+            s.copy(updates = s.updates + (itemKey to mark))
+        }
+        return foundNew
     }
 
     fun record(item: MediaItem, part: MediaPart, position: Long, length: Long) = update { s ->
@@ -74,7 +114,7 @@ class MediaStore(private val file: File, private val scope: CoroutineScope) {
             val s = open?.state?.value ?: runCatching {
                 fileOf(filesDir).takeIf { it.exists() }?.let { codec.decodeFromString(MediaState.serializer(), it.readText()) }
             }.getOrNull() ?: return null
-            if (s.saved.isEmpty() && s.progress.isEmpty() && s.settings == MediaSettings()) return null
+            if (s.saved.isEmpty() && s.progress.isEmpty() && s.settings == MediaSettings() && s.updates.isEmpty()) return null
             return codec.encodeToString(MediaState.serializer(), s.copy(settings = s.settings.copy(youtubeKey = ""), downloads = emptyMap()))
         }
 
@@ -83,10 +123,12 @@ class MediaStore(private val file: File, private val scope: CoroutineScope) {
             val incoming = runCatching { codec.decodeFromString(MediaState.serializer(), raw) }.getOrNull() ?: return
             val merge: (MediaState) -> MediaState = { here ->
                 val places = (here.progress + incoming.progress).groupBy { it.item.key }.map { (_, list) -> list.maxBy { it.updatedAt } }
+                val mergedUpdates = incoming.updates + here.updates
                 here.copy(
                     saved = (here.saved + incoming.saved).distinctBy { it.key },
                     progress = places.sortedByDescending { it.updatedAt }.take(300),
-                    settings = if (withSettings) incoming.settings.copy(youtubeKey = here.settings.youtubeKey) else here.settings
+                    settings = if (withSettings) incoming.settings.copy(youtubeKey = here.settings.youtubeKey) else here.settings,
+                    updates = mergedUpdates
                 )
             }
             val store = open

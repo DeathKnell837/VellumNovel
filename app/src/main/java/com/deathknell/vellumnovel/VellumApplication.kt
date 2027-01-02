@@ -75,7 +75,10 @@ class AppContainer(application: Application) {
     val httpClient: ResilientHttpClient = ResilientHttpClient(
         database.sourceHealthDao(), openedSites = WebPageSites(application)
     )
-    val plugins: PluginManager = PluginManager.create(application, httpClient, appScope)
+    val pluginLibs: com.deathknell.vellumnovel.data.plugins.PluginLibs = com.deathknell.vellumnovel.data.plugins.PluginLibs { name ->
+        application.assets.open("plugin-libs/$name").bufferedReader().use { it.readText() }
+    }
+    val plugins: PluginManager = PluginManager.create(application, httpClient, appScope, pluginLibs)
     val sourceRegistry: SourceRegistry = SourceRegistry(
         httpClient = httpClient,
         customFeedDao = database.customFeedDao(),
@@ -132,12 +135,19 @@ class AppContainer(application: Application) {
         sourceRegistry.allSources.filter { it.meta.id in SourceMigrationEngine.DEFAULT_MIGRATION_SOURCES || it.meta.id.startsWith("ext_") }
     )
 
-    val care: CareCenter = CareCenter(application, database, preferencesStore, libraryRepository, localBookImporter, bulkImportCoordinator, appScope,
-        pluginIds = { plugins.installed.value.mapTo(HashSet()) { it.sourceId } }, isMoving = { bulkMover.state.value.running || bookDeleter.state.value is DeleteState.Deleting })
+    val mediaPlugins: com.deathknell.vellumnovel.data.media.MediaPluginManager by lazy {
+        com.deathknell.vellumnovel.data.media.MediaPluginManager.create(application, pluginLibs, plugins.network, appScope)
+    }
     /** Manga, manhwa, anime and films. Its own small file, apart from the novel library. */
     val media: com.deathknell.vellumnovel.data.media.MediaCenter by lazy {
-        com.deathknell.vellumnovel.data.media.MediaCenter(application, appScope)
+        com.deathknell.vellumnovel.data.media.MediaCenter(application, appScope, mediaPlugins = mediaPlugins)
     }
+    val care: CareCenter = CareCenter(
+        application, database, preferencesStore, libraryRepository, localBookImporter, bulkImportCoordinator, appScope,
+        pluginIds = { plugins.installed.value.mapTo(HashSet()) { it.sourceId } },
+        isMoving = { bulkMover.state.value.running || bookDeleter.state.value is DeleteState.Deleting },
+        onCheckMedia = { media.checkSavedUpdates(force = true) }
+    )
     val discover: DiscoverRepository by lazy {
         DiscoverRepository({ sourceRegistry.allSources }, application.cacheDir.resolve("discover"), appScope, sourceRegistry::byId, pins = { sourceRegistry.pins.value })
     }
@@ -170,18 +180,21 @@ class VellumApplication : Application(), ImageLoaderFactory {
         VellumDatabase.closeInstance()
     }
 
-    override fun newImageLoader(): ImageLoader {
+    override fun newImageLoader(): ImageLoader = createImageLoader(allowHardware = true)
+
+    internal fun createImageLoader(allowHardware: Boolean = true): ImageLoader {
         val coverOkHttp = container.httpClient.okHttpClient.newBuilder()
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .addInterceptor { chain ->
                 val original = chain.request()
+                val host = original.url.host
                 val req = original.newBuilder()
-                    .header("User-Agent", ResilientHttpClient.effectiveUserAgent())
+                    .header("User-Agent", com.deathknell.vellumnovel.data.media.MediaCoverStore.coverUserAgent(host))
                     .header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
                     .apply {
                         if (original.header("Referer") == null) {
-                            header("Referer", "${original.url.scheme}://${original.url.host}/")
+                            com.deathknell.vellumnovel.data.media.MediaCoverStore.coverReferer(host)?.let { header("Referer", it) }
                         }
                     }
                     .build()
@@ -190,7 +203,7 @@ class VellumApplication : Application(), ImageLoaderFactory {
             .build()
 
         return ImageLoader.Builder(this)
-            .callFactory(PluginPictures.loader(coverOkHttp, container.plugins))
+            .callFactory(PluginPictures.loader(coverOkHttp, container.plugins, container.mediaPlugins))
             .memoryCache {
                 MemoryCache.Builder(this)
                     .maxSizePercent(0.22)
@@ -205,10 +218,9 @@ class VellumApplication : Application(), ImageLoaderFactory {
                     .build()
             }
             .respectCacheHeaders(false)
-            .allowHardware(true)
+            .allowHardware(allowHardware)
             .allowRgb565(true)
             .bitmapFactoryMaxParallelism(4)
-            .crossfade(160)
             .build()
     }
 }

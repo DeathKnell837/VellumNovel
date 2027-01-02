@@ -346,9 +346,13 @@ class PluginManager(
             return a.host == b.host && (b.isHttps || !a.isHttps)
         }
 
-        fun create(context: Context, http: ResilientHttpClient, scope: CoroutineScope): PluginManager {
+        fun create(
+            context: Context,
+            http: ResilientHttpClient,
+            scope: CoroutineScope,
+            libs: PluginLibs = PluginLibs { name -> context.applicationContext.assets.open("plugin-libs/$name").bufferedReader().use { it.readText() } }
+        ): PluginManager {
             val app = context.applicationContext
-            val libs = PluginLibs { name -> app.assets.open("plugin-libs/$name").bufferedReader().use { it.readText() } }
             return PluginManager(File(app.filesDir, "added_plugins"), libs, PluginNetwork.of(http), scope)
         }
     }

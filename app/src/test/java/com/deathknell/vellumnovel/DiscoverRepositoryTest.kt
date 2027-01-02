@@ -129,20 +129,20 @@ class DiscoverRepositoryTest {
     @Test
     fun searchAsksEverySiteOnceAndOneFailureHidesNothing() {
         val rr = FakeSite("royalroad", mapOf(1 to (1..8).map { novel("royalroad", it) }, 2 to listOf(novel("royalroad", 9))))
-        val wn = FakeSite("webnovel", error = BrowserCheckRequiredException("https://w.example/s", "WebNovel"))
+        val sh = FakeSite("scribblehub", error = BrowserCheckRequiredException("https://s.example/s", "Scribble Hub"))
         val own = FakeSite("ext_mine", mapOf(1 to listOf(novel("ext_mine", 1))))
         val feed = FakeSite("rss_serial")
-        val r = repo(rr, wn, own, feed)
+        val r = repo(rr, sh, own, feed)
         r.open(search("glass"), taste)
         until("answers") { r.quiet }
         val s = r.results.value!!
         assertEquals(9, s.found.size)
-        assertEquals("webnovel", s.problems.single().sourceId)
+        assertEquals("scribblehub", s.problems.single().sourceId)
         assertTrue("feeds are not searched", feed.asked.isEmpty())
 
         r.loadMore(taste)
         until("next page") { r.results.value!!.found.size == 10 && r.quiet }
-        assertEquals("the failed site is left alone", 1, wn.asked.size)
+        assertEquals("the failed site is left alone", 1, sh.asked.size)
         assertFalse(r.results.value!!.hasMore)
 
         r.showOnly(setOf("ext_mine"))
@@ -151,9 +151,9 @@ class DiscoverRepositoryTest {
         assertEquals(listOf("ext_mine_1"), shown.novels.map { it.novel.id })
         assertEquals("the other sites' counts stay", mapOf("royalroad" to 9, "ext_mine" to 1), shown.perSite)
 
-        wn.error = null
-        wn.pages = mapOf(1 to listOf(novel("webnovel", 1)))
-        r.refreshResults(taste, only = setOf("webnovel"))
+        sh.error = null
+        sh.pages = mapOf(1 to listOf(novel("scribblehub", 1)))
+        r.refreshResults(taste, only = setOf("scribblehub"))
         until("site back after its check") { r.results.value!!.problems.isEmpty() && r.quiet }
         assertEquals("only that site was asked", 2, rr.asked.size)
         assertEquals(11, r.results.value!!.found.size)
@@ -356,26 +356,26 @@ class DiscoverRepositoryTest {
 
     @Test
     fun pinnedSitesOnly() {
-        val sites = listOf<NovelSource>(FakeSite("royalroad"), FakeSite("webnovel"))
+        val sites = listOf<NovelSource>(FakeSite("royalroad"), FakeSite("scribblehub"))
         var pins = Pins()
         val repo = DiscoverRepository({ sites }, tmp.root.resolve("discover"), scope, pins = { pins }) { clock }
         fun asked() = repo.results.value!!.sites.toSet()
         repo.open(ResultsRequest(Way.POPULAR), taste)
-        assertEquals(setOf("royalroad", "webnovel"), asked())
-        pins = Pins(setOf("webnovel"), only = true)
+        assertEquals(setOf("royalroad", "scribblehub"), asked())
+        pins = Pins(setOf("scribblehub"), only = true)
         repo.pinsChanged(taste)
-        assertEquals(setOf("webnovel"), asked())
+        assertEquals(setOf("scribblehub"), asked())
         val ticket = repo.results.value!!.ticket
-        pins = Pins(setOf("webnovel", "gone"), only = true)
+        pins = Pins(setOf("scribblehub", "gone"), only = true)
         repo.pinsChanged(taste)
         assertEquals("nothing else belongs in it, so it stays", ticket, repo.results.value!!.ticket)
-        pins = Pins(setOf("webnovel"))
+        pins = Pins(setOf("scribblehub"))
         repo.pinsChanged(taste)
-        assertEquals(setOf("royalroad", "webnovel"), asked())
+        assertEquals(setOf("royalroad", "scribblehub"), asked())
 
-        val picks = PicksState(found = listOf(FoundNovel(novel("royalroad", 1), rank = 1), FoundNovel(novel("webnovel", 2), rank = 1)))
-        assertEquals(1, picks.of(Pins(setOf("webnovel"), only = true)).found.size)
-        assertEquals(2, picks.of(Pins(setOf("webnovel"))).found.size)
+        val picks = PicksState(found = listOf(FoundNovel(novel("royalroad", 1), rank = 1), FoundNovel(novel("scribblehub", 2), rank = 1)))
+        assertEquals(1, picks.of(Pins(setOf("scribblehub"), only = true)).found.size)
+        assertEquals(2, picks.of(Pins(setOf("scribblehub"))).found.size)
         assertEquals("a pinned plugin has no picks", 2, picks.of(Pins(setOf("ext_js_x"), only = true)).found.size)
     }
 

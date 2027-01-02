@@ -41,7 +41,12 @@ object DemoCovers {
             .interceptorDispatcher(Dispatchers.Unconfined)
             .components {
                 add(Interceptor { chain ->
-                    val path = (chain.request.data as? File)?.path
+                    val data = chain.request.data
+                    val path = when (data) {
+                        is File -> data.path
+                        is String -> data.takeIf { it.startsWith("/") }
+                        else -> null
+                    }
                     val bitmap = path?.let { BitmapFactory.decodeFile(it) }
                     if (bitmap == null) chain.proceed(chain.request)
                     else SuccessResult(BitmapDrawable(context.resources, bitmap), chain.request, DataSource.MEMORY_CACHE)

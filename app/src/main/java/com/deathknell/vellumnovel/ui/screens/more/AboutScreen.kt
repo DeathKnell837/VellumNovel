@@ -40,14 +40,13 @@ private const val REPO = "https://github.com/DeathKnell837/VellumNovel"
 private const val APACHE = "https://www.apache.org/licenses/LICENSE-2.0"
 
 private val WHATS_NEW = listOf(
-    "Three sections, one app" to "Novels, Comics (manga and manhwa) and Watch (anime and films), each on its own tab with the same search, Library and Browse",
-    "A look for each" to "Paper for novels, with the dark looks still in Appearance, Night Shelf for comics and Poster for shows and films",
-    "A new icon" to "An open book with a play mark, on the home screen, the start screen and notifications",
-    "Sources you switch" to "Free sources that own or license what they show, each with its own switch, plus repos by link",
-    "18+" to "Off until you say you are 18 or older. Two public domain film sources, hidden everywhere while it is off",
-    "A picture reader" to "One long strip for webtoons, or page by page, right to left for manga. Pinch or double tap to zoom",
-    "A video player" to "Full screen, subtitles, speed, a small window when you leave, brightness and volume by sliding",
-    "In your backup" to "Saved titles and where you stopped in Comics and Watch now go into the library backup"
+    "Real covers, saved on your phone" to "Comics and Watch now send proper site headers and save resized covers so they open fast next time",
+    "Comic reader brightness" to "A brightness slider with an Auto toggle right in the comic reader controls, remembered between chapters",
+    "New chapter and episode marks" to "Saved comics and shows display a clear badge when new parts arrive, cleared once you open them",
+    "Cleaner Watch feed" to "Shorts, trailers, clips and character videos are filtered out. Episodes are grouped under their show with clean titles",
+    "Browse mix with filter" to "Browse opens on a mix from all enabled sources; pick a specific source or website from the Filter button",
+    "Comics and Watch plugins" to "Add sandboxed JS plugin repos by link with Test, install, update, on/off and remove — isolated away from your library and logins",
+    "No country labels" to "Removed regional channels and country names from source names and notes"
 )
 
 /** How the app itself stands, and the button that brings a newer one. */
@@ -128,7 +127,7 @@ fun AboutScreen(onBack: () -> Unit, onMessage: (String) -> Unit, care: CareCente
         }
         item(key = "new") {
             Column {
-                SectionTitle("What's new in ${BuildConfig.VERSION_NAME.substringBeforeLast('.')}")
+                SectionTitle("What's new in ${BuildConfig.VERSION_NAME}")
                 GroupCard {
                     WHATS_NEW.forEachIndexed { i, (title, text) ->
                         if (i > 0) RowDivider()

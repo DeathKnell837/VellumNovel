@@ -13,6 +13,14 @@
       "onByDefault": false
     },
     {
+      "id": "mangaplus-creators",
+      "name": "MANGA Plus Creators",
+      "kind": "manga",
+      "type": "site",
+      "url": "https://mangaplus-creators.jp/",
+      "note": "Creator-submitted manga on Shueisha's official platform, free to read."
+    },
+    {
       "id": "peppercarrot",
       "name": "Pepper&Carrot",
       "kind": "manga",
@@ -22,12 +30,21 @@
       "licence": "CC BY 4.0"
     },
     {
+      "id": "archive-comics",
+      "name": "Open comics archive",
+      "kind": "manga",
+      "type": "archive",
+      "url": "https://archive.org/details/comics",
+      "note": "Public domain and open-licensed comics, read right here.",
+      "query": "collection:(comics) AND mediatype:texts"
+    },
+    {
       "id": "comicbookplus",
       "name": "Comic Book Plus",
       "kind": "manga",
       "type": "site",
       "url": "https://comicbookplus.com/",
-      "note": "Old comics that are public domain, free to read. Western comics, not Japanese manga."
+      "note": "Old public domain comics, free to read."
     },
     {
       "id": "webtoon",
@@ -50,22 +67,12 @@
     },
     {
       "id": "muse-asia",
-      "name": "Muse Asia",
+      "name": "Muse",
       "kind": "anime",
       "type": "youtube",
       "url": "https://www.youtube.com/@MuseAsia",
-      "note": "Licensed anime, free with ads on YouTube in Asia.",
+      "note": "Licensed anime, free with ads on YouTube.",
       "channelId": "UCGbshtvS9t-8CW11W7TooQg"
-    },
-    {
-      "id": "muse-ph",
-      "name": "Muse Philippines",
-      "kind": "anime",
-      "type": "youtube",
-      "url": "https://www.youtube.com/@MusePhilippines",
-      "note": "Muse's channel for the Philippines, with Tagalog dubs.",
-      "channelId": "UC6sKhWSlPSWIh6e4ukisDHQ",
-      "lang": "tl"
     },
     {
       "id": "gundam",
@@ -77,13 +84,13 @@
       "channelId": "UCejtUitnpnf8Be-v5NuDSLw"
     },
     {
-      "id": "remow",
-      "name": "Anime powered by REMOW",
+      "id": "tropics",
+      "name": "Tropics Anime",
       "kind": "anime",
       "type": "youtube",
-      "url": "https://www.youtube.com/@REMOW",
-      "note": "REMOW's own channel of licensed anime.",
-      "channelId": "UChx9ijrH3ckPxEjaENSdI5w"
+      "url": "https://www.youtube.com/@TropicsAnimeAsia",
+      "note": "Licensed anime episodes, free with ads on YouTube.",
+      "channelId": "UCC-g5hWSvCbdB8HQQIA0_pg"
     },
     {
       "id": "tencent-animation",
@@ -91,7 +98,7 @@
       "kind": "anime",
       "type": "youtube",
       "url": "https://www.youtube.com/@TencentVideoAnimation",
-      "note": "Chinese animation (donghua) from Tencent, free.",
+      "note": "Donghua and animated series from Tencent, free.",
       "channelId": "UCdpiId0eJGnnIvfhpbJIM1w"
     },
     {
@@ -114,13 +121,22 @@
       "channelId": "UC8IHAQMuiJdY6ALuhG7iU8Q"
     },
     {
-      "id": "regal",
-      "name": "Regal Entertainment",
+      "id": "popcornflix",
+      "name": "Popcornflix",
       "kind": "movie",
       "type": "youtube",
-      "url": "https://www.youtube.com/@RegalEntertainment",
-      "note": "The Filipino studio's own channel.",
-      "channelId": "UCaVpiCmnVIu-A4vykSx1QFQ"
+      "url": "https://www.youtube.com/@Popcornflix",
+      "note": "Full-length free movies on YouTube.",
+      "channelId": "UCVFYikepF-avelvuIaQ_lHA"
+    },
+    {
+      "id": "maverick-movies",
+      "name": "Maverick Movies",
+      "kind": "movie",
+      "type": "youtube",
+      "url": "https://www.youtube.com/@MaverickMovies",
+      "note": "Full-length independent movies, free with ads on YouTube.",
+      "channelId": "UC2u3R3pjOiPZu4LtTlKkxdw"
     },
     {
       "id": "archive-silent",
@@ -143,11 +159,11 @@
     },
     {
       "id": "nfb",
-      "name": "NFB (National Film Board of Canada)",
+      "name": "NFB",
       "kind": "movie",
       "type": "site",
       "url": "https://www.nfb.ca/",
-      "note": "Thousands of films free to watch. Some only in Canada."
+      "note": "Thousands of documentaries, animations and films, free to watch."
     },
     {
       "id": "viddsee",
@@ -155,7 +171,7 @@
       "kind": "movie",
       "type": "site",
       "url": "https://www.viddsee.com/",
-      "note": "Short films from Asia, free."
+      "note": "Independent short films, free to watch."
     },
     {
       "id": "viddsee-yt",

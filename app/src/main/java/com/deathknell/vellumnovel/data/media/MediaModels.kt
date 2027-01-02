@@ -60,6 +60,7 @@ data class MediaSourceInfo(
         const val TYPE_PEPPER = "peppercarrot"
         const val TYPE_YOUTUBE = "youtube"
         const val TYPE_COMMONS = "commons"
+        const val TYPE_PLUGIN = "plugin"
         val TYPES = setOf(TYPE_SITE, TYPE_ARCHIVE, TYPE_PEPPER, TYPE_YOUTUBE, TYPE_COMMONS)
     }
 }
@@ -122,6 +123,15 @@ data class MediaProgress(
     val fraction: Float get() = if (length > 0) (position.toFloat() / length).coerceIn(0f, 1f) else 0f
 }
 
+/** Tracks seen chapters/episodes and how many new ones are waiting on a saved title. */
+@Serializable
+data class MediaUpdateMark(
+    val seenPartIds: Set<String> = emptySet(),
+    val newCount: Int = 0,
+    val totalParts: Int = 0,
+    val checkedAt: Long = 0L
+)
+
 enum class StripMode { STRIP, PAGES }
 
 @Serializable
@@ -133,6 +143,8 @@ data class MediaSettings(
     val stripMode: String = StripMode.STRIP.name,
     val rightToLeft: Boolean = false,
     val keepScreenOn: Boolean = true,
+    /** Null follows the phone's brightness. Negative values dim below zero with a dark overlay. */
+    val comicBrightness: Float? = null,
     /** 18+ titles. Off until someone says they are 18 or older. */
     val showMature: Boolean = false,
     /** The last page seen on each site source, so it can open there again. */
@@ -145,5 +157,7 @@ data class MediaState(
     val saved: List<MediaItem> = emptyList(),
     val progress: List<MediaProgress> = emptyList(),
     /** Files kept on the phone: item key + part id to file path. */
-    val downloads: Map<String, String> = emptyMap()
+    val downloads: Map<String, String> = emptyMap(),
+    /** New chapter/episode marks for saved items, keyed by [MediaItem.key]. */
+    val updates: Map<String, MediaUpdateMark> = emptyMap()
 )

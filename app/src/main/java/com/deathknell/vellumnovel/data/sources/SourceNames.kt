@@ -3,13 +3,13 @@ package com.deathknell.vellumnovel.data.sources
 /** Names and facts about every source id that can sit in a saved library, also ones the app dropped. */
 object SourceNames {
     /** Built in and read chapter by chapter. */
-    val BUILT_IN = setOf("scribblehub", "royalroad", "webnovel")
+    val BUILT_IN = setOf("scribblehub", "royalroad")
 
     /** These hand out whole books, not chapters. */
     val CATALOGS = setOf("opds", "gutenberg")
 
     /** Sites that answer wishes such as "finished" and "best rated", so the app may ask them for picks by itself. */
-    val PICKS = setOf("scribblehub", "royalroad", "webnovel")
+    val PICKS = setOf("scribblehub", "royalroad")
 
     /** Everything the app comes with that has novels of its own. */
     fun isBuiltIn(sourceId: String): Boolean = sourceId in BUILT_IN || sourceId == "gutenberg"

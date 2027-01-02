@@ -15,6 +15,7 @@ object Routes {
     const val MEDIA_READ = "media/read/{key}/{part}"
     const val MEDIA_SITE = "media/site?name={name}&url={url}&source={source}"
     const val MEDIA_SOURCES = "more/media-sources"
+    const val MEDIA_PLUGIN_LIST = "more/media-sources/list/{listId}"
 
     const val DETAIL = "detail/{novelId}"
     const val READER = "reader/{novelId}/{chapterIndex}"
@@ -43,6 +44,7 @@ object Routes {
     fun mediaItem(key: String) = "media/item/${Uri.encode(key)}"
     fun mediaRead(key: String, part: Int) = "media/read/${Uri.encode(key)}/$part"
     fun mediaSite(name: String, url: String, source: String = "") = "media/site?name=${Uri.encode(name)}&url=${Uri.encode(url)}&source=${Uri.encode(source)}"
+    fun mediaPluginList(listId: String) = "more/media-sources/list/${Uri.encode(listId)}"
     fun detail(novelId: String) = "detail/${Uri.encode(novelId)}"
     fun pluginList(listId: String) = "more/sources/list/${Uri.encode(listId)}"
     fun addPlugins(listId: String) = "more/sources/list/${Uri.encode(listId)}/many"

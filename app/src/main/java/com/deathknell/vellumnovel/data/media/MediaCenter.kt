@@ -4,6 +4,7 @@ import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
 import android.os.Environment
+import com.deathknell.vellumnovel.data.plugins.PluginPictures
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -11,7 +12,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -20,6 +22,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -32,12 +35,14 @@ data class MediaSourceRow(val info: MediaSourceInfo, val on: Boolean, val fromRe
 /** What a search across all kinds found on one source. */
 data class MediaSearchHit(val source: MediaSourceInfo, val items: List<MediaItem>, val failed: Boolean = false)
 
-/** Everything the Media tab needs: sources and their switches, repos, browsing, saved items and progress. */
+/** Everything the Media tab needs: sources and their switches, repos, plugins, browsing, covers, saved items and progress. */
 class MediaCenter(
     private val context: Context,
     private val scope: CoroutineScope,
     val store: MediaStore = MediaStore(context.filesDir.resolve("media/state.json"), scope),
-    private val builtIn: MediaRepoFile = readBuiltIn(context)
+    private val builtIn: MediaRepoFile = readBuiltIn(context),
+    val mediaPlugins: MediaPluginManager? = null,
+    val covers: MediaCoverStore = MediaCoverStore(context.filesDir.resolve("media/covers"), scope)
 ) {
     val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -48,18 +53,25 @@ class MediaCenter(
     /** Filled by browsing, read by the item page, so an item needs no second trip to the site. */
     private val items = ConcurrentHashMap<String, MediaItem>()
     private val pages = ConcurrentHashMap<String, List<MediaItem>>()
+    private val mixPages = ConcurrentHashMap<String, List<MediaItem>>()
     private val partCache = ConcurrentHashMap<String, List<MediaPart>>()
+    private val adapterCache = ConcurrentHashMap<String, MediaAdapter>()
+    private val testStubs = ConcurrentHashMap.newKeySet<String>()
 
-    val sources: StateFlow<List<MediaSourceRow>> = store.state
-        .map { rows(it.settings) }
-        .stateIn(scope, SharingStarted.Eagerly, rows(store.state.value.settings))
+    val sources: StateFlow<List<MediaSourceRow>> = combine(
+        store.state,
+        mediaPlugins?.installed ?: flowOf(emptyList())
+    ) { state, plugins -> rows(state.settings, plugins) }
+        .stateIn(scope, SharingStarted.Eagerly, rows(store.state.value.settings, mediaPlugins?.installed?.value.orEmpty()))
 
     val builtInName: String get() = builtIn.name
 
-    private fun rows(settings: MediaSettings): List<MediaSourceRow> {
+    private fun rows(settings: MediaSettings, plugins: List<InstalledMediaPlugin>): List<MediaSourceRow> {
         val seen = HashSet<String>()
         val out = ArrayList<MediaSourceRow>()
-        builtIn.sources.forEach { s -> if (seen.add(s.id)) out += MediaSourceRow(s, allowed(s, settings) && (settings.switched[s.id] ?: s.onByDefault), null) }
+        builtIn.sources.forEach { s ->
+            if (seen.add(s.id)) out += MediaSourceRow(s, allowed(s, settings) && (settings.switched[s.id] ?: s.onByDefault), null)
+        }
         settings.repos.forEach { repo ->
             repo.sources.forEach { s ->
                 val id = if (s.id in seen) "${Uri.parse(repo.url).host}:${s.id}" else s.id
@@ -67,6 +79,12 @@ class MediaCenter(
                     val info = s.copy(id = id)
                     out += MediaSourceRow(info, allowed(info, settings) && (settings.switched[id] ?: info.onByDefault), repo.name)
                 }
+            }
+        }
+        plugins.forEach { p ->
+            val info = p.toSourceInfo()
+            if (seen.add(info.id)) {
+                out += MediaSourceRow(info, p.enabled && (settings.switched[info.id] ?: true), "Plugin")
             }
         }
         return out
@@ -92,23 +110,88 @@ class MediaCenter(
         store.settings { s -> s.copy(switched = if (on == base.onByDefault) s.switched - id else s.switched + (id to on)) }
     }
 
-    fun adapter(info: MediaSourceInfo): MediaAdapter? = when (info.type) {
-        MediaSourceInfo.TYPE_ARCHIVE -> ArchiveAdapter(info, http, json)
-        MediaSourceInfo.TYPE_PEPPER -> PepperCarrotAdapter(info, http, json)
-        MediaSourceInfo.TYPE_COMMONS -> CommonsAdapter(info, http, json)
-        MediaSourceInfo.TYPE_YOUTUBE -> YouTubeAdapter(info, http, json) { store.state.value.settings.youtubeKey }
-        else -> null
+    fun adapter(info: MediaSourceInfo): MediaAdapter? {
+        if (info.type == MediaSourceInfo.TYPE_PLUGIN) return mediaPlugins?.adapter(info.id)
+        if (info.type !in MediaSourceInfo.TYPES || info.opensSiteOnly) return null
+        val key = "${info.id}|${info.type}|${info.query}|${info.channelId}"
+        return adapterCache.getOrPut(key) {
+            when (info.type) {
+                MediaSourceInfo.TYPE_ARCHIVE -> ArchiveAdapter(info, http, json)
+                MediaSourceInfo.TYPE_PEPPER -> PepperCarrotAdapter(info, http, json)
+                MediaSourceInfo.TYPE_COMMONS -> CommonsAdapter(info, http, json)
+                MediaSourceInfo.TYPE_YOUTUBE -> YouTubeAdapter(info, http, json) { store.state.value.settings.youtubeKey }
+                else -> return null
+            }
+        }
     }
 
     fun cached(sourceId: String): List<MediaItem>? = pages[sourceId]
+    fun cachedMix(key: String): List<MediaItem>? = mixPages[key]
+
     fun item(key: String): MediaItem? = items[key]
         ?: store.state.value.saved.firstOrNull { it.key == key }
         ?: store.state.value.progress.firstOrNull { it.item.key == key }?.item
 
     fun remember(list: List<MediaItem>) = list.forEach { items[it.key] = it }
 
+    /** Saves/unsaves an item and prefetches its cover so it opens fast next time. */
+    fun toggleSaved(item: MediaItem) {
+        val wasSaved = store.state.value.saved.any { it.key == item.key }
+        val knownIds = partCache[item.key]?.map { it.id }?.toSet().orEmpty()
+        store.toggleSaved(item, knownPartIds = knownIds)
+        if (!wasSaved) covers.prefetch(item, coverCallFactory())
+    }
+
+    /** Clears any "new" badge on [item] when the user opens it. */
+    fun markOpened(item: MediaItem) {
+        val cachedParts = partCache[item.key]
+        if (!cachedParts.isNullOrEmpty()) store.recordPartsSeen(item.key, cachedParts.map { it.id })
+        else store.clearNewMark(item.key)
+        covers.prefetch(item, coverCallFactory())
+    }
+
+    /** Records the latest loaded parts as seen so new badge clears and future checks compare from here. */
+    fun markSeen(item: MediaItem, parts: List<MediaPart>) {
+        if (parts.isNotEmpty()) store.recordPartsSeen(item.key, parts.map { it.id })
+    }
+
+    /**
+     * Checks saved comics and shows for new chapters/episodes.
+     * Rate-limited to once every 30 minutes per item unless [force] is true.
+     */
+    suspend fun checkSavedUpdates(section: MediaSection? = null, force: Boolean = false): Int = coroutineScope {
+        val now = System.currentTimeMillis()
+        val state = store.state.value
+        val targets = state.saved.filter { item ->
+            val kind = MediaKind.of(item.kind) ?: return@filter false
+            if (section != null && kind.section != section) return@filter false
+            if (!mayShow(item)) return@filter false
+            if (item.sourceId in testStubs) return@filter false
+            val src = source(item.sourceId) ?: return@filter false
+            if (src.opensSiteOnly) return@filter false
+            val lastCheck = state.updates[item.key]?.checkedAt ?: 0L
+            force || (now - lastCheck) >= UPDATE_CHECK_GAP_MS
+        }
+        if (targets.isEmpty()) return@coroutineScope state.updates.values.count { it.newCount > 0 }
+
+        targets.map { item ->
+            async(Dispatchers.IO) {
+                val src = source(item.sourceId) ?: return@async
+                val adapter = adapter(src) ?: return@async
+                val fresh = withTimeoutOrNull(15_000) { runCatching { adapter.parts(item) }.getOrNull() } ?: return@async
+                if (fresh.isNotEmpty()) {
+                    partCache[item.key] = fresh
+                    store.recordPartsChecked(item.key, fresh.map { it.id }, now)
+                }
+            }
+        }.awaitAll()
+        covers.prune(state.saved.map { it.key }.toSet() + state.progress.map { it.item.key }.toSet())
+        store.state.value.updates.values.count { it.newCount > 0 }
+    }
+
     /** The first page of a source, or more of it with [page]. Kept for the session. */
     suspend fun browse(info: MediaSourceInfo, page: Int = 1): List<MediaItem> {
+        if (info.id in testStubs) return if (page == 1) pages[info.id].orEmpty() else emptyList()
         val adapter = adapter(info) ?: return emptyList()
         val found = withContext(Dispatchers.IO) { adapter.list(page) }
         remember(found)
@@ -116,8 +199,38 @@ class MediaCenter(
         return pages[info.id].orEmpty()
     }
 
+    /**
+     * Fetches a mixed page from all enabled non-site sources concurrently, interleaving results
+     * round-robin so Browse opens on variety from every source. Returns items and failed source names.
+     */
+    suspend fun browseMix(mixKey: String, sourceList: List<MediaSourceInfo>, page: Int = 1): Pair<List<MediaItem>, List<String>> = coroutineScope {
+        val active = sourceList.filter { !it.opensSiteOnly }
+        if (active.isEmpty()) return@coroutineScope emptyList<MediaItem>() to emptyList()
+        val results = active.map { s ->
+            async(Dispatchers.IO) {
+                val list = withTimeoutOrNull(15_000) { runCatching { browse(s, page) }.getOrNull() }
+                Triple(s, list, list == null)
+            }
+        }.awaitAll()
+        val failed = results.filter { it.third }.map { it.first.name }
+        val lists = results.mapNotNull { it.second?.takeIf { l -> l.isNotEmpty() } }
+        val mixed = ArrayList<MediaItem>()
+        val maxLen = lists.maxOfOrNull { it.size } ?: 0
+        for (i in 0 until maxLen) {
+            for (l in lists) {
+                if (i < l.size) mixed += l[i]
+            }
+        }
+        val combined = if (page == 1) mixed.distinctBy { it.key }
+        else (mixPages[mixKey].orEmpty() + mixed).distinctBy { it.key }
+        mixPages[mixKey] = combined
+        combined to failed
+    }
+
     /** Only for the picture tests: what a source shows without asking it. */
     fun showForTest(sourceId: String, list: List<MediaItem>, parts: Map<String, List<MediaPart>> = emptyMap()) {
+        testStubs += sourceId
+        mixPages.clear()
         remember(list); pages[sourceId] = list; partCache.putAll(parts)
     }
 
@@ -148,6 +261,14 @@ class MediaCenter(
 
     fun siteSearch(info: MediaSourceInfo, words: String): String? =
         info.searchUrl.takeIf { it.contains("{q}") }?.replace("{q}", Uri.encode(words.trim()))
+
+    private fun coverCallFactory(): Call.Factory = Call.Factory { req ->
+        if (PluginPictures.pluginOf(req.url) != null && mediaPlugins != null) {
+            mediaPlugins.network.pictureClient.newCall(req.newBuilder().removeHeader("Cookie").build())
+        } else {
+            http.newCall(req)
+        }
+    }
 
     // Repos added by link.
 
@@ -233,6 +354,7 @@ class MediaCenter(
     companion object {
         const val OFFICIAL_REPO = "https://raw.githubusercontent.com/DeathKnell837/VellumNovel/main/repos/media.json"
         private const val MAX_REPO_BYTES = 512 * 1024
+        private const val UPDATE_CHECK_GAP_MS = 30 * 60_000L
         val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
         fun readBuiltIn(context: Context): MediaRepoFile = runCatching {

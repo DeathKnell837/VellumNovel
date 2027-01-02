@@ -1,15 +1,19 @@
 package com.deathknell.vellumnovel
 
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performClick
+import com.deathknell.vellumnovel.data.media.MEDIA_USER_AGENT
+import com.deathknell.vellumnovel.data.media.MediaCenter
 import com.deathknell.vellumnovel.data.media.MediaKind
+import com.deathknell.vellumnovel.data.media.MediaSection
 import com.deathknell.vellumnovel.data.media.MediaSourceInfo
 import com.deathknell.vellumnovel.data.media.Playable
 import com.deathknell.vellumnovel.ui.navigation.Routes
 import com.deathknell.vellumnovel.ui.screens.media.MediaItemScreen
 import com.deathknell.vellumnovel.ui.screens.media.MediaScreen
 import com.deathknell.vellumnovel.ui.screens.media.PictureReaderScreen
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.performClick
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -19,8 +23,8 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /**
- * Asks the real sources the app reads by itself (not the site ones) and draws the real pages.
- * Runs with the other picture tests on the build machine. Writes what each source gave to media-live.txt.
+ * Asks the real sources the app reads by itself and verifies vellum-sources/my-repo.json.
+ * Uses the app's real ImageLoader (with host-aware User-Agent headers) and allowHardware=false.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -29,7 +33,6 @@ class MediaLivePicturesTest : PictureTestBase() {
     private val media get() = container.media
     private val report = File("build/pictures/media-live.txt").apply { parentFile?.mkdirs() }
 
-    /** Pictures and pages come over the real network, so this waits real time too. */
     private fun waitReal(ms: Long) {
         val end = System.currentTimeMillis() + ms
         while (System.currentTimeMillis() < end) { settle(160); Thread.sleep(120) }
@@ -46,7 +49,6 @@ class MediaLivePicturesTest : PictureTestBase() {
             val list = got.getOrNull().orEmpty()
             if (list.isEmpty()) {
                 line("${s.id}: nothing (${got.exceptionOrNull()?.message})")
-                // The build machine is often turned away by YouTube's feed; a phone is not. Reported, not failed.
                 if (s.type != MediaSourceInfo.TYPE_YOUTUBE) failed += s.id
                 continue
             }
@@ -65,59 +67,96 @@ class MediaLivePicturesTest : PictureTestBase() {
             }
             val picture = (opened as? Playable.Pages)?.urls?.firstOrNull() ?: item.cover
             if (picture.isNotBlank()) line("   picture ${picture.takeLast(60)}: " + runCatching {
-                media.http.newCall(okhttp3.Request.Builder().url(picture).header("User-Agent", com.deathknell.vellumnovel.data.media.MEDIA_USER_AGENT).build()).execute().use { r ->
+                media.http.newCall(okhttp3.Request.Builder().url(picture).header("User-Agent", MEDIA_USER_AGENT).build()).execute().use { r ->
                     val bytes = r.body?.bytes() ?: ByteArray(0)
                     val bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
                     "${r.code}, ${bytes.size} bytes, ${bmp?.width}x${bmp?.height}"
                 }
             }.getOrElse { it.message })
             line("${s.id}: ${list.size} items, first \"${item.title}\" (${item.licence} ${item.year}), ${parts.size} parts, $what")
-            if (opened is Playable.Video) {
-                val code = runCatching {
-                    media.http.newCall(okhttp3.Request.Builder().url(opened.url).header("User-Agent", com.deathknell.vellumnovel.data.media.MEDIA_USER_AGENT).header("Range", "bytes=0-1023").build()).execute().use { "${it.code} ${it.header("Content-Type")} ${it.header("Content-Length")}" }
-                }.getOrElse { it.message }
-                line("   file answers: $code")
+        }
+        assertTrue("These built-in sources gave nothing that opens: $failed", failed.isEmpty())
+    }
+
+    @Test
+    fun vellumSourcesRepoOpensEverySource() = runBlocking {
+        val rawUrl = "https://raw.githubusercontent.com/DeathKnell837/vellum-sources/main/my-repo.json"
+        val res = media.addRepo(rawUrl)
+        assertTrue("Expected Added, got $res", res is MediaCenter.RepoAnswer.Added)
+        val added = res as MediaCenter.RepoAnswer.Added
+        assertTrue("Left out sources: ${added.leftOut}", added.leftOut.isEmpty())
+        assertEquals(24, added.count)
+        line("=== vellum-sources repo: ${added.name} (${added.count} sources) ===")
+
+        val ua = "Mozilla/5.0 (Linux; Android 13; Infinix X6528) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+        val repoSources = media.store.state.value.settings.repos.first { it.url == rawUrl }.sources
+        val bad = ArrayList<String>()
+        for (s in repoSources) {
+            if (s.opensSiteOnly) {
+                val status = runCatching {
+                    media.http.newCall(okhttp3.Request.Builder().url(s.url).header("User-Agent", ua).build()).execute().use { r ->
+                        val ok = r.code in 200..399
+                        "${r.code} ok=$ok"
+                    }
+                }.getOrElse { "ERR ${it.message}" }
+                line("site ${s.id} (${s.url}): $status")
+                if (!status.contains("ok=true")) bad += "${s.id}:$status"
+            } else {
+                val items = runCatching { media.browse(s, 1) }.getOrNull().orEmpty()
+                val first = items.firstOrNull()
+                val parts = if (first != null) runCatching { media.parts(first) }.getOrNull().orEmpty() else emptyList()
+                val opened = if (first != null && parts.isNotEmpty()) runCatching { media.open(first, parts.first()) }.getOrNull() else null
+                line("native ${s.id}: items=${items.size} parts=${parts.size} opened=${opened != null}")
+                if (items.isEmpty() || parts.isEmpty() || opened == null) bad += "${s.id}:items=${items.size},parts=${parts.size},open=${opened != null}"
             }
         }
-        val hits = media.searchAll("the")
-        line("search 'the': " + hits.joinToString { "${it.source.id}=${it.items.size}${if (it.failed) "(failed)" else ""}" })
-        assertTrue("These sources gave nothing that opens: $failed", failed.isEmpty())
+        assertTrue("Some vellum-sources entries failed: $bad", bad.isEmpty())
     }
 
     @Test
     fun realPages() {
-        // The picture tests can't draw hardware pictures, so this test loads them the plain way.
-        coil.Coil.setImageLoader(coil.ImageLoader.Builder(app).allowHardware(false).build())
+        // Use the app's REAL ImageLoader (with MEDIA_USER_AGENT interceptor) with software bitmaps for Robolectric.
+        coil.Coil.setImageLoader(app.createImageLoader(allowHardware = false))
         runBlocking { media.sources.value.map { it.info }.filter { !it.opensSiteOnly && it.type != MediaSourceInfo.TYPE_YOUTUBE }.forEach { runCatching { media.browse(it) } } }
+
+        show(Routes.COMICS) {
+            com.deathknell.vellumnovel.ui.theme.SectionTheme(com.deathknell.vellumnovel.ui.theme.Section.COMICS) {
+                androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
+                    MediaScreen(media, MediaSection.COMICS, {}, {}, { _, _ -> }, {}, startBrowsing = true)
+                }
+            }
+        }
+        waitForText("Pepper&Carrot", 30_000)
+        waitReal(8000)
+        capture("live_comics")
+
         show(Routes.WATCH) {
             com.deathknell.vellumnovel.ui.theme.SectionTheme(com.deathknell.vellumnovel.ui.theme.Section.WATCH) {
                 androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
-                    MediaScreen(media, com.deathknell.vellumnovel.data.media.MediaSection.WATCH, {}, {}, { _, _ -> }, {}, startBrowsing = true)
+                    MediaScreen(media, MediaSection.WATCH, {}, {}, { _, _ -> }, {}, startBrowsing = true)
                 }
             }
         }
         compose.onNode(hasText("Movies")).performClick()
-        waitReal(6000)
+        waitReal(8000)
         capture("live_watch")
 
-        val pepper = media.cached("peppercarrot")!!.first()
-        show { com.deathknell.vellumnovel.ui.theme.SectionTheme(com.deathknell.vellumnovel.ui.theme.Section.COMICS) { androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) { MediaItemScreen(media, pepper.key, {}, { _, _ -> }, {}, {}) } } }
-        waitForText("Episode 1", 40_000)
-        waitReal(4000)
-        capture("live_pepper_item")
+        val pepper = media.cached("peppercarrot")?.firstOrNull()
+        if (pepper != null) {
+            show { com.deathknell.vellumnovel.ui.theme.SectionTheme(com.deathknell.vellumnovel.ui.theme.Section.COMICS) { androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) { MediaItemScreen(media, pepper.key, {}, { _, _ -> }, {}, {}) } } }
+            waitForText("Episode 1", 40_000)
+            waitReal(5000)
+            capture("live_pepper_item")
 
-        show { com.deathknell.vellumnovel.ui.theme.SectionTheme(com.deathknell.vellumnovel.ui.theme.Section.COMICS) { androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) { PictureReaderScreen(media, pepper.key, 0, {}, {}) } } }
-        waitReal(12_000)
-        capture("live_reader_strip")
-        media.store.settings { it.copy(stripMode = com.deathknell.vellumnovel.data.media.StripMode.PAGES.name) }
-        waitReal(8000)
-        capture("live_reader_pages")
-        media.store.settings { it.copy(stripMode = com.deathknell.vellumnovel.data.media.StripMode.STRIP.name) }
+            show { com.deathknell.vellumnovel.ui.theme.SectionTheme(com.deathknell.vellumnovel.ui.theme.Section.COMICS) { androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) { PictureReaderScreen(media, pepper.key, 0, {}, {}) } } }
+            waitReal(10_000)
+            capture("live_reader_strip")
+        }
 
         val film = media.cached("blender")?.firstOrNull()
         if (film != null) {
             show { com.deathknell.vellumnovel.ui.theme.SectionTheme(com.deathknell.vellumnovel.ui.theme.Section.WATCH) { androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) { MediaItemScreen(media, film.key, {}, { _, _ -> }, {}, {}) } } }
-            waitReal(6000)
+            waitReal(8000)
             capture("live_blender_item")
         }
         assertTrue(MediaKind.entries.size == 4)

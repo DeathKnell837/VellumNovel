@@ -1,0 +1,24 @@
+{
+  "name": "VellumNovel starter media plugins",
+  "version": 1,
+  "plugins": [
+    {
+      "id": "starter-peppercarrot",
+      "name": "Pepper&Carrot (starter)",
+      "kind": "manga",
+      "site": "https://www.peppercarrot.com",
+      "lang": "en",
+      "version": "1.0.0",
+      "url": "starter-comic.js"
+    },
+    {
+      "id": "starter-blender",
+      "name": "Blender open movies (starter)",
+      "kind": "movie",
+      "site": "https://commons.wikimedia.org",
+      "lang": "en",
+      "version": "1.0.0",
+      "url": "starter-watch.js"
+    }
+  ]
+}

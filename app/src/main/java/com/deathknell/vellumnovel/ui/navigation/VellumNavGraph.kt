@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.ui.platform.LocalContext
 import com.deathknell.vellumnovel.data.media.MediaKind
 import com.deathknell.vellumnovel.ui.screens.media.MediaItemScreen
+import com.deathknell.vellumnovel.ui.screens.media.MediaPluginListScreen
 import com.deathknell.vellumnovel.ui.screens.media.MediaScreen
 import com.deathknell.vellumnovel.ui.screens.media.MediaSourcesScreen
 import com.deathknell.vellumnovel.ui.screens.media.PictureReaderScreen
@@ -120,7 +121,7 @@ internal fun sectionOf(route: String?, mediaKey: String? = null, container: AppC
         val kind = mediaKey?.let { container?.media?.item(it)?.kind }?.let { MediaKind.of(it) }
         if (kind?.isVideo == true) Section.WATCH else Section.COMICS
     }
-    Routes.MEDIA_SOURCES -> Section.COMICS
+    Routes.MEDIA_SOURCES, Routes.MEDIA_PLUGIN_LIST -> Section.COMICS
     else -> Section.NOVELS
 }
 
@@ -177,6 +178,7 @@ fun VellumNavGraph(
     // Pictures open in the reader here, videos on the player's own full screen.
     val openMediaPart: (com.deathknell.vellumnovel.data.media.MediaItem, Int) -> Unit = { item, part ->
         container.media.remember(listOf(item))
+        container.media.markOpened(item)
         if (MediaKind.of(item.kind)?.isVideo == true) PlayerActivity.open(context, item, part)
         else nav.navigate(Routes.mediaRead(item.key, part))
     }
@@ -314,7 +316,33 @@ fun VellumNavGraph(
                                 }
                             }
                         }
-                        composable(Routes.MEDIA_SOURCES) { SectionTheme(Section.COMICS) { MediaPage { MediaSourcesScreen(container.media, back, message) } } }
+                        composable(Routes.MEDIA_SOURCES) {
+                            SectionTheme(Section.COMICS) {
+                                MediaPage {
+                                    MediaSourcesScreen(
+                                        container.media,
+                                        back,
+                                        message,
+                                        onOpenPluginList = { listId -> nav.navigate(Routes.mediaPluginList(listId)) }
+                                    )
+                                }
+                            }
+                        }
+                        composable(
+                            route = Routes.MEDIA_PLUGIN_LIST,
+                            arguments = listOf(navArgument("listId") { type = NavType.StringType })
+                        ) { entry ->
+                            SectionTheme(Section.COMICS) {
+                                MediaPage {
+                                    MediaPluginListScreen(
+                                        manager = container.mediaPlugins,
+                                        listId = entry.arguments?.getString("listId").orEmpty(),
+                                        onBack = back,
+                                        onMessage = message
+                                    )
+                                }
+                            }
+                        }
                         composable(Routes.MORE) {
                             MoreScreen(container, onOpen = openPage)
                         }

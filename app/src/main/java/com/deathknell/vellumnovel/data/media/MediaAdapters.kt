@@ -23,7 +23,7 @@ interface MediaAdapter {
 }
 
 /** Wikimedia and others turn away unnamed apps, so every media request says who it is. */
-const val MEDIA_USER_AGENT = "VellumNovel/2.5 (Android app; https://github.com/DeathKnell837/VellumNovel)"
+const val MEDIA_USER_AGENT = "VellumNovel/2.5.1 (Android app; https://github.com/DeathKnell837/VellumNovel)"
 
 internal fun OkHttpClient.text(url: String): String =
     newCall(Request.Builder().url(url).header("User-Agent", MEDIA_USER_AGENT).build()).execute().use { r ->
@@ -67,8 +67,10 @@ class ArchiveAdapter(override val info: MediaSourceInfo, private val http: OkHtt
         val docs = json.parseToJsonElement(http.text(url)).jsonObject.obj("response")?.arr("docs") ?: return emptyList()
         return docs.mapNotNull { it as? JsonObject }.mapNotNull { d ->
             val id = d["identifier"].str().ifBlank { return@mapNotNull null }
+            val rawTitle = d["title"].str().ifBlank { id }
+            if (isVideo && !WatchCatalog.isFullWatchEntry(rawTitle)) return@mapNotNull null
             MediaItem(
-                sourceId = info.id, id = id, title = d["title"].str().ifBlank { id }, kind = info.kind,
+                sourceId = info.id, id = id, title = rawTitle, kind = info.kind,
                 cover = "https://archive.org/services/img/$id", summary = d["description"].str().clean(),
                 licence = licenceName(d["licenseurl"].str()), year = d["year"].str(), pageUrl = "https://archive.org/details/$id"
             )
@@ -159,6 +161,7 @@ class YouTubeAdapter(
     private val key: () -> String
 ) : MediaAdapter {
     private val tokens = HashMap<Int, String>()
+    private val showParts = java.util.concurrent.ConcurrentHashMap<String, List<MediaPart>>()
 
     private fun api(path: String, vararg q: Pair<String, String>): JsonObject {
         val url = "https://www.googleapis.com/youtube/v3/$path".toHttpUrl().newBuilder().apply {
@@ -173,19 +176,30 @@ class YouTubeAdapter(
         return (t.obj("high") ?: t.obj("medium") ?: t.obj("default"))?.get("url").str()
     }
 
-    private fun feed(): List<MediaItem> {
+    private fun rawFeed(): List<RawWatchEntry> {
         val xml = http.text("https://www.youtube.com/feeds/videos.xml?channel_id=${info.channelId}")
         return Regex("<entry>(.*?)</entry>", RegexOption.DOT_MATCHES_ALL).findAll(xml).mapNotNull { m ->
             val e = m.groupValues[1]
             val id = Regex("<yt:videoId>([^<]+)</yt:videoId>").find(e)?.groupValues?.get(1) ?: return@mapNotNull null
-            MediaItem(
-                info.id, "v:$id", Regex("<title>([^<]*)</title>").find(e)?.groupValues?.get(1).orEmpty().clean(200), info.kind,
+            val title = Regex("<title>([^<]*)</title>").find(e)?.groupValues?.get(1).orEmpty().clean(240)
+            val link = Regex("<link[^>]+rel=\"alternate\"[^>]+href=\"([^\"]+)\"").find(e)?.groupValues?.get(1)
+                ?: Regex("<link[^>]+href=\"([^\"]+)\"").find(e)?.groupValues?.get(1).orEmpty()
+            RawWatchEntry(
+                videoId = id,
+                title = title,
                 cover = "https://i.ytimg.com/vi/$id/hqdefault.jpg",
                 summary = Regex("<media:description>([^<]*)</media:description>").find(e)?.groupValues?.get(1).orEmpty().clean(),
-                year = Regex("<published>(\\d{4}-\\d\\d-\\d\\d)").find(e)?.groupValues?.get(1).orEmpty(),
-                pageUrl = "https://www.youtube.com/watch?v=$id"
+                published = Regex("<published>(\\d{4}-\\d\\d-\\d\\d)").find(e)?.groupValues?.get(1).orEmpty(),
+                linkUrl = link,
+                pageUrl = link.ifBlank { "https://www.youtube.com/watch?v=$id" }
             )
         }.toList()
+    }
+
+    private fun feed(): List<MediaItem> {
+        val (grouped, partsMap) = WatchCatalog.groupShowEntries(info.id, info.kind, rawFeed())
+        showParts.putAll(partsMap)
+        return grouped
     }
 
     override suspend fun list(page: Int): List<MediaItem> {
@@ -194,10 +208,14 @@ class YouTubeAdapter(
         val r = api("playlists", "part" to "snippet,contentDetails", "channelId" to info.channelId, "maxResults" to "30",
             *(tokens[page]?.let { arrayOf("pageToken" to it) } ?: emptyArray()))
         r["nextPageToken"].str().takeIf { it.isNotBlank() }?.let { tokens[page + 1] = it }
-        return r.arr("items").mapNotNull { it as? JsonObject }.map { p ->
+        val kind = info.mediaKind ?: MediaKind.ANIME
+        return r.arr("items").mapNotNull { it as? JsonObject }.mapNotNull { p ->
             val s = p.obj("snippet")
-            MediaItem(info.id, "pl:${p["id"].str()}", s?.get("title").str(), info.kind, thumb(s), s?.get("description").str().clean(),
-                year = p.obj("contentDetails")?.get("itemCount").str().let { if (it.isBlank()) "" else "$it videos" },
+            val rawTitle = s?.get("title").str()
+            if (!WatchCatalog.isFullWatchEntry(rawTitle)) return@mapNotNull null
+            val cleaned = WatchCatalog.cleanWatchTitle(rawTitle, kind)
+            MediaItem(info.id, "pl:${p["id"].str()}", cleaned.showTitle, info.kind, thumb(s), s?.get("description").str().clean(),
+                year = p.obj("contentDetails")?.get("itemCount").str().let { if (it.isBlank()) "" else "$it episodes" },
                 pageUrl = "https://www.youtube.com/playlist?list=${p["id"].str()}")
         }
     }
@@ -205,17 +223,26 @@ class YouTubeAdapter(
     override suspend fun search(words: String, page: Int): List<MediaItem> {
         if (key().isBlank()) return feed().filter { it.title.contains(words, ignoreCase = true) }
         val r = api("search", "part" to "snippet", "channelId" to info.channelId, "q" to words, "maxResults" to "20", "type" to "playlist,video")
+        val kind = info.mediaKind ?: MediaKind.ANIME
         return r.arr("items").mapNotNull { it as? JsonObject }.mapNotNull { h ->
             val id = h.obj("id") ?: return@mapNotNull null
             val s = h.obj("snippet")
+            val rawTitle = s?.get("title").str().clean(240)
+            if (!WatchCatalog.isFullWatchEntry(rawTitle)) return@mapNotNull null
             val pl = id["playlistId"].str(); val v = id["videoId"].str()
-            val key = if (pl.isNotBlank()) "pl:$pl" else if (v.isNotBlank()) "v:$v" else return@mapNotNull null
-            MediaItem(info.id, key, s?.get("title").str().clean(200), info.kind, thumb(s), s?.get("description").str().clean())
+            val itemKey = if (pl.isNotBlank()) "pl:$pl" else if (v.isNotBlank()) "v:$v" else return@mapNotNull null
+            val cleaned = WatchCatalog.cleanWatchTitle(rawTitle, kind)
+            MediaItem(info.id, itemKey, cleaned.showTitle, info.kind, thumb(s), s?.get("description").str().clean(), year = cleaned.episodeLabel.ifBlank { cleaned.year })
         }
     }
 
     override suspend fun parts(item: MediaItem): List<MediaPart> {
-        if (item.id.startsWith("v:")) return listOf(MediaPart(item.id.removePrefix("v:"), "Watch", 0))
+        if (item.id.startsWith("show:")) {
+            showParts[item.key]?.takeIf { it.isNotEmpty() }?.let { return it }
+            feed()
+            return showParts[item.key].orEmpty()
+        }
+        if (item.id.startsWith("v:")) return listOf(MediaPart(item.id.removePrefix("v:"), "Play", 0))
         val out = ArrayList<MediaPart>()
         var token = ""
         repeat(6) {
@@ -225,7 +252,9 @@ class YouTubeAdapter(
                 val s = v.obj("snippet")
                 val vid = s?.obj("resourceId")?.get("videoId").str()
                 val title = s?.get("title").str()
-                if (vid.isNotBlank() && title != "Private video" && title != "Deleted video") out += MediaPart(vid, title.clean(200), out.size)
+                if (vid.isNotBlank() && title != "Private video" && title != "Deleted video" && WatchCatalog.isFullWatchEntry(title)) {
+                    out += MediaPart(vid, WatchCatalog.cleanEpisodeTitle(title, item.title, out.size), out.size)
+                }
             }
             token = r["nextPageToken"].str()
             if (token.isBlank()) return out
@@ -241,7 +270,7 @@ class PepperCarrotAdapter(override val info: MediaSourceInfo, private val http: 
     private val base = "https://www.peppercarrot.com/0_sources/"
     private val lang get() = info.lang.ifBlank { "en" }
     private val series = MediaItem(info.id, "peppercarrot", "Pepper&Carrot", info.kind,
-        cover = "${base}ep01_Potion-of-Flight/low-res/en_Pepper-and-Carrot_by-David-Revoy_E01P00.jpg",
+        cover = "${base}ep01_Potion-of-Flight/low-res/en_Pepper-and-Carrot_by-David-Revoy_E01P01.jpg",
         summary = "Pepper, a young witch, and her cat Carrot, in a world of magic and potions. By David Revoy.",
         licence = "CC BY 4.0", pageUrl = "https://www.peppercarrot.com/$lang/")
 
@@ -286,8 +315,10 @@ class CommonsAdapter(override val info: MediaSourceInfo, private val http: OkHtt
         if (ii["mediatype"].str() != "VIDEO") return@mapNotNull null
         val meta = ii.obj("extmetadata")
         val title = p["title"].str().removePrefix("File:")
+        val displayTitle = meta?.obj("ObjectName")?.get("value").str().clean(120).ifBlank { title.substringBeforeLast('.') }
+        if (!WatchCatalog.isFullWatchEntry(displayTitle)) return@mapNotNull null
         MediaItem(
-            info.id, title, meta?.obj("ObjectName")?.get("value").str().clean(120).ifBlank { title.substringBeforeLast('.') }, info.kind,
+            info.id, title, displayTitle, info.kind,
             cover = ii["thumburl"].str(), summary = meta?.obj("ImageDescription")?.get("value").str().clean(),
             licence = meta?.obj("LicenseShortName")?.get("value").str().clean(40),
             year = meta?.obj("DateTimeOriginal")?.get("value").str().clean(20).take(4),

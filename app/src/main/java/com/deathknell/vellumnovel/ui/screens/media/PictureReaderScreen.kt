@@ -28,6 +28,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.CircularProgressIndicator
@@ -35,6 +36,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -54,6 +56,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -74,6 +78,8 @@ fun PictureReaderScreen(center: MediaCenter, itemKey: String, startPart: Int, on
     val settings by center.store.state.collectAsStateWithLifecycle()
     val mode = runCatching { StripMode.valueOf(settings.settings.stripMode) }.getOrDefault(StripMode.STRIP)
     val rtl = settings.settings.rightToLeft
+    val savedBrightness = settings.settings.comicBrightness
+    var sliderBrightness by remember(savedBrightness) { mutableStateOf(savedBrightness) }
     var parts by remember { mutableStateOf<List<MediaPart>>(emptyList()) }
     var partIndex by remember { mutableIntStateOf(startPart) }
     var pages by remember { mutableStateOf<List<String>?>(null) }
@@ -81,18 +87,30 @@ fun PictureReaderScreen(center: MediaCenter, itemKey: String, startPart: Int, on
     var bars by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val window = (context as? Activity)?.window
 
-    DisposableEffect(settings.settings.keepScreenOn) {
-        val window = (context as? Activity)?.window
+    DisposableEffect(settings.settings.keepScreenOn, window) {
         if (settings.settings.keepScreenOn) window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+        onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            window?.attributes = window?.attributes?.apply {
+                screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            }
+        }
+    }
+    LaunchedEffect(window, sliderBrightness) {
+        window?.attributes = window?.attributes?.apply {
+            screenBrightness = sliderBrightness?.coerceIn(0.01f, 1f) ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        }
     }
     BackHandler(onBack = onBack)
 
     LaunchedEffect(partIndex) {
         pages = null; failed = null
         runCatching {
+            center.markOpened(item)
             if (parts.isEmpty()) parts = center.parts(item)
+            if (parts.isNotEmpty()) center.markSeen(item, parts)
             val part = parts.getOrNull(partIndex) ?: error("This chapter is gone")
             when (val p = center.open(item, part)) {
                 is Playable.Pages -> p.urls.ifEmpty { error("This chapter has no pages") }
@@ -129,9 +147,13 @@ fun PictureReaderScreen(center: MediaCenter, itemKey: String, startPart: Int, on
             }
         }
 
+        // Software dim layer for values below 0, matching the novel reader.
+        val dim = sliderBrightness ?: 0f
+        if (dim < 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = -dim)))
+
         AnimatedVisibility(bars, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
             Row(
-                Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.72f)).statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp),
+                Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.78f)).statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White) }
@@ -142,17 +164,45 @@ fun PictureReaderScreen(center: MediaCenter, itemKey: String, startPart: Int, on
             }
         }
         AnimatedVisibility(bars, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
-            Row(
-                Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.72f)).navigationBarsPadding().padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Column(
+                Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.88f)).navigationBarsPadding().padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                IconButton(onClick = { if (partIndex > 0) partIndex-- }, enabled = partIndex > 0) { Icon(Icons.Rounded.SkipPrevious, "Previous chapter", tint = Color.White) }
-                FilterChip(selected = mode == StripMode.STRIP, onClick = { center.store.settings { it.copy(stripMode = StripMode.STRIP.name) } }, label = { Text("Strip") })
-                FilterChip(selected = mode == StripMode.PAGES, onClick = { center.store.settings { it.copy(stripMode = StripMode.PAGES.name) } }, label = { Text("Pages") })
-                FilterChip(selected = rtl, enabled = mode == StripMode.PAGES, onClick = { center.store.settings { it.copy(rightToLeft = !rtl) } }, label = { Text("Right to left") })
-                Box(Modifier.weight(1f))
-                IconButton(onClick = { if (partIndex < parts.size - 1) partIndex++ }, enabled = partIndex < parts.size - 1) { Icon(Icons.Rounded.SkipNext, "Next chapter", tint = Color.White) }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Rounded.LightMode, contentDescription = null, tint = Color.White)
+                    Slider(
+                        value = sliderBrightness ?: 0.5f,
+                        onValueChange = { sliderBrightness = it },
+                        onValueChangeFinished = { center.store.settings { it.copy(comicBrightness = sliderBrightness) } },
+                        valueRange = -0.7f..1f,
+                        modifier = Modifier.weight(1f).semantics { contentDescription = "Brightness" }
+                    )
+                    FilterChip(
+                        selected = sliderBrightness == null,
+                        onClick = {
+                            val next = if (sliderBrightness == null) 0.5f else null
+                            sliderBrightness = next
+                            center.store.settings { it.copy(comicBrightness = next) }
+                        },
+                        label = { Text("Auto", maxLines = 1) }
+                    )
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    IconButton(onClick = { if (partIndex > 0) partIndex-- }, enabled = partIndex > 0) { Icon(Icons.Rounded.SkipPrevious, "Previous chapter", tint = Color.White) }
+                    FilterChip(selected = mode == StripMode.STRIP, onClick = { center.store.settings { it.copy(stripMode = StripMode.STRIP.name) } }, label = { Text("Strip", maxLines = 1) })
+                    FilterChip(selected = mode == StripMode.PAGES, onClick = { center.store.settings { it.copy(stripMode = StripMode.PAGES.name) } }, label = { Text("Pages", maxLines = 1) })
+                    FilterChip(selected = rtl, enabled = mode == StripMode.PAGES, onClick = { center.store.settings { it.copy(rightToLeft = !rtl) } }, label = { Text("RTL", maxLines = 1) })
+                    Box(Modifier.weight(1f))
+                    IconButton(onClick = { if (partIndex < parts.size - 1) partIndex++ }, enabled = partIndex < parts.size - 1) { Icon(Icons.Rounded.SkipNext, "Next chapter", tint = Color.White) }
+                }
             }
         }
     }
