@@ -105,6 +105,7 @@ fun MediaSourcesScreen(
                             val builtIn = MediaPluginManager.isBuiltInList(repo.id)
                             val updateCount = pluginsManager.updates(repo).size
                             val sub = when {
+                                repo.entries.isEmpty() && builtIn -> "Anime, Movies & Manga · Tap to load"
                                 repo.entries.isEmpty() -> "Tap to load plugins"
                                 updateCount > 0 -> "${repo.entries.size} plugins · $updateCount update${if (updateCount == 1) "" else "s"}"
                                 else -> "${repo.entries.size} plugins"

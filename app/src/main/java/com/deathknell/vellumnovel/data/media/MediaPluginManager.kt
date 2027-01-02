@@ -417,14 +417,14 @@ class MediaPluginManager(
         val SORA_LIST = MediaPluginList(
             id = "github.com/xdfkenny/xdfkenny-sora-modules",
             link = "https://raw.githubusercontent.com/xdfkenny/xdfkenny-sora-modules/main/modules.json",
-            title = "Sora Modules (Anime, Movies & Manga)",
+            title = "Sora Modules",
             indexUrl = "",
             entries = emptyList()
         )
         val MIRU_LIST = MediaPluginList(
             id = "github.com/miru-project/repo",
             link = "https://raw.githubusercontent.com/miru-project/repo/main/index.json",
-            title = "Miru Extensions (Anime, Movies & Manga)",
+            title = "Miru Extensions",
             indexUrl = "",
             entries = emptyList()
         )

@@ -212,7 +212,17 @@ fun MediaPluginListScreen(
                 val hasUpdate = mine != null && mine.listId == list.id && PluginVersion.isNewer(entry.version, mine.version)
                 val trial = trials[entry.id]
                 val busy = busyId == entry.id
-                val host = entry.site.toHttpUrlOrNull()?.host?.removePrefix("www.") ?: entry.site
+                val rawHost = entry.site.toHttpUrlOrNull()?.host?.removePrefix("www.") ?: ""
+                val host = rawHost.takeUnless {
+                    it.isBlank() || it.endsWith("githubusercontent.com") || it.endsWith("icons8.com") ||
+                        it.endsWith("ibb.co") || it.endsWith("shortpixel.ai") || it.endsWith("imgur.com")
+                }
+                val metaLine = listOfNotNull(
+                    entry.mediaKind?.label ?: entry.kind,
+                    host,
+                    entry.lang.uppercase(),
+                    "v${entry.version}"
+                ).joinToString(" · ")
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     shape = RoundedCornerShape(16.dp),
@@ -223,7 +233,7 @@ fun MediaPluginListScreen(
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(entry.name, style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    "${entry.mediaKind?.label ?: entry.kind} · $host · ${entry.lang.uppercase()} · v${entry.version}",
+                                    metaLine,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

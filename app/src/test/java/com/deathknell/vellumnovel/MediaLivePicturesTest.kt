@@ -161,4 +161,41 @@ class MediaLivePicturesTest : PictureTestBase() {
         }
         assertTrue(MediaKind.entries.size == 4)
     }
+
+    @Test
+    fun builtInSoraAndMiruReposLoadLive() = runBlocking {
+        val pm = container.mediaPlugins
+        pm.loaded()
+        assertTrue("Built-in media.json should be empty", media.sources.value.isEmpty())
+
+        val sora = pm.refreshList(com.deathknell.vellumnovel.data.media.MediaPluginManager.SORA_LIST.id)
+        line("LIVE SORA: ${sora.entries.size} modules (manga=${sora.entries.count { it.kind == "manga" }}, anime=${sora.entries.count { it.kind == "anime" }}, movie=${sora.entries.count { it.kind == "movie" }})")
+        assertTrue("Expected >100 Sora modules, got ${sora.entries.size}", sora.entries.size > 100)
+        assertTrue(sora.entries.any { it.kind == "manga" })
+        assertTrue(sora.entries.any { it.kind == "anime" })
+        assertTrue(sora.entries.any { it.kind == "movie" })
+
+        val miru = pm.refreshList(com.deathknell.vellumnovel.data.media.MediaPluginManager.MIRU_LIST.id)
+        line("LIVE MIRU: ${miru.entries.size} plugins (manga=${miru.entries.count { it.kind == "manga" }}, anime=${miru.entries.count { it.kind == "anime" }}, movie=${miru.entries.count { it.kind == "movie" }})")
+        assertTrue("Expected >100 Miru plugins, got ${miru.entries.size}", miru.entries.size > 100)
+        assertTrue(miru.entries.any { it.kind == "manga" })
+        assertTrue(miru.entries.any { it.kind == "anime" })
+
+        val firstVisible = sora.entries.minBy { it.name.lowercase() }.name
+        show {
+            com.deathknell.vellumnovel.ui.theme.SectionTheme(com.deathknell.vellumnovel.ui.theme.Section.COMICS) {
+                androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
+                    com.deathknell.vellumnovel.ui.screens.media.MediaPluginListScreen(
+                        manager = pm,
+                        listId = sora.id,
+                        onBack = {},
+                        onMessage = {}
+                    )
+                }
+            }
+        }
+        waitForText(firstVisible, 15_000)
+        settle(600)
+        capture("live_sora_repo")
+    }
 }
