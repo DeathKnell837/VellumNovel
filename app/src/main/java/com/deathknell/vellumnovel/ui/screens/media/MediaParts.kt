@@ -2,7 +2,8 @@ package com.deathknell.vellumnovel.ui.screens.media
 
 import android.graphics.drawable.BitmapDrawable
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -128,12 +129,14 @@ fun MediaCover(
 }
 
 /** A cover with its title under it. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MediaTile(
     item: MediaItem,
     ratio: Float,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
     line: String? = null,
     width: Dp? = null,
     progress: Float? = null,
@@ -141,7 +144,7 @@ fun MediaTile(
     newBadgeCount: Int = 0
 ) {
     Column(
-        modifier = modifier.then(if (width != null) Modifier.width(width) else Modifier).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick),
+        modifier = modifier.then(if (width != null) Modifier.width(width) else Modifier).clip(RoundedCornerShape(12.dp)).combinedClickable(onLongClick = onLongClick, onClick = onClick),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         MediaCover(item, ratio, progress = progress, coverStore = coverStore, newBadgeCount = newBadgeCount)

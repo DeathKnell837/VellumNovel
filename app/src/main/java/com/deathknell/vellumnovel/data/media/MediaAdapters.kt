@@ -23,7 +23,7 @@ interface MediaAdapter {
 }
 
 /** Wikimedia and others turn away unnamed apps, so every media request says who it is. */
-const val MEDIA_USER_AGENT = "VellumNovel/2.5.3 (Android app; https://github.com/DeathKnell837/VellumNovel)"
+const val MEDIA_USER_AGENT = "VellumNovel/2.5.4 (Android app; https://github.com/DeathKnell837/VellumNovel)"
 
 internal fun OkHttpClient.text(url: String): String =
     newCall(Request.Builder().url(url).header("User-Agent", MEDIA_USER_AGENT).build()).execute().use { r ->
@@ -106,7 +106,8 @@ class ArchiveAdapter(override val info: MediaSourceInfo, private val http: OkHtt
                 .map { Subtitle(base + Uri.encode(it, "/"), it.substringBeforeLast('.').substringAfterLast('.').ifBlank { "Subtitles" }) }
             return Playable.Video(base + Uri.encode(part.id, "/"), subs, downloadable = true, fileName = "${item.id}-${part.id}")
         }
-        return Playable.Pages(pages(item.id))
+        // Only public domain and Creative Commons items are ever listed, see [LICENCE].
+        return Playable.Pages(pages(item.id), downloadable = true)
     }
 
     private fun pages(id: String): List<String> {
@@ -291,7 +292,7 @@ class PepperCarrotAdapter(override val info: MediaSourceInfo, private val http: 
         val translated = ep.arr("translated_languages").any { it.str() == lang }
         val l = if (translated) lang else "en"
         val order = listOf("title") + pages.keys.filter { it.all(Char::isDigit) }.sortedBy { it.toInt() } + listOf("credits")
-        return Playable.Pages(order.mapNotNull { k -> pages[k].str().takeIf { it.isNotBlank() } }.map { "$base${part.id}/low-res/${l}_$it" })
+        return Playable.Pages(order.mapNotNull { k -> pages[k].str().takeIf { it.isNotBlank() } }.map { "$base${part.id}/low-res/${l}_$it" }, downloadable = true)
     }
 }
 

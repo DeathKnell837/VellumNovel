@@ -204,6 +204,8 @@ class MainActivity : ComponentActivity() {
         when (intent?.action) {
             ACTION_OPEN_RECENT -> go(Routes.RECENT)
             ACTION_OPEN_LIBRARY -> go(Routes.LIBRARY)
+            ACTION_OPEN_COMICS -> go(Routes.COMICS)
+            ACTION_OPEN_WATCH -> go(Routes.WATCH)
             ACTION_OPEN_MOVES -> go(Routes.FIND_SOURCES)
             Intent.ACTION_VIEW -> {
                 val uri = intent.data ?: return
@@ -320,6 +322,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val ACTION_OPEN_RECENT = "com.deathknell.vellumnovel.OPEN_RECENT"
         const val ACTION_OPEN_LIBRARY = "com.deathknell.vellumnovel.OPEN_LIBRARY"
+        const val ACTION_OPEN_COMICS = "com.deathknell.vellumnovel.OPEN_COMICS"
+        const val ACTION_OPEN_WATCH = "com.deathknell.vellumnovel.OPEN_WATCH"
         const val ACTION_OPEN_MOVES = "com.deathknell.vellumnovel.OPEN_MOVES"
         private const val KEY_LINK_NOVEL = "link_novel"
         private const val MAX_SOURCE_FILE = 4_000_000

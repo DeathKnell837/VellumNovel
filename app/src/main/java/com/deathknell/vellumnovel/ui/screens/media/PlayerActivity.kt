@@ -21,8 +21,10 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -42,6 +44,8 @@ import androidx.compose.material.icons.rounded.BrightnessMedium
 import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.ClosedCaptionDisabled
 import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -182,7 +186,11 @@ private fun PlayerScreen(
         }
     }
     val part = parts.getOrNull(index)
-    val next = { if (index < parts.size - 1) index++ }
+    val next = {
+        // YouTube's player doesn't tell where it is. Going on to the next one is the sign that this one is watched.
+        if (playable is Playable.YouTube) part?.let { center.store.finish(item.key, setOf(it.id), true) }
+        if (index < parts.size - 1) index++
+    }
     val previous = { if (index > 0) index-- }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -259,6 +267,9 @@ private fun FilePlayer(
     // Without this a video that can't be played leaves a black screen and no word about it.
     var broken by remember(player) { mutableStateOf(false) }
     var controls by remember { mutableStateOf(true) }
+    // Locked, a touch does nothing but show the way to unlock.
+    var locked by remember { mutableStateOf(false) }
+    var showUnlock by remember { mutableStateOf(false) }
     var captions by remember { mutableStateOf(video.subtitles.isNotEmpty()) }
     var speedIndex by remember { mutableIntStateOf(1) }
     val speeds = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)
@@ -296,6 +307,8 @@ private fun FilePlayer(
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !captions).setPreferredTextLanguage(null).setSelectUndeterminedTextLanguage(true).build()
     }
     LaunchedEffect(controls, isPlaying) { if (controls && isPlaying) { delay(3500); controls = false } }
+    LaunchedEffect(showUnlock) { if (showUnlock) { delay(3000); showUnlock = false } }
+    BackHandler(enabled = locked) { showUnlock = true }
     LaunchedEffect(hint) { if (hint != null) { delay(900); hint = null } }
 
     Box(Modifier.fillMaxSize()) {
@@ -340,6 +353,16 @@ private fun FilePlayer(
                     }
                 }
         )
+        if (locked) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { showUnlock = true } }) {
+            if (showUnlock) Row(
+                Modifier.align(Alignment.CenterStart).safeDrawingPadding().padding(24.dp).background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(24.dp))
+                    .clickable { locked = false; showUnlock = false; controls = true }.padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(Icons.Rounded.LockOpen, null, tint = Color.White)
+                Text("Unlock", color = Color.White, style = MaterialTheme.typography.titleMedium)
+            }
+        }
         if (buffering) CircularProgressIndicator(Modifier.align(Alignment.Center))
         if (broken) Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("This video stopped loading. Check your connection, then try again.", color = Color.White)
@@ -355,7 +378,7 @@ private fun FilePlayer(
                 Text(h, color = Color.White, style = MaterialTheme.typography.titleMedium)
             }
         }
-        if (controls) {
+        if (controls && !locked) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.38f)))
             Row(Modifier.align(Alignment.TopStart).fillMaxWidth().safeDrawingPadding().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = Color.White) }
@@ -363,6 +386,7 @@ private fun FilePlayer(
                     Text(item.title, color = Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (part.title != "Play") Text(part.title, color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
                 }
+                IconButton(onClick = { locked = true; controls = false; showUnlock = true }) { Icon(Icons.Rounded.Lock, "Lock the screen", tint = Color.White) }
                 TextButton(onClick = { speedIndex = (speedIndex + 1) % speeds.size; player.setPlaybackSpeed(speeds[speedIndex]) }) {
                     Text("${speeds[speedIndex]}x", color = Color.White)
                 }

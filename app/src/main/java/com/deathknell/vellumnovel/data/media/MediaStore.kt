@@ -88,8 +88,28 @@ class MediaStore(private val file: File, private val scope: CoroutineScope) {
 
     fun record(item: MediaItem, part: MediaPart, position: Long, length: Long) = update { s ->
         val entry = MediaProgress(item, part.id, part.title, part.index, position, length, System.currentTimeMillis())
-        s.copy(progress = (listOf(entry) + s.progress.filterNot { it.item.key == item.key }).take(300))
+        val atEnd = length > 0 && if (MediaKind.of(item.kind)?.isVideo == true) position >= length * 92 / 100 else position >= length - 1
+        s.copy(
+            progress = (listOf(entry) + s.progress.filterNot { it.item.key == item.key }).take(300),
+            finished = if (atEnd) s.finished.with(item.key, setOf(part.id)) else s.finished
+        )
     }
+
+    /** Marks chapters or episodes as finished, or takes the mark away. */
+    fun finish(itemKey: String, partIds: Set<String>, done: Boolean) = update { s ->
+        if (done) s.copy(finished = s.finished.with(itemKey, partIds))
+        else {
+            val left = s.finished[itemKey].orEmpty() - partIds
+            s.copy(
+                finished = if (left.isEmpty()) s.finished - itemKey else s.finished + (itemKey to left),
+                // Without this the place at its end would mark it again.
+                progress = s.progress.map { if (it.item.key == itemKey && it.partId in partIds) it.copy(position = 0) else it }
+            )
+        }
+    }
+
+    private fun Map<String, Set<String>>.with(itemKey: String, ids: Set<String>): Map<String, Set<String>> =
+        if (this[itemKey].orEmpty().containsAll(ids)) this else this + (itemKey to (this[itemKey].orEmpty() + ids))
 
     fun forget(itemKey: String) = update { s -> s.copy(progress = s.progress.filterNot { it.item.key == itemKey }) }
 
@@ -114,7 +134,7 @@ class MediaStore(private val file: File, private val scope: CoroutineScope) {
             val s = open?.state?.value ?: runCatching {
                 fileOf(filesDir).takeIf { it.exists() }?.let { codec.decodeFromString(MediaState.serializer(), it.readText()) }
             }.getOrNull() ?: return null
-            if (s.saved.isEmpty() && s.progress.isEmpty() && s.settings == MediaSettings() && s.updates.isEmpty()) return null
+            if (s.saved.isEmpty() && s.progress.isEmpty() && s.settings == MediaSettings() && s.updates.isEmpty() && s.finished.isEmpty()) return null
             return codec.encodeToString(MediaState.serializer(), s.copy(settings = s.settings.copy(youtubeKey = ""), downloads = emptyMap()))
         }
 
@@ -138,7 +158,8 @@ class MediaStore(private val file: File, private val scope: CoroutineScope) {
                     saved = (here.saved + incoming.saved).distinctBy { it.key },
                     progress = places.sortedByDescending { it.updatedAt }.take(300),
                     settings = if (withSettings) incoming.settings.copy(youtubeKey = here.settings.youtubeKey) else here.settings,
-                    updates = mergedUpdates
+                    updates = mergedUpdates,
+                    finished = (here.finished.keys + incoming.finished.keys).associateWith { here.finished[it].orEmpty() + incoming.finished[it].orEmpty() }
                 )
             }
             val store = open

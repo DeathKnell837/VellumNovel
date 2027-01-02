@@ -36,9 +36,11 @@ data class StorageReport(
     val onlineNovels: Int = 0,
     /** Empty room inside the library file that shrinking would give back. */
     val shrinkable: Long = 0L,
-    val freeOnPhone: Long = 0L
+    val freeOnPhone: Long = 0L,
+    /** Comics, shows and films kept on the phone. */
+    val media: Long = 0L
 ) {
-    val total: Long get() = library + covers + pictureCopies + temporary
+    val total: Long get() = library + covers + pictureCopies + temporary + media
 }
 
 enum class StorageJob { MEASURING, CLEARING, SHRINKING }
@@ -68,7 +70,8 @@ class StorageCare(
     private val importRunning: () -> Boolean,
     /** Novels a clean up has hidden and can still bring back. Their text is not left over yet. */
     private val keepForUndo: () -> Set<String> = { emptySet() },
-    private val pluginIds: () -> Set<String> = { emptySet() }
+    private val pluginIds: () -> Set<String> = { emptySet() },
+    private val mediaBytes: () -> Long = { 0L }
 ) {
     private val _report = MutableStateFlow<StorageReport?>(null)
     val report: StateFlow<StorageReport?> = _report.asStateFlow()
@@ -205,7 +208,8 @@ class StorageCare(
             onlineText = online.first,
             onlineNovels = online.second,
             shrinkable = ShrinkRule.canWin(empty, library, free),
-            freeOnPhone = free
+            freeOnPhone = free,
+            media = mediaBytes()
         )
     }
 

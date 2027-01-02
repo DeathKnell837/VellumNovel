@@ -26,7 +26,9 @@ class CareCenter(
     /** Many novels are being moved to another source. */
     isMoving: () -> Boolean = { false },
     /** Also checks saved Comics and Watch items for new chapters or episodes. */
-    onCheckMedia: (suspend () -> Unit)? = null,
+    onCheckMedia: (suspend () -> List<NewChapters>)? = null,
+    /** How much the saved comics, shows and films take. */
+    mediaBytes: () -> Long = { 0L },
     pluginsNow: suspend () -> PluginSetup? = { null },
     bringBackPlugins: suspend (PluginSetup) -> Unit = {}
 ) {
@@ -39,7 +41,8 @@ class CareCenter(
         context, db, scope,
         importRunning = { imports.state.value.isActive || opener.state.value is OpeningState.Working },
         keepForUndo = { cleanup.undo.value?.hiddenIds.orEmpty() },
-        pluginIds = pluginIds
+        pluginIds = pluginIds,
+        mediaBytes = mediaBytes
     )
     val appUpdates = AppUpdates(
         context, state, scope, BuildConfig.UPDATE_FEED, BuildConfig.UPDATE_FILES, BuildConfig.VERSION_NAME,

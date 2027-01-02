@@ -74,7 +74,7 @@ fun UpdateChecksScreen(
 
     BackPage(title = "New chapter checks", onBack = onBack) {
         item(key = "help") {
-            HelpText("The app can look for new chapters of the online novels in your library by itself. Books you added from files are not checked.")
+            HelpText("The app can look by itself for new chapters of your online novels, and of what you saved in Comics and Watch. Books you added from files are not checked.")
         }
         item(key = "often title") { SectionTitle("How often") }
         item(key = "often") {
@@ -114,7 +114,7 @@ fun UpdateChecksScreen(
                     RowDivider()
                     SwitchRow(
                         title = "Tell me",
-                        subtitle = "One quiet notification when there are new chapters.",
+                        subtitle = "One quiet notification when there are new chapters or episodes.",
                         checked = updates.notify && allowed,
                         onCheckedChange = { v ->
                             refused = false
@@ -183,7 +183,7 @@ fun UpdateChecksScreen(
 
 private fun checkText(n: CareNotes): String {
     val found = if (n.lastCheckChapters == 0) "No new chapters." else
-        "${countText(n.lastCheckChapters, "new chapter", "new chapters")} in ${countText(n.lastCheckNovels, "novel", "novels")}. See them under Recent."
+        "${countText(n.lastCheckChapters, "new chapter", "new chapters")} in ${countText(n.lastCheckNovels, "title", "titles")}. New ones of novels are under Recent, the others in Comics and Watch."
     return when (n.lastCheckEnd) {
         CheckEnd.DONE.name -> found
         CheckEnd.NOTHING_TO_CHECK.name -> "There are no online novels in your library, so there was nothing to check."

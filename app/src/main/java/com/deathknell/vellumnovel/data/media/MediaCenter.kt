@@ -3,7 +3,6 @@ package com.deathknell.vellumnovel.data.media
 import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
-import android.os.Environment
 import com.deathknell.vellumnovel.data.network.PlainError
 import com.deathknell.vellumnovel.data.plugins.PluginPictures
 import kotlinx.coroutines.CancellationException
@@ -31,6 +30,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import okhttp3.Call
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -50,7 +50,10 @@ class MediaCenter(
     val store: MediaStore = MediaStore(context.filesDir.resolve("media/state.json"), scope),
     private val builtIn: MediaRepoFile = readBuiltIn(context),
     val mediaPlugins: MediaPluginManager? = null,
-    val covers: MediaCoverStore = MediaCoverStore(context.filesDir.resolve("media/covers"), scope)
+    val covers: MediaCoverStore = MediaCoverStore(context.filesDir.resolve("media/covers"), scope),
+    /** Hears how far downloads are, for the notification. Null when there is nothing to do. */
+    private val onWork: (com.deathknell.vellumnovel.data.work.WorkText?) -> Unit = {},
+    private val onDownloadsEnded: (List<MediaDownload>) -> Unit = {}
 ) {
     val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -139,6 +142,7 @@ class MediaCenter(
     fun item(key: String): MediaItem? = items[key]
         ?: store.state.value.saved.firstOrNull { it.key == key }
         ?: store.state.value.progress.firstOrNull { it.item.key == key }?.item
+        ?: downloads.itemOf(key)
 
     fun remember(list: List<MediaItem>) = list.forEach { items[it.key] = it }
 
@@ -193,8 +197,19 @@ class MediaCenter(
                 }
             }
         }.awaitAll()
-        covers.prune(state.saved.map { it.key }.toSet() + state.progress.map { it.item.key }.toSet())
+        covers.prune(state.saved.map { it.key }.toSet() + state.progress.map { it.item.key }.toSet() + downloads.list.value.map { it.item.key })
         store.state.value.updates.values.count { it.newCount > 0 }
+    }
+
+    /** Looks at all saved titles and gives back those that got something since the last look, with how much. */
+    suspend fun newlyFound(): List<Pair<MediaItem, Int>> {
+        val before = store.state.value.updates
+        checkSavedUpdates(force = true)
+        val after = store.state.value
+        return after.saved.filter(::mayShow).mapNotNull { item ->
+            val more = (after.updates[item.key]?.newCount ?: 0) - (before[item.key]?.newCount ?: 0)
+            if (more > 0) item to more else null
+        }
     }
 
     /** The first page of a source, or more of it with [page]. Kept for the session. */
@@ -245,13 +260,26 @@ class MediaCenter(
 
     suspend fun parts(item: MediaItem): List<MediaPart> {
         partCache[item.key]?.let { return it }
-        val info = source(item.sourceId) ?: return emptyList()
-        val adapter = adapter(info) ?: return emptyList()
-        return withContext(Dispatchers.IO) { adapter.parts(item) }.also { partCache[item.key] = it }
+        downloads.loaded()
+        // Without a connection, or when the source is gone, the list from the day of the download still opens what is here.
+        val kept = downloads.partsOf(item.key)
+        val adapter = source(item.sourceId)?.let(::adapter) ?: return kept
+        return try {
+            withContext(Dispatchers.IO) { adapter.parts(item) }.also { partCache[item.key] = it }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            kept.ifEmpty { throw e }
+        }
     }
 
     suspend fun open(item: MediaItem, part: MediaPart): Playable {
-        localFile(item, part)?.let { return Playable.Video(Uri.fromFile(it).toString()) }
+        downloads.loaded()
+        withContext(Dispatchers.IO) { downloads.copyOf(item, part) }?.let { return it }
+        return fromSource(item, part)
+    }
+
+    private suspend fun fromSource(item: MediaItem, part: MediaPart): Playable {
         val info = source(item.sourceId) ?: error("This source is gone")
         val adapter = adapter(info) ?: return Playable.Web(item.pageUrl.ifBlank { info.url })
         return withContext(Dispatchers.IO) { adapter.open(item, part) }
@@ -288,7 +316,11 @@ class MediaCenter(
 
     private fun coverCallFactory(): Call.Factory = Call.Factory { req ->
         if (PluginPictures.pluginOf(req.url) != null && mediaPlugins != null) {
-            mediaPlugins.network.pictureClient.newCall(req.newBuilder().removeHeader("Cookie").build())
+            val plugin = PluginPictures.pluginOf(req.url)?.removePrefix(InstalledMediaPlugin.PICTURE_PREFIX)?.let(mediaPlugins::pluginById)
+            val own = plugin?.site?.toHttpUrlOrNull()?.host == req.url.host
+            val clean = req.newBuilder().header("Referer", "${req.url.scheme}://${req.url.host}/")
+            plugin?.pictureHeaders?.forEach { (k, v) -> if (own || k.equals("Referer", ignoreCase = true)) runCatching { clean.header(k, v) } }
+            mediaPlugins.network.pictureClient.newCall(clean.removeHeader("Cookie").build())
         } else {
             http.newCall(req)
         }
@@ -358,48 +390,81 @@ class MediaCenter(
 
     // Downloads, for sources whose licence allows keeping a copy.
 
-    fun download(item: MediaItem, part: MediaPart, video: Playable.Video): Boolean {
-        if (!video.downloadable || !video.url.startsWith("https://")) return false
-        val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        val name = (video.fileName.ifBlank { "${item.id}-${part.index}.mp4" }).replace(Regex("[^A-Za-z0-9._-]"), "_")
-        val dir = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: return false
-        val file = File(dir, name)
-        val id = runCatching {
-            dm.enqueue(
-                DownloadManager.Request(Uri.parse(video.url))
-                    .addRequestHeader("User-Agent", MEDIA_USER_AGENT)
-                    .setTitle(item.title)
-                    .setDescription(part.title)
-                    .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                    .setDestinationUri(Uri.fromFile(file))
-            )
-        }.getOrElse { return false }
-        store.update { s -> s.copy(downloads = s.downloads + ("${item.key}|${part.id}" to "$id|${file.path}")) }
-        return true
+    val downloads: MediaDownloads by lazy {
+        MediaDownloads(
+            context.filesDir.resolve("media/downloads.json"),
+            folder = { (context.getExternalFilesDir(null) ?: context.filesDir).resolve("media").also { it.mkdirs() } },
+            scope = scope,
+            open = { item, part -> fromSource(item, part) },
+            pictures = ::coverCallFactory,
+            videos = { item -> if (item.sourceId.startsWith(InstalledMediaPlugin.SOURCE_PREFIX)) pluginVideoClient else videoClient },
+            onWork = onWork, onEnded = onDownloadsEnded
+        ).also(::bringOver)
     }
 
-    fun localFile(item: MediaItem, part: MediaPart): File? {
-        val entry = store.state.value.downloads["${item.key}|${part.id}"] ?: return null
-        val id = entry.substringBefore('|').toLongOrNull() ?: return null
-        val file = File(entry.substringAfter('|'))
-        if (!file.exists()) return null
-        val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        val done = runCatching {
-            dm.query(DownloadManager.Query().setFilterById(id)).use { c ->
-                c.moveToFirst() && c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) == DownloadManager.STATUS_SUCCESSFUL
-            }
-        }.getOrDefault(file.length() > 0)
-        return file.takeIf { done }
-    }
+    /** Films are big, so a slow line must not count as a dead one. No cookies go along. */
+    private val videoClient: OkHttpClient by lazy { http.newBuilder().readTimeout(60, TimeUnit.SECONDS).build() }
 
-    fun deleteDownload(item: MediaItem, part: MediaPart) {
-        val key = "${item.key}|${part.id}"
-        store.state.value.downloads[key]?.let { entry ->
-            entry.substringBefore('|').toLongOrNull()?.let { id -> (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).remove(id) }
-            File(entry.substringAfter('|')).delete()
+    /** A plugin picks its own addresses, so they go through the client that only reaches the open internet. */
+    private val pluginVideoClient: OkHttpClient by lazy { mediaPlugins?.network?.pictureClient?.newBuilder()?.readTimeout(60, TimeUnit.SECONDS)?.build() ?: videoClient }
+
+    /**
+     * Whether a copy of this may be kept: only what has a licence that allows it, from a source that says so.
+     * Everything else gets no download button at all.
+     */
+    fun mayKeep(item: MediaItem): Boolean {
+        if (item.licence.isBlank()) return false
+        val info = source(item.sourceId) ?: return false
+        return when (info.type) {
+            MediaSourceInfo.TYPE_ARCHIVE, MediaSourceInfo.TYPE_PEPPER, MediaSourceInfo.TYPE_COMMONS -> true
+            MediaSourceInfo.TYPE_PLUGIN -> mediaPlugins?.adapter(info.id)?.saysKeep != false
+            else -> false
         }
-        store.update { s -> s.copy(downloads = s.downloads - key) }
     }
+
+    fun download(item: MediaItem, wanted: List<MediaPart>, all: List<MediaPart>) {
+        covers.prefetch(item, coverCallFactory())
+        downloads.add(item, wanted, all)
+    }
+
+    /** Files from before 2.5.4 were fetched by the phone's own downloader. They join the list, and nothing is fetched again. */
+    private fun bringOver(to: MediaDownloads) {
+        scope.launch(Dispatchers.IO) {
+            to.loaded()
+            val old = store.state.value.downloads
+            if (old.isEmpty()) return@launch
+            val done = HashSet<String>()
+            for ((key, entry) in old) {
+                val file = File(entry.substringAfter('|'))
+                if (!finishedOld(entry, file)) {
+                    if (!file.exists() && stateOfOld(entry) == null) done += key
+                    continue
+                }
+                val itemKey = key.substringBeforeLast('|')
+                val item = item(itemKey) ?: MediaItem(
+                    itemKey.substringBefore('|'), itemKey.substringAfter('|'), file.nameWithoutExtension.replace('_', ' ').replace('-', ' '), MediaKind.MOVIE.key
+                )
+                val partId = key.substringAfterLast('|')
+                to.adopt(item, MediaPart(partId, if (partId == item.id || !partId.contains('.')) "Play" else partId.substringBeforeLast('.').replace('_', ' '), 0), file)
+                done += key
+            }
+            if (done.isNotEmpty()) store.update { s -> s.copy(downloads = s.downloads - done) }
+        }
+    }
+
+    private fun stateOfOld(entry: String): Int? {
+        val id = entry.substringBefore('|').toLongOrNull() ?: return null
+        val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        return runCatching {
+            dm.query(DownloadManager.Query().setFilterById(id)).use { c ->
+                if (c.moveToFirst()) c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) else null
+            }
+        }.getOrNull()
+    }
+
+    /** When the phone's downloader forgot about it, a file with something in it is a finished one. */
+    private fun finishedOld(entry: String, file: File): Boolean =
+        file.length() > 0L && (stateOfOld(entry) ?: DownloadManager.STATUS_SUCCESSFUL) == DownloadManager.STATUS_SUCCESSFUL
 
     companion object {
         const val PICKS_LIST = "vellum:recommended"

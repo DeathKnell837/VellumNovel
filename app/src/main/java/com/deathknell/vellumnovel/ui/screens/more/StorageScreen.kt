@@ -40,7 +40,8 @@ fun StorageScreen(
     container: AppContainer,
     onBack: () -> Unit,
     onMessage: (String) -> Unit,
-    onOpenCleanup: () -> Unit
+    onOpenCleanup: () -> Unit,
+    onOpenDownloads: () -> Unit = {}
 ) {
     val storage = container.care.storage
     val report by storage.report.collectAsStateWithLifecycle()
@@ -66,6 +67,13 @@ fun StorageScreen(
                 SizeRow("Book text and your reading", "The text of your books, with places, bookmarks and notes.", r.library)
                 RowDivider()
                 SizeRow("Covers", "Covers that came with your books.", r.covers)
+                if (r.media > 0L) {
+                    RowDivider()
+                    ListRow(
+                        title = "Comics, shows and films", subtitle = "What you downloaded. Tap to see or delete it.", onClick = onOpenDownloads,
+                        trailing = { Text(sizeText(r.media), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    )
+                }
                 RowDivider()
                 SizeRow("Picture copies", "Covers from sites, kept so they show quickly.", r.pictureCopies)
                 RowDivider()

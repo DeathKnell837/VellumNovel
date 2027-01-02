@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -76,6 +77,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /** Reads picture chapters: one long strip for webtoons, or page by page, left to right or right to left. */
 @OptIn(ExperimentalFoundationApi::class, FlowPreview::class)
@@ -114,8 +116,11 @@ fun PictureReaderScreen(center: MediaCenter, itemKey: String, startPart: Int, on
 
     var tries by remember { mutableIntStateOf(0) }
     var onPage by remember { mutableIntStateOf(0) }
+    // Where the slider is held. The page only changes when it is let go, so a long chapter isn't loaded on the way.
+    var sliding by remember { mutableStateOf<Int?>(null) }
+    var goTo by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(partIndex, tries) {
-        pages = null; failed = null
+        pages = null; failed = null; sliding = null; goTo = null
         try {
             center.markOpened(item)
             if (parts.isEmpty()) parts = center.parts(item)
@@ -151,6 +156,12 @@ fun PictureReaderScreen(center: MediaCenter, itemKey: String, startPart: Int, on
             mode == StripMode.STRIP -> {
                 val state = rememberLazyListState(initialFirstVisibleItemIndex = startPage.coerceIn(0, (list.size - 1).coerceAtLeast(0)))
                 LaunchedEffect(list) { snapshotFlow { state.firstVisibleItemIndex }.collect { onPage = it.coerceAtMost(list.size - 1) } }
+                LaunchedEffect(list, goTo) { goTo?.let { state.scrollToItem(it); goTo = null } }
+                // The end of a strip is its last row, which is often seen without the last picture ever being the first on the screen.
+                LaunchedEffect(list) {
+                    snapshotFlow { (state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= list.size && list.isNotEmpty() }
+                        .collect { end -> if (end) part?.let { center.store.finish(item.key, setOf(it.id), true) } }
+                }
                 LaunchedEffect(list) { snapshotFlow { state.firstVisibleItemIndex }.debounce(600).collect { keep(it, list.size) } }
                 LazyColumn(state = state, modifier = Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onTap = { bars = !bars }) }) {
                     itemsIndexed(list, key = { i, u -> "$i$u" }) { _, url -> Picture(url, fit = ContentScale.FillWidth) }
@@ -160,6 +171,7 @@ fun PictureReaderScreen(center: MediaCenter, itemKey: String, startPart: Int, on
             else -> {
                 val pager = rememberPagerState(initialPage = startPage.coerceIn(0, (list.size - 1).coerceAtLeast(0)), pageCount = { list.size })
                 LaunchedEffect(list) { snapshotFlow { pager.currentPage }.collect { onPage = it } }
+                LaunchedEffect(list, goTo) { goTo?.let { pager.scrollToPage(it); goTo = null } }
                 LaunchedEffect(list) { snapshotFlow { pager.currentPage }.debounce(400).collect { keep(it, list.size) } }
                 HorizontalPager(state = pager, reverseLayout = rtl, beyondViewportPageCount = 1, modifier = Modifier.fillMaxSize()) { i ->
                     ZoomPicture(list[i], onTap = { bars = !bars })
@@ -191,6 +203,21 @@ fun PictureReaderScreen(center: MediaCenter, itemKey: String, startPart: Int, on
                 Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.88f)).navigationBarsPadding().padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
+                val count = pages?.size ?: 0
+                if (count > 1) Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    val at = (sliding ?: onPage).coerceIn(0, count - 1)
+                    Text("${at + 1}", color = Color.White, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, modifier = Modifier.widthIn(min = 28.dp))
+                    Slider(
+                        value = at.toFloat(),
+                        onValueChange = { sliding = it.roundToInt() },
+                        onValueChangeFinished = { goTo = sliding; sliding = null },
+                        valueRange = 0f..(count - 1).toFloat(),
+                        modifier = Modifier.weight(1f).semantics { contentDescription = "Page" }
+                    )
+                    Text("$count", color = Color.White, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, modifier = Modifier.widthIn(min = 28.dp))
+                }
                 Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,

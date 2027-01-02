@@ -17,7 +17,7 @@ object WorkPlans {
 }
 
 /** New chapters of one novel, as found by a check. */
-data class NewChapters(val novelId: String, val title: String, val count: Int, val isNsfw: Boolean)
+data class NewChapters(val novelId: String, val title: String, val count: Int, val isNsfw: Boolean, val isMedia: Boolean = false, val isVideo: Boolean = false)
 
 /** The words of the one notification. */
 data class ChapterNotice(val title: String, val text: String, val lines: List<String>)
@@ -35,16 +35,24 @@ object ChapterNotices {
         if (shown.isEmpty()) return null
         if (shown.size == 1) {
             val one = shown.first()
-            return ChapterNotice(one.title, chapters(one.count), listOf(chapters(one.count)))
+            val text = if (one.isVideo) episodes(one.count) else chapters(one.count)
+            return ChapterNotice(one.title, text, listOf(text))
         }
         val lines = shown.take(MAX_LINES).map { "${it.title}: ${it.count}" } +
             if (shown.size > MAX_LINES) listOf("and ${shown.size - MAX_LINES} more") else emptyList()
         return ChapterNotice(
-            title = "${shown.size} novels have new chapters",
+            title = when {
+                shown.none { it.isMedia } -> "${shown.size} novels have new chapters"
+                shown.all { it.isVideo } -> "${shown.size} shows have new episodes"
+                shown.none { it.isVideo } -> "${shown.size} titles have new chapters"
+                else -> "${shown.size} titles have something new"
+            },
             text = shown.take(3).joinToString(", ") { it.title } + if (shown.size > 3) " and more" else "",
             lines = lines
         )
     }
+
+    fun episodes(n: Int): String = if (n == 1) "1 new episode" else "$n new episodes"
 
     fun chapters(n: Int): String = if (n == 1) "1 new chapter" else "$n new chapters"
 }

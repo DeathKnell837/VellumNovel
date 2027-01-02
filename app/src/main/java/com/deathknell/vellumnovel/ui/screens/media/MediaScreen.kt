@@ -3,7 +3,8 @@ package com.deathknell.vellumnovel.ui.screens.media
 import android.graphics.drawable.BitmapDrawable
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,9 +35,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CollectionsBookmark
+import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -70,6 +73,7 @@ import coil.request.ImageRequest
 import coil.size.Precision
 import com.deathknell.vellumnovel.data.media.MediaCenter
 import com.deathknell.vellumnovel.data.media.MediaCoverStore
+import com.deathknell.vellumnovel.data.media.MediaDownload
 import com.deathknell.vellumnovel.data.media.MediaItem
 import com.deathknell.vellumnovel.data.media.MediaKind
 import com.deathknell.vellumnovel.data.media.MediaProgress
@@ -87,6 +91,7 @@ import com.deathknell.vellumnovel.ui.components.MainButton
 import com.deathknell.vellumnovel.ui.components.Notice
 import com.deathknell.vellumnovel.ui.components.Pill
 import com.deathknell.vellumnovel.ui.components.RowDivider
+import com.deathknell.vellumnovel.ui.screens.more.sizeText
 import com.deathknell.vellumnovel.ui.components.SecondButton
 import com.deathknell.vellumnovel.ui.components.SectionSearch
 import com.deathknell.vellumnovel.ui.components.SectionSwitch
@@ -110,7 +115,8 @@ fun MediaScreen(
     onResume: (MediaProgress) -> Unit,
     onOpenSite: (MediaSourceInfo, String) -> Unit,
     onOpenSources: () -> Unit,
-    startBrowsing: Boolean = false
+    startBrowsing: Boolean = false,
+    onOpenDownloads: () -> Unit = {}
 ) {
     val rows by center.sources.collectAsStateWithLifecycle()
     val state by center.store.state.collectAsStateWithLifecycle()
@@ -205,6 +211,10 @@ fun MediaScreen(
     val ratio = if (video) 16f / 9f else 2f / 3f
     val cont = state.progress.filter { inSection(it.item.kind) && center.mayShow(it.item) }.take(12)
     val saved = state.saved.filter { inSection(it.kind) && center.mayShow(it) }
+    val downloads by center.downloads.list.collectAsStateWithLifecycle()
+    val kept = downloads.filter { inSection(it.item.kind) && center.mayShow(it.item) }
+    var shelf by rememberSaveable(section) { mutableStateOf(Shelf.ALL) }
+    var menuOf by remember(section) { mutableStateOf<MediaProgress?>(null) }
     val noun = if (video) "shows and films" else "manga and manhwa"
 
     // Quietly refresh new chapter/episode counts for saved items when opening Library (rate-limited).
@@ -248,7 +258,10 @@ fun MediaScreen(
                 return@LazyVerticalGrid
             }
             if (!browsing) {
-                libraryPage(video, ratio, cont, saved, state.progress, state.updates, center.covers, onResume, onOpenItem, onBrowse = { browsing = true })
+                libraryPage(
+                    video, ratio, cont, saved, state.progress, state.updates, center.covers, onResume, onOpenItem, onBrowse = { browsing = true },
+                    kept = kept, onOpenDownloads = onOpenDownloads, shelf = shelf, onShelf = { shelf = it }, onMenu = { menuOf = it }
+                )
                 return@LazyVerticalGrid
             }
 
@@ -327,6 +340,16 @@ fun MediaScreen(
         }
     }
 
+    menuOf?.let { p ->
+        VellumSheet(p.item.title, { menuOf = null }) {
+            ListRow(title = "Open its page", icon = if (video) Icons.Rounded.VideoLibrary else Icons.Rounded.AutoStories, onClick = { menuOf = null; onOpenItem(p.item) }, trailing = {})
+            RowDivider()
+            ListRow(
+                title = if (video) "Take out of Keep watching" else "Take out of Keep reading", subtitle = "Forgets the place where you stopped",
+                icon = Icons.Rounded.RemoveCircleOutline, onClick = { menuOf = null; center.store.forget(p.item.key) }, trailing = {}
+            )
+        }
+    }
     if (showFilterSheet) {
         VellumSheet("Filter by source", { showFilterSheet = false }) {
             LazyColumn(
@@ -396,9 +419,14 @@ private fun LazyGridScope.libraryPage(
     coverStore: MediaCoverStore,
     onResume: (MediaProgress) -> Unit,
     onOpenItem: (MediaItem) -> Unit,
-    onBrowse: () -> Unit
+    onBrowse: () -> Unit,
+    kept: List<MediaDownload>,
+    onOpenDownloads: () -> Unit,
+    shelf: Shelf,
+    onShelf: (Shelf) -> Unit,
+    onMenu: (MediaProgress) -> Unit
 ) {
-    if (cont.isEmpty() && saved.isEmpty()) {
+    if (cont.isEmpty() && saved.isEmpty() && kept.isEmpty()) {
         wide {
             Column(Modifier.fillMaxWidth().padding(top = 40.dp, start = 12.dp, end = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Icon(if (video) Icons.Rounded.PlayArrow else Icons.Rounded.AutoStories, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(52.dp))
@@ -414,7 +442,7 @@ private fun LazyGridScope.libraryPage(
         return
     }
     val first = cont.firstOrNull()
-    if (video && first != null) wide { PosterHero(first, coverStore, newBadgeCount = updates[first.item.key]?.newCount ?: 0, onClick = { onResume(first) }) }
+    if (video && first != null) wide { PosterHero(first, coverStore, newBadgeCount = updates[first.item.key]?.newCount ?: 0, onClick = { onResume(first) }, onLongClick = { onMenu(first) }) }
     val rest = if (video) cont.drop(1) else cont
     if (rest.isNotEmpty()) {
         wide { SectionTitle(if (video) "Keep watching" else "Keep reading") }
@@ -422,7 +450,7 @@ private fun LazyGridScope.libraryPage(
             LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(rest, key = { it.item.key }) { p ->
                     MediaTile(
-                        p.item, ratio, onClick = { onResume(p) }, width = if (video) 200.dp else 112.dp,
+                        p.item, ratio, onClick = { onResume(p) }, onLongClick = { onMenu(p) }, width = if (video) 200.dp else 112.dp,
                         line = p.partTitle.takeIf { it != "Play" && it != "Watch" && it != "Read" } ?: "Go on",
                         progress = p.fraction.takeIf { video },
                         coverStore = coverStore,
@@ -432,9 +460,42 @@ private fun LazyGridScope.libraryPage(
             }
         }
     }
+    if (kept.isNotEmpty()) wide {
+        val open = kept.count { it.isOpen }
+        val failed = kept.count { it.state == MediaDownload.State.FAILED }
+        GroupCard {
+            ListRow(
+                title = "Downloads",
+                subtitle = when {
+                    open > 0 -> "Saving, $open to go"
+                    failed > 0 -> if (failed == 1) "1 was not saved" else "$failed were not saved"
+                    else -> "${kept.size} ${if (video) "episode" else "chapter"}${if (kept.size == 1) "" else "s"}, ${sizeText(kept.sumOf { it.bytes })}"
+                },
+                icon = Icons.Rounded.DownloadDone, onClick = onOpenDownloads
+            )
+        }
+    }
     if (saved.isNotEmpty()) {
         wide { SectionTitle("Saved") }
-        items(saved, key = { "saved " + it.key }) { item ->
+        val keys = kept.mapTo(HashSet()) { it.item.key }
+        val started = progress.mapTo(HashSet()) { it.item.key }
+        fun on(s: Shelf, item: MediaItem) = when (s) {
+            Shelf.ALL -> true
+            Shelf.NEW -> (updates[item.key]?.newCount ?: 0) > 0
+            Shelf.UNREAD -> item.key !in started
+            Shelf.HERE -> item.key in keys
+        }
+        if (saved.size > FILTER_FROM) wide {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(Shelf.entries.toList(), key = { it.name }) { s ->
+                    val n = saved.count { on(s, it) }
+                    if (s == Shelf.ALL || n > 0 || s == shelf) Pill(s.label(video), selected = s == shelf, onClick = { onShelf(s) }, count = n)
+                }
+            }
+        }
+        val shown = if (saved.size > FILTER_FROM) saved.filter { on(shelf, it) } else saved
+        if (shown.isEmpty()) wide { HelpText("Nothing here right now.") }
+        items(shown, key = { "saved " + it.key }) { item ->
             val p = progress.firstOrNull { it.item.key == item.key }
             MediaTile(
                 item, ratio, onClick = { onOpenItem(item) },
@@ -446,9 +507,25 @@ private fun LazyGridScope.libraryPage(
     }
 }
 
+/** Ways to look at what is saved. */
+private enum class Shelf {
+    ALL, NEW, UNREAD, HERE;
+
+    fun label(video: Boolean): String = when (this) {
+        ALL -> "All"
+        NEW -> if (video) "New episodes" else "New chapters"
+        UNREAD -> "Not started"
+        HERE -> "On this phone"
+    }
+}
+
+/** A handful needs no filter. */
+private const val FILTER_FROM = 6
+
 /** The show you were last on, as a big poster with its play button. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PosterHero(p: MediaProgress, coverStore: MediaCoverStore, newBadgeCount: Int = 0, onClick: () -> Unit) {
+private fun PosterHero(p: MediaProgress, coverStore: MediaCoverStore, newBadgeCount: Int = 0, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
     val context = LocalContext.current
     val savedFile = coverStore.localFile(p.item.key)
     val model: Any? = remember(savedFile, p.item.cover) {
@@ -475,7 +552,7 @@ private fun PosterHero(p: MediaProgress, coverStore: MediaCoverStore, newBadgeCo
             builder.build()
         }
     }
-    Box(Modifier.fillMaxWidth().aspectRatio(16f / 10f).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable(onClick = onClick)) {
+    Box(Modifier.fillMaxWidth().aspectRatio(16f / 10f).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).combinedClickable(onLongClick = onLongClick, onClick = onClick)) {
         if (req != null) {
             AsyncImage(
                 model = req,

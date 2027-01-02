@@ -40,7 +40,7 @@ class ChapterChecks(
     private val library: LibraryRepository,
     private val notes: CareState,
     private val scope: CoroutineScope,
-    private val onCheckMedia: (suspend () -> Unit)? = null
+    private val onCheckMedia: (suspend () -> List<NewChapters>)? = null
 ) {
     private val busy = AtomicBoolean(false)
     private val _running = MutableStateFlow(false)
@@ -56,15 +56,22 @@ class ChapterChecks(
         _running.value = true
         val startedAt = System.currentTimeMillis()
         try {
-            runCatching { onCheckMedia?.invoke() }
+            val media = try {
+                withTimeoutOrNull(MEDIA_MS) { onCheckMedia?.invoke() }.orEmpty()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                emptyList()
+            }
             if (db.novelDao().getLibraryOnce().none { LibraryRepository.isOnlineSource(it.sourceId) }) {
-                note(startedAt, emptyList(), CheckEnd.NOTHING_TO_CHECK)
+                note(startedAt, media, if (media.isEmpty()) CheckEnd.NOTHING_TO_CHECK else CheckEnd.DONE)
+                if (byItself) tell(media)
                 return@withContext true
             }
             // Android ends background work after ten minutes. Stopping a little sooner keeps what was found.
             val limit = if (byItself) 9 * 60_000L else 60 * 60_000L
             val finished = withTimeoutOrNull(limit) { library.checkAllLibraryUpdates() } != null
-            val found = foundSince(startedAt)
+            val found = foundSince(startedAt) + media
             note(startedAt, found, if (finished) endOf(library.updateCheck.value) else CheckEnd.STOPPED_EARLY, library.updateCheck.value)
             if (byItself) tell(found)
             true
@@ -123,7 +130,7 @@ class ChapterChecks(
         val open = PendingIntent.getActivity(
             context, 1,
             Intent(context, MainActivity::class.java)
-                .setAction(MainActivity.ACTION_OPEN_RECENT)
+                .setAction(if (found.all { it.isMedia }) (if (found.any { it.isVideo }) MainActivity.ACTION_OPEN_WATCH else MainActivity.ACTION_OPEN_COMICS) else MainActivity.ACTION_OPEN_RECENT)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -151,6 +158,7 @@ class ChapterChecks(
 
         const val CHANNEL = "new_chapters"
         private const val NOTIFICATION_ID = 41
+        private const val MEDIA_MS = 3 * 60_000L
 
         fun mayNotify(context: Context): Boolean {
             if (Build.VERSION.SDK_INT >= 33 &&
@@ -163,7 +171,7 @@ class ChapterChecks(
 
         fun makeChannel(context: Context) {
             val channel = NotificationChannel(CHANNEL, "New chapters", NotificationManager.IMPORTANCE_LOW)
-            channel.description = "Tells you when novels in your library have new chapters."
+            channel.description = "Tells you when what you saved has new chapters or episodes."
             context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)
         }
     }

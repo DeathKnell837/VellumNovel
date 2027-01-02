@@ -19,6 +19,7 @@ import androidx.core.content.ContextCompat
 import com.deathknell.vellumnovel.MainActivity
 import com.deathknell.vellumnovel.R
 import com.deathknell.vellumnovel.VellumApplication
+import com.deathknell.vellumnovel.data.media.MediaDownload
 import com.deathknell.vellumnovel.data.migration.BulkMoveState
 import com.deathknell.vellumnovel.data.repository.DownloadProgress
 import kotlinx.coroutines.CoroutineScope
@@ -32,6 +33,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -71,6 +73,18 @@ object WorkTexts {
         }
     }
 
+    fun mediaSaved(all: List<MediaDownload>): WorkText? {
+        val good = all.filter { it.state == MediaDownload.State.DONE }
+        val bad = all.filter { it.state == MediaDownload.State.FAILED }
+        fun names(some: List<MediaDownload>) = some.map { it.item.title }.distinct().let { n -> n.take(3).joinToString(", ") + if (n.size > 3) " and more" else "" }
+        return when {
+            bad.isNotEmpty() -> WorkText("Not everything was saved", names(bad) + ". Open Downloads to try again.")
+            good.size == 1 -> WorkText("Saved for offline", good[0].item.title)
+            good.isNotEmpty() -> WorkText("${good.size} saved for offline", names(good))
+            else -> null
+        }
+    }
+
     fun moved(s: BulkMoveState): WorkText? {
         if (s.total == 0) return null
         val left = s.total - s.moved - s.stay
@@ -91,14 +105,16 @@ class WorkAlerts(
     private val moves: Flow<BulkMoveState>,
     /** A title that may be seen by others on the lock screen. */
     private val titleOf: suspend (String) -> String,
-    private val stopAll: () -> Unit
+    private val stopAll: () -> Unit,
+    /** Comics, shows and films that are being saved. */
+    private val media: Flow<WorkText?> = flowOf(null)
 ) {
     private val titles = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val ended = LinkedHashMap<String, DownloadProgress>()
 
-    val now: StateFlow<WorkText?> = combine(downloads, moves) { d, m ->
+    val now: StateFlow<WorkText?> = combine(downloads, moves, media) { d, m, saving ->
         d.values.filter { it.isActive }.forEach { known(it.novelId) }
-        WorkTexts.running(d.values, m) { titles[it] ?: "a novel" }
+        WorkTexts.running(d.values, m) { titles[it] ?: "a novel" } ?: saving
     }.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, null)
 
     private suspend fun known(id: String): String = titles[id] ?: titleOf(id).also { titles[id] = it }
@@ -131,6 +147,9 @@ class WorkAlerts(
         }
     }
 
+    /** Comics, shows and films that are done, or could not be saved. */
+    fun mediaEnded(all: List<MediaDownload>) { WorkTexts.mediaSaved(all)?.let { tell(it, MEDIA_SAVED) } }
+
     /** Starts the service, or has it send its notification once more. */
     fun showAgain() {
         if (now.value != null) runCatching { ContextCompat.startForegroundService(context, Intent(context, WorkService::class.java)) }
@@ -152,6 +171,7 @@ class WorkAlerts(
         private const val DONE = "work_done"
         private const val SAVED = 52
         private const val MOVED = 53
+        private const val MEDIA_SAVED = 54
 
         fun mayNotify(context: Context): Boolean = Build.VERSION.SDK_INT < 33 ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -160,7 +180,7 @@ class WorkAlerts(
             context.getSystemService(NotificationManager::class.java)?.createNotificationChannels(
                 listOf(
                     NotificationChannel(RUNNING, "Downloads and moving", NotificationManager.IMPORTANCE_LOW)
-                        .apply { description = "How far saving novels and finding sources is." },
+                        .apply { description = "How far saving and finding sources is." },
                     NotificationChannel(DONE, "Finished downloads and moves", NotificationManager.IMPORTANCE_DEFAULT)
                         .apply { description = "Tells you once when it is done." }
                 )

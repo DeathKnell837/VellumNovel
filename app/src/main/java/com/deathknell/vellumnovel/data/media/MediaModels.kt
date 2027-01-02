@@ -102,7 +102,8 @@ data class Subtitle(val url: String, val label: String, val lang: String = "")
 
 /** What opening a part gives. */
 sealed interface Playable {
-    data class Pages(val urls: List<String>) : Playable
+    /** [downloadable] is the source's word that a copy may be kept. */
+    data class Pages(val urls: List<String>, val downloadable: Boolean = false) : Playable
     data class Video(
         val url: String,
         val subtitles: List<Subtitle> = emptyList(),
@@ -153,6 +154,8 @@ data class MediaSettings(
     val comicBrightness: Float? = null,
     /** 18+ titles. Off until someone says they are 18 or older. */
     val showMature: Boolean = false,
+    /** Chapter and episode lists start with the newest. */
+    val newestFirst: Boolean = false,
     /** The last page seen on each site source, so it can open there again. */
     val siteLast: Map<String, String> = emptyMap()
 )
@@ -165,5 +168,7 @@ data class MediaState(
     /** Files kept on the phone: item key + part id to file path. */
     val downloads: Map<String, String> = emptyMap(),
     /** New chapter/episode marks for saved items, keyed by [MediaItem.key]. */
-    val updates: Map<String, MediaUpdateMark> = emptyMap()
+    val updates: Map<String, MediaUpdateMark> = emptyMap(),
+    /** Chapters and episodes read or watched to the end: item key to part ids. */
+    val finished: Map<String, Set<String>> = emptyMap()
 )

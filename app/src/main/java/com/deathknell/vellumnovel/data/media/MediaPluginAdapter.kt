@@ -28,6 +28,11 @@ class MediaPluginAdapter internal constructor(
     var closed = false
         private set
 
+    /** Whether the last thing it opened may be kept on the phone. Null until it opened something. */
+    @Volatile
+    var saysKeep: Boolean? = null
+        private set
+
     override suspend fun list(page: Int): List<MediaItem> {
         val args = buildJsonObject {
             put("page", page)
@@ -72,7 +77,9 @@ class MediaPluginAdapter internal constructor(
         val pages = (o["pages"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim() }
             .filter(::isAllowedPublicHttp)
             .map { PluginPictures.marked(it, InstalledMediaPlugin.PICTURE_PREFIX + plugin.id) }
-        if (pages.isNotEmpty()) return Playable.Pages(pages)
+        val mayKeep = (o["downloadable"] as? JsonPrimitive)?.booleanOrNull == true && item.licence.isNotBlank()
+        saysKeep = mayKeep
+        if (pages.isNotEmpty()) return Playable.Pages(pages, mayKeep)
 
         val video = o.text("video").trim()
         if (video.isNotBlank()) {
@@ -88,8 +95,7 @@ class MediaPluginAdapter internal constructor(
                     !k.equals("Cookie", ignoreCase = true) && !k.equals("Authorization", ignoreCase = true)
                 ) k to value else null
             }.toMap()
-            val downloadable = (o["downloadable"] as? JsonPrimitive)?.booleanOrNull == true
-            return Playable.Video(video, subs, downloadable, o.text("fileName").take(120), headers)
+            return Playable.Video(video, subs, mayKeep && !video.contains(".m3u8", ignoreCase = true), o.text("fileName").take(120), headers)
         }
 
         val yt = o.text("youtube").trim()
@@ -109,7 +115,7 @@ class MediaPluginAdapter internal constructor(
     }
 
     internal fun withPlugin(updated: InstalledMediaPlugin): MediaPluginAdapter =
-        MediaPluginAdapter(updated, box, updated.toSourceInfo())
+        MediaPluginAdapter(updated, box, updated.toSourceInfo()).also { it.saysKeep = saysKeep }
 
     private fun parseItems(raw: JsonArray): List<MediaItem> {
         val kind = MediaKind.of(plugin.kind)

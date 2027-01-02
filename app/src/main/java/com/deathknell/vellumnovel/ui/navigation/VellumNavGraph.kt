@@ -66,6 +66,7 @@ import com.deathknell.vellumnovel.ui.screens.LibraryScreen
 import com.deathknell.vellumnovel.ui.screens.NovelDetailScreen
 import com.deathknell.vellumnovel.ui.screens.ReaderScreen
 import com.deathknell.vellumnovel.ui.screens.RecentScreen
+import com.deathknell.vellumnovel.ui.screens.media.MediaDownloadsScreen
 import com.deathknell.vellumnovel.ui.screens.media.MediaItemScreen
 import com.deathknell.vellumnovel.ui.screens.media.MediaPluginListScreen
 import com.deathknell.vellumnovel.ui.screens.media.MediaScreen
@@ -288,6 +289,17 @@ fun VellumNavGraph(
                                 }
                             }
                         }
+                        composable(Routes.MEDIA_DOWNLOADS, arguments = listOf(navArgument("section") { type = NavType.StringType })) { entry ->
+                            val section = mediaSectionOf(entry) ?: MediaSection.COMICS
+                            SectionTheme(if (section.isVideo) Section.WATCH else Section.COMICS) {
+                                MediaPage {
+                                    MediaDownloadsScreen(
+                                        center = container.media, start = section, onBack = back, onMessage = message,
+                                        onOpenItem = { item -> container.media.remember(listOf(item)); nav.navigate(Routes.mediaItem(item.key)) }
+                                    )
+                                }
+                            }
+                        }
                         composable(
                             Routes.MEDIA_READ,
                             arguments = listOf(navArgument("key") { type = NavType.StringType }, navArgument("part") { type = NavType.IntType })
@@ -394,7 +406,7 @@ fun VellumNavGraph(
                             BackupScreen(container, back, message, onAllowFiles = onRequestAllFilesAccess)
                         }
                         composable(Routes.STORAGE) {
-                            StorageScreen(container, back, message, onOpenCleanup = { nav.navigate(Routes.CLEANUP) })
+                            StorageScreen(container, back, message, onOpenCleanup = { nav.navigate(Routes.CLEANUP) }, onOpenDownloads = { nav.navigate(Routes.mediaDownloads(MediaSection.COMICS.name)) })
                         }
                         composable(Routes.CLEANUP) {
                             CleanupScreen(container, hasAllFilesAccess, onRequestAllFilesAccess, back, message)
@@ -511,7 +523,8 @@ private fun MediaTab(
             onOpenItem = { item -> container.media.remember(listOf(item)); nav.navigate(Routes.mediaItem(item.key)) },
             onResume = { p -> openMediaPart(p.item, p.partIndex) },
             onOpenSite = { source, url -> nav.navigate(Routes.mediaSite(source.name, url, source.id)) },
-            onOpenSources = { nav.navigate(Routes.sources(section.name)) }
+            onOpenSources = { nav.navigate(Routes.sources(section.name)) },
+            onOpenDownloads = { nav.navigate(Routes.mediaDownloads(section.name)) }
         )
     }
 }

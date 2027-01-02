@@ -40,12 +40,12 @@ private const val REPO = "https://github.com/DeathKnell837/VellumNovel"
 private const val APACHE = "https://www.apache.org/licenses/LICENSE-2.0"
 
 private val WHATS_NEW = listOf(
-    "Browse asks all your sources" to "Popular and New ask every source you switched on, show novels as they come in, and say which ones did not answer and why",
-    "Library and Browse are icons" to "They sit beside the search field, so novels, comics and shows start higher on the page",
-    "Your setup comes back" to "Repos, plugins, pins and settings are kept in a small file on your phone. After a reinstall the app offers to bring them back",
-    "One page for all sources" to "Novels, Comics and Watch sit side by side under More, Sources, with the same rows in the same order. Your repos and plugins are where you left them",
-    "Quicker search in Comics and Watch" to "Answers show as each source gives them, and the search field stays on top",
-    "Tidier More page" to "Things that belong together are in one group, and the long forms moved into small sheets"
+    "Recommended sources" to "More, Sources shows free sites that are worth adding. The app tries them on your phone and puts the best one on top: newest chapters, most stories, fastest",
+    "Downloads for Comics and Watch" to "Where the source allows a copy, a chapter, an episode or a whole series can be saved. They can be paused, open without a connection and have their own page",
+    "See what you finished" to "Chapter and episode lists mark what you read or watched, have a search field, and remember if you want the newest first",
+    "Told about new chapters" to "New chapter checks also tell you about comics and shows you saved",
+    "Player lock and page slider" to "Lock the screen while a video plays, and jump to any page of a comic",
+    "Clearer source problems" to "A plugin you just added no longer asks for an update. One that fails says if it is your connection, the site or the plugin, and goes to the end of the list"
 )
 
 /** How the app itself stands, and the button that brings a newer one. */

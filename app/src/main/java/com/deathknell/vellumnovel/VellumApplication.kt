@@ -129,13 +129,15 @@ class AppContainer(application: Application) {
         libraryRepository.cancelDownload(id)
         libraryRepository.dismissDownloadBanner(id)
     })
+    private val mediaWork = kotlinx.coroutines.flow.MutableStateFlow<com.deathknell.vellumnovel.data.work.WorkText?>(null)
     val alerts: WorkAlerts = WorkAlerts(
         application, appScope, libraryRepository.downloads, bulkMover.state,
         titleOf = { id ->
             val hide = preferencesStore.preferencesFlow.first().content.hideNsfwInRecent && contentRatings.ratings.value[id]?.effective == ContentRating.NSFW
             database.novelDao().getById(id)?.title?.takeUnless { hide } ?: "a novel"
         },
-        stopAll = { libraryRepository.cancelAllDownloads(); bulkMover.stop() }
+        stopAll = { libraryRepository.cancelAllDownloads(); bulkMover.stop(); if (mediaWork.value != null) media.downloads.pauseAll() },
+        media = mediaWork
     ).also { libraryRepository.onDownloadEnded = it::downloadEnded }
 
     /** Where a novel can be moved to: the sources that are on, pinned ones first. Feeds have nothing to search. */
@@ -148,13 +150,22 @@ class AppContainer(application: Application) {
     }
     /** Manga, manhwa, anime and films. Its own small file, apart from the novel library. */
     val media: com.deathknell.vellumnovel.data.media.MediaCenter by lazy {
-        com.deathknell.vellumnovel.data.media.MediaCenter(application, appScope, mediaPlugins = mediaPlugins)
+        com.deathknell.vellumnovel.data.media.MediaCenter(
+            application, appScope, mediaPlugins = mediaPlugins, onWork = { mediaWork.value = it }, onDownloadsEnded = { alerts.mediaEnded(it) }
+        )
     }
     val care: CareCenter = CareCenter(
         application, database, preferencesStore, libraryRepository, localBookImporter, bulkImportCoordinator, appScope,
         pluginIds = { plugins.installed.value.mapTo(HashSet()) { it.sourceId } },
         isMoving = { bulkMover.state.value.running || bookDeleter.state.value is DeleteState.Deleting },
-        onCheckMedia = { media.checkSavedUpdates(force = true) },
+        onCheckMedia = {
+            media.newlyFound().map { (item, count) ->
+                com.deathknell.vellumnovel.data.work.NewChapters(
+                    item.key, item.title, count, isNsfw = false, isMedia = true, isVideo = com.deathknell.vellumnovel.data.media.MediaKind.of(item.kind)?.isVideo == true
+                )
+            }
+        },
+        mediaBytes = { media.downloads.list.value.sumOf { it.bytes } },
         pluginsNow = { PluginSetup.of(plugins, mediaPlugins) },
         bringBackPlugins = { setup.restore(it) }
     )

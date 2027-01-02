@@ -12,6 +12,7 @@ object Routes {
     const val WATCH = "watch"
 
     const val MEDIA_ITEM = "media/item/{key}"
+    const val MEDIA_DOWNLOADS = "media/downloads/{section}"
     const val MEDIA_READ = "media/read/{key}/{part}"
     const val MEDIA_SITE = "media/site?name={name}&url={url}&source={source}"
     /** From before all sources moved to one page. Kept so that an app left open during an update finds its way back. */
@@ -45,6 +46,7 @@ object Routes {
     const val HELP = "more/help"
     const val ABOUT = "more/about"
 
+    fun mediaDownloads(section: String) = "media/downloads/$section"
     fun mediaItem(key: String) = "media/item/${Uri.encode(key)}"
     fun mediaRead(key: String, part: Int) = "media/read/${Uri.encode(key)}/$part"
     fun mediaSite(name: String, url: String, source: String = "") = "media/site?name=${Uri.encode(name)}&url=${Uri.encode(url)}&source=${Uri.encode(source)}"

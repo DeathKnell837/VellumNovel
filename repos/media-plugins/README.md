@@ -73,13 +73,17 @@ exports.default = {
 
   async open(item, part) {
     // Return ONE of:
-    return { pages: ['https://example.com/p1.jpg', 'https://example.com/p2.jpg'] };
+    return { pages: ['https://example.com/p1.jpg', 'https://example.com/p2.jpg'], downloadable: false };
     // return { video: 'https://example.com/ep1.mp4', subtitles: [{ url: '...', label: 'English', lang: 'en' }], downloadable: false };
     // return { youtube: 'dQw4w9WgXcQ' };
     // return { web: 'https://example.com/watch/1' };
   }
 };
 ```
+
+### Downloads
+
+The app shows a Download button only when copies are allowed. Give the title a `licence` in `list` and `search` (for example `'CC BY 4.0'`), and return `downloadable: true` from `open`. This works for `pages` and for a direct `video` file. Leave both out when the makers did not allow copies.
 
 ## 4. Available `require()` helpers
 
