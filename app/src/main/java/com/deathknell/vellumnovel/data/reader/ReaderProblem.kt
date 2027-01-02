@@ -13,7 +13,7 @@ class ReaderProblem(
     val adultQuestion: Boolean = false
 ) : Exception(kind.name) {
     enum class Kind {
-        BOOK_GONE, NO_CHAPTERS, NEEDS_FILE, OFFLINE, SLOW_SITE, SITE_CHECK, LOCKED, EMPTY, PAGE_GONE, SOURCE_GONE, UNKNOWN
+        BOOK_GONE, NO_CHAPTERS, NEEDS_FILE, OFFLINE, SLOW_SITE, SITE_CHECK, LOCKED, REFUSED, EMPTY, PAGE_GONE, SOURCE_GONE, UNKNOWN
     }
 
     companion object {
@@ -23,7 +23,8 @@ class ReaderProblem(
             is InterruptedIOException -> ReaderProblem(Kind.SLOW_SITE, site, url)
             is IOException -> ReaderProblem(
                 when (PlainError.kind(error)) {
-                    PlainError.Kind.REFUSED -> Kind.LOCKED
+                    // Most sites that say no to the app never asked anyone to pay or sign in.
+                    PlainError.Kind.REFUSED -> if (PlainError.wantsSignIn(error)) Kind.LOCKED else Kind.REFUSED
                     PlainError.Kind.NOT_FOUND -> Kind.PAGE_GONE
                     PlainError.Kind.SLOW, PlainError.Kind.BUSY, PlainError.Kind.SITE_DOWN -> Kind.SLOW_SITE
                     PlainError.Kind.SITE_GONE -> Kind.SOURCE_GONE

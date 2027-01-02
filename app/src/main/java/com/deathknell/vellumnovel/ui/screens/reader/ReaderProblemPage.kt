@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.HourglassEmpty
 import androidx.compose.material.icons.rounded.LinkOff
@@ -55,6 +56,9 @@ internal fun wordsFor(problem: ReaderProblem): ProblemWords {
             if (problem.adultQuestion) ProblemWords("$site asks about adult works", "This one is marked for adults. Open the site, answer its question, then tap Done.", NextStep.OPEN_SITE)
             else ProblemWords("$site wants to know you are a person", "Open the site, do its check by hand, then close it. The chapter loads after that.", NextStep.OPEN_SITE)
         ReaderProblem.Kind.LOCKED -> ProblemWords("This chapter is locked", "$site asks for a sign-in or payment to read it. You can look on the site itself.", if (hasPage) NextStep.OPEN_SITE else NextStep.BOOK_PAGE)
+        ReaderProblem.Kind.REFUSED ->
+            if (hasPage) ProblemWords("$site refused the app", "It didn't say why, and it didn't ask for a sign-in or payment. The chapter may still open on the site itself.", NextStep.OPEN_SITE)
+            else ProblemWords("$site refused the app", "It didn't say why. On the book's page you can move the book to another source.", NextStep.BOOK_PAGE)
         ReaderProblem.Kind.EMPTY ->
             if (hasPage) ProblemWords("This chapter has no text", "The page may hold only a picture, or be locked. You can look on the site itself.", NextStep.OPEN_SITE)
             else ProblemWords("This chapter has no text", "The book's file has nothing here. It may be a picture page. The next chapter should work.", NextStep.BOOK_PAGE)
@@ -69,6 +73,7 @@ private fun iconFor(kind: ReaderProblem.Kind): ImageVector = when (kind) {
     ReaderProblem.Kind.SLOW_SITE -> Icons.Rounded.HourglassEmpty
     ReaderProblem.Kind.SITE_CHECK -> Icons.Rounded.VerifiedUser
     ReaderProblem.Kind.LOCKED -> Icons.Rounded.Lock
+    ReaderProblem.Kind.REFUSED -> Icons.Rounded.Block
     ReaderProblem.Kind.PAGE_GONE, ReaderProblem.Kind.SOURCE_GONE -> Icons.Rounded.LinkOff
     else -> Icons.AutoMirrored.Rounded.MenuBook
 }

@@ -65,7 +65,10 @@ class NewSourcesTest {
     fun readerProblemsMatchWhatTheSiteSaid() {
         fun kind(code: Int) = ReaderProblem.of(SiteAnswerException(code, "https://a.example"), "A", "").kind
         assertEquals(ReaderProblem.Kind.PAGE_GONE, kind(404))
-        assertEquals(ReaderProblem.Kind.LOCKED, kind(403))
+        assertEquals("a plain no is no paywall", ReaderProblem.Kind.REFUSED, kind(403))
+        assertEquals(ReaderProblem.Kind.LOCKED, kind(401))
+        assertEquals(ReaderProblem.Kind.LOCKED, kind(402))
+        assertEquals(ReaderProblem.Kind.LOCKED, ReaderProblem.of(com.deathknell.vellumnovel.data.network.LockedPageException("Log in first"), "A", "").kind)
         assertEquals(ReaderProblem.Kind.SLOW_SITE, kind(503))
         assertEquals(ReaderProblem.Kind.OFFLINE, ReaderProblem.of(java.io.IOException("closed"), "A", "").kind)
     }

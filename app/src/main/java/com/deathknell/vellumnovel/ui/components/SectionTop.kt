@@ -75,11 +75,12 @@ fun SectionTop(typing: Boolean, switch: (@Composable () -> Unit)?, modifier: Mod
 
 /** What you keep, and where you find more: the two pages every section has. Holding an icon shows its name. */
 @Composable
-fun SectionSwitch(browsing: Boolean, onMine: () -> Unit, onBrowse: () -> Unit, modifier: Modifier = Modifier, mineIcon: ImageVector = Icons.Rounded.CollectionsBookmark) {
+fun SectionSwitch(browsing: Boolean, onMine: () -> Unit, onBrowse: () -> Unit, modifier: Modifier = Modifier, mineIcon: ImageVector = Icons.Rounded.CollectionsBookmark, browseFirst: Boolean = false) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = CircleShape, modifier = modifier.height(BarHeight).selectableGroup()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (browseFirst) SwitchPart(Icons.Rounded.Explore, "Browse", browsing, onBrowse)
             SwitchPart(mineIcon, "Library", !browsing, onMine)
-            SwitchPart(Icons.Rounded.Explore, "Browse", browsing, onBrowse)
+            if (!browseFirst) SwitchPart(Icons.Rounded.Explore, "Browse", browsing, onBrowse)
         }
     }
 }

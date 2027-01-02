@@ -201,11 +201,11 @@ internal fun MediaPluginListPage(
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
     var language by rememberSaveable { mutableStateOf<String?>(null) }
     val languages = remember(list) { mediaLanguages(list.entries) }
-    val kinds = remember(list) { MediaKind.entries.filter { k -> list.entries.any { it.mediaKind == k } } }
+    val kinds = remember(list) { MediaKind.entries.filter { k -> list.entries.any { it.mediaKind == k } }.map { it.group }.distinct() }
     val found = remember(list, installed, words, picked, language, trials) {
         val wanted = words.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
         list.entries
-            .filter { e -> (picked == null || e.kind == picked) && (language == null || e.lang == language || e.lang == "all") &&
+            .filter { e -> (picked == null || e.mediaKind?.group == picked) && (language == null || e.lang == language || e.lang == "all") &&
                 "${e.name} ${siteName(e)} ${languageName(e.lang)}".lowercase().let { t -> wanted.all { it in t } } }
             .sortedWith(
                 compareBy(
@@ -246,7 +246,7 @@ internal fun MediaPluginListPage(
         Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (kinds.size > 1) PillRow {
                 Pill("All", picked == null, { picked = null }, count = list.entries.size)
-                kinds.forEach { k -> Pill(k.label, picked == k.key, { picked = if (picked == k.key) null else k.key }, count = list.entries.count { it.kind == k.key }) }
+                kinds.forEach { k -> Pill(k, picked == k, { picked = if (picked == k) null else k }, count = list.entries.count { it.mediaKind?.group == k }) }
             }
             if (languages.size > 1) PillRow {
                 Pill("Any language", language == null, { language = null })
@@ -354,7 +354,7 @@ private fun EntryRow(entry: MediaPluginEntry, state: PluginState, trial: MediaPl
             Text(entry.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val site = siteName(entry)
             if (site.isNotEmpty()) Text(site, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${entry.mediaKind?.label ?: entry.kind}, ${languageName(entry.lang)}", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            Text("${entry.mediaKind?.group ?: entry.kind}, ${languageName(entry.lang)}", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             if (trial != null) TrialLine(trial)
         }
         Spacer(Modifier.width(8.dp))
@@ -422,7 +422,7 @@ internal fun MediaPluginBody(
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (siteName(entry).isNotEmpty()) Text(host, style = MaterialTheme.typography.titleMedium)
             HelpText(
-                (entry.mediaKind?.label ?: entry.kind) +
+                (entry.mediaKind?.group ?: entry.kind) +
                     if (state == PluginState.UPDATE) ". You have version ${mine?.listedVersion.orEmpty().ifEmpty { mine?.version.orEmpty() }}, and ${entry.version} is out." else ". Version ${mine?.version ?: entry.version}."
             )
         }

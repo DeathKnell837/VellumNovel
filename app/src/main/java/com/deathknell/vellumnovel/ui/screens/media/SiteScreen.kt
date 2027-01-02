@@ -7,7 +7,6 @@ import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
-import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -41,10 +40,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.deathknell.vellumnovel.ui.components.LeaveBar
+import com.deathknell.vellumnovel.ui.components.SafePages
 
 /**
  * A service's own site inside the app, like a small browser: its reader, its player, its ads and its
- * rules. Links to other sites open in the phone's browser.
+ * rules. Before another site opens, the reader is asked.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -55,6 +56,15 @@ fun SiteScreen(name: String, url: String, onClose: () -> Unit, onVisited: (Strin
     var progress by remember { mutableFloatStateOf(0f) }
     var web by remember { mutableStateOf<WebView?>(null) }
     var canBack by remember { mutableStateOf(false) }
+    val guard = remember(url) { SafePages(url) }
+    var leaving by remember(url) { mutableStateOf<String?>(null) }
+    fun wants(to: String) {
+        when (guard.step(to)) {
+            SafePages.Step.GO -> web?.loadUrl(to)
+            SafePages.Step.ASK -> leaving = to
+            SafePages.Step.STOP -> Unit
+        }
+    }
     BackHandler { val w = web; if (w != null && w.canGoBack()) w.goBack() else onClose() }
 
     Column(Modifier.fillMaxSize()) {
@@ -70,6 +80,7 @@ fun SiteScreen(name: String, url: String, onClose: () -> Unit, onVisited: (Strin
             }
         }
         if (progress in 0.01f..0.99f) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+        leaving?.let { to -> LeaveBar(to, onOpen = { leaving = null; guard.allow(to); web?.loadUrl(to) }, onStay = { leaving = null }) }
         AndroidView(
             factory = { ctx ->
                 val holder = FrameLayout(ctx)
@@ -80,26 +91,26 @@ fun SiteScreen(name: String, url: String, onClose: () -> Unit, onVisited: (Strin
                     settings.mediaPlaybackRequiresUserGesture = false
                     settings.loadWithOverviewMode = true
                     settings.useWideViewPort = true
+                    SafePages.lockDown(this)
                     CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                     webViewClient = object : WebViewClient() {
                         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                            val u = request.url
-                            val scheme = u.scheme.orEmpty()
-                            if (scheme == "https" || scheme == "http") {
-                                val host = u.host.orEmpty()
-                                // The service's own pages and the pages it opens itself (sign-in, player) stay here.
-                                if (!request.isForMainFrame || request.hasGesture().not() || host == home || host.endsWith(".$home")) return false
+                            val to = request.url.toString()
+                            if (!request.isForMainFrame) return SafePages.siteOf(to) == null
+                            return when (guard.step(to)) {
+                                SafePages.Step.GO -> false
+                                SafePages.Step.ASK -> { leaving = to; true }
+                                SafePages.Step.STOP -> true
                             }
-                            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, u)) }
-                            return true
                         }
                         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) { canBack = view.canGoBack() }
                         override fun onPageFinished(view: WebView, url: String?) {
                             canBack = view.canGoBack()
+                            if (url != null) guard.landedOn(url)
                             if (url != null && url.startsWith("https://") && Uri.parse(url).host.orEmpty().let { it == home || it.endsWith(".$home") }) onVisited(url)
                         }
                     }
-                    webChromeClient = object : WebChromeClient() {
+                    webChromeClient = object : SafePages.Chrome(::wants) {
                         private var full: View? = null
                         override fun onProgressChanged(view: WebView, newProgress: Int) { progress = newProgress / 100f }
                         override fun onReceivedTitle(view: WebView, t: String?) { if (!t.isNullOrBlank()) title = t }

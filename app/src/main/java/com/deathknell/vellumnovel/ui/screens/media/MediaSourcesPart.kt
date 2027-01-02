@@ -159,7 +159,7 @@ internal fun mediaSourceRows(
             val row = rowOf(pick)
             VellumSheet(title = pick.name, onDismiss = close) {
                 SheetColumn {
-                    HelpText("${pick.mediaKind?.label ?: pick.kind} from ${PluginLists.host(pick.url)}. ${pick.note}.")
+                    HelpText("${pick.mediaKind?.group ?: pick.kind} from ${PluginLists.host(pick.url)}. ${pick.note}.")
                     HelpText(if (pick.opensSiteOnly) "It opens its own site inside the app." else if (pick.type == MediaSourceInfo.TYPE_YOUTUBE) "It plays in YouTube's own player, so it can't be downloaded." else "It opens right in the app, and its licence (${pick.licence}) lets you keep a copy.")
                     if (row == null) MainButton("Add", { use(pick); close() }, Modifier.fillMaxWidth())
                     else if (!row.on) MainButton("Turn on", { use(pick); close() }, Modifier.fillMaxWidth())
@@ -396,7 +396,7 @@ internal fun InstalledRow(plugin: InstalledMediaPlugin, trial: MediaPluginTrial?
                     !plugin.enabled -> "Off"
                     trial?.works == true -> "Works, checked just now"
                     trial != null -> "Didn't work: " + PlainError.blameShort(trial.problem ?: PlainError.Kind.OTHER).replaceFirstChar { it.lowercase() }
-                    else -> "${plugin.mediaKind?.label ?: plugin.kind}, ${PluginLists.host(plugin.site)}"
+                    else -> "${plugin.mediaKind?.group ?: plugin.kind}, ${PluginLists.host(plugin.site)}"
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (plugin.enabled && trial?.works == false) colors.error else colors.onSurfaceVariant,
@@ -422,7 +422,7 @@ internal fun InstalledPluginBody(
     var testing by remember { mutableStateOf(false) }
     var askRemove by remember { mutableStateOf(false) }
     SheetColumn {
-        HelpText("${plugin.mediaKind?.label ?: plugin.kind} from ${PluginLists.host(plugin.site)}. Version ${plugin.version}.")
+        HelpText("${plugin.mediaKind?.group ?: plugin.kind} from ${PluginLists.host(plugin.site)}. Version ${plugin.version}.")
         if (!testing) trial?.let { TrialNotice(it, plugin.mediaKind) }
         MainButton(
             if (testing) "Trying a title" else if (trial == null) "Check now" else "Check again",

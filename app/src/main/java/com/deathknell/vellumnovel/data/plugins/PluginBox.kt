@@ -1,6 +1,7 @@
 package com.deathknell.vellumnovel.data.plugins
 
 import com.deathknell.vellumnovel.data.network.BrowserCheckRequiredException
+import com.deathknell.vellumnovel.data.network.LockedPageException
 import com.deathknell.vellumnovel.data.network.PlainError
 import com.deathknell.vellumnovel.data.network.PlainException
 import com.deathknell.vellumnovel.data.network.ResilientHttpClient
@@ -246,7 +247,7 @@ internal class PluginBox(
             problem != null -> PlainException(PlainError.of(problem), PlainError.kind(problem), problem)
             told.status >= 400 -> SiteAnswerException(told.status, "")
             told.message.contains("log in", true) || told.message.contains("logged in", true) || told.message.contains("Authentication required") ->
-                PlainException("$name wants you to log in first. Open the site, log in, then come back.", PlainError.Kind.REFUSED, cause)
+                LockedPageException("$name wants you to log in first. Open the site, log in, then come back.", cause)
             else -> PlainException("The plugin for $name couldn't read the page. The site may have changed. Look for a newer version of the plugin.", PlainError.Kind.SITE_CHANGED, cause)
         }
     }

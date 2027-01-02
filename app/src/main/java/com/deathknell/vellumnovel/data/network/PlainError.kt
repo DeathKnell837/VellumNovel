@@ -35,7 +35,7 @@ class BrowserCheckRequiredException(
 )
 
 /** The page is there, but only for people who pay or sign in. */
-class LockedPageException(message: String) : PlainException(message, PlainError.Kind.REFUSED)
+class LockedPageException(message: String, cause: Throwable? = null) : PlainException(message, PlainError.Kind.REFUSED, cause)
 
 /** The one place that turns an error into words for the reader. */
 object PlainError {
@@ -126,8 +126,13 @@ object PlainError {
         Kind.NOT_FOUND -> "This page isn't on the site anymore."
         Kind.BUSY -> "The site asks to slow down. Wait a few minutes, then try again."
         Kind.SITE_DOWN -> "The site has a problem right now. Try again later."
-        else -> "The site didn't allow this page. Open the site to see why."
+        else -> if (code in SIGN_IN_CODES) "The site wants you to sign in or pay for this page. Open the site to see." else "The site refused the app. The page may still open on the site itself."
     }
+
+    /** The site said in so many words that one has to sign in or pay. A plain no is not that. */
+    fun wantsSignIn(e: Throwable?): Boolean = chain(e).any { it is LockedPageException || (it is SiteAnswerException && it.code in SIGN_IN_CODES) }
+
+    private val SIGN_IN_CODES = setOf(401, 402)
 
     private fun chain(e: Throwable?): List<Throwable> {
         val out = ArrayList<Throwable>(4)

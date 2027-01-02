@@ -103,9 +103,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
- * Comics (manga and manhwa) or Watch (anime and films). The same layout as Novels: search on top,
- * then Library, what you keep and where you stopped, or Browse, opening on a mix of all sources
- * with source selection moved into the Filter button.
+ * Comics or Watch (anime and films). Search on top, then Browse, which opens first: where you stopped, what is
+ * new, and a mix of all sources. Library beside it has what you keep.
  */
 @Composable
 fun MediaScreen(
@@ -115,7 +114,9 @@ fun MediaScreen(
     onResume: (MediaProgress) -> Unit,
     onOpenSite: (MediaSourceInfo, String) -> Unit,
     onOpenSources: () -> Unit,
-    startBrowsing: Boolean = false,
+    startBrowsing: Boolean = true,
+    /** Tries the recommended sources when there is nothing to browse yet. */
+    testPicks: Boolean = false,
     onOpenDownloads: () -> Unit = {}
 ) {
     val rows by center.sources.collectAsStateWithLifecycle()
@@ -124,9 +125,9 @@ fun MediaScreen(
     val inSection: (String) -> Boolean = { k -> MediaKind.of(k)?.section == section }
 
     var browsing by rememberSaveable(section) { mutableStateOf(startBrowsing) }
-    // 0 is All, then the section's kinds in order.
+    // 0 is All, then the section's kinds in order. Comics are one list, whatever country a comic comes from.
     var kindIndex by rememberSaveable(section) { mutableIntStateOf(0) }
-    val kind = section.kinds.getOrNull(kindIndex - 1)
+    val kind = if (video) section.kinds.getOrNull(kindIndex - 1) else null
     val on = rows.filter { it.on && it.info.mediaKind?.section == section && (kind == null || it.info.mediaKind == kind) }.map { it.info }
     val nativeOn = on.filter { !it.opensSiteOnly }
     val siteOn = on.filter { it.opensSiteOnly }
@@ -165,9 +166,9 @@ fun MediaScreen(
             searching = false
         }
     }
-    // Back first leaves the search, then Browse, and only then the tab.
-    BackHandler(enabled = browsing || words.isNotEmpty()) {
-        if (words.isNotEmpty()) { words = ""; stopSearch() } else browsing = false
+    // Back first leaves the search, then the library, and only then the tab.
+    BackHandler(enabled = !browsing || words.isNotEmpty()) {
+        if (words.isNotEmpty()) { words = ""; stopSearch() } else browsing = true
     }
 
     val mixKey = "${section.name}:$kindIndex:${nativeOn.joinToString(",") { it.id }}"
@@ -215,11 +216,11 @@ fun MediaScreen(
     val kept = downloads.filter { inSection(it.item.kind) && center.mayShow(it.item) }
     var shelf by rememberSaveable(section) { mutableStateOf(Shelf.ALL) }
     var menuOf by remember(section) { mutableStateOf<MediaProgress?>(null) }
-    val noun = if (video) "shows and films" else "manga and manhwa"
+    val noun = if (video) "shows and films" else "comics"
 
-    // Quietly refresh new chapter/episode counts for saved items when opening Library (rate-limited).
-    LaunchedEffect(section, browsing, saved.size) {
-        if (!browsing && saved.isNotEmpty()) {
+    // Quietly refresh new chapter/episode counts for saved items (rate-limited).
+    LaunchedEffect(section, saved.size) {
+        if (saved.isNotEmpty()) {
             runCatching { center.checkSavedUpdates(section, force = false) }
         }
     }
@@ -240,7 +241,7 @@ fun MediaScreen(
             switch = {
                 SectionSwitch(
                     browsing, onMine = { browsing = false }, onBrowse = { browsing = true },
-                    mineIcon = if (video) Icons.Rounded.VideoLibrary else Icons.Rounded.CollectionsBookmark
+                    mineIcon = if (video) Icons.Rounded.VideoLibrary else Icons.Rounded.CollectionsBookmark, browseFirst = true
                 )
             }
         )
@@ -267,17 +268,20 @@ fun MediaScreen(
 
             wide {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    item { Pill("All", selected = kindIndex == 0, onClick = { kindIndex = 0 }) }
-                    section.kinds.forEachIndexed { i, k -> item { Pill(k.label, selected = kindIndex == i + 1, onClick = { kindIndex = i + 1 }) } }
-                    item(key = "source-filter") {
-                        if (source == null) IconPill(Icons.Rounded.FilterList, "Filter by source", selected = false, onClick = { showFilterSheet = true })
+                    if (video) {
+                        item { Pill("All", selected = kindIndex == 0, onClick = { kindIndex = 0 }) }
+                        section.kinds.forEachIndexed { i, k -> item { Pill(k.label, selected = kindIndex == i + 1, onClick = { kindIndex = i + 1 }) } }
+                    }
+                    if (video || on.size > 1) item(key = "source-filter") {
+                        if (!video && source == null) Pill("All sources", selected = false, onClick = { showFilterSheet = true }, leadingIcon = Icons.Rounded.FilterList)
+                        else if (source == null) IconPill(Icons.Rounded.FilterList, "Filter by source", selected = false, onClick = { showFilterSheet = true })
                         else Pill(source.name, selected = true, onClick = { showFilterSheet = true }, leadingIcon = Icons.Rounded.FilterList)
                     }
                 }
             }
             if (on.isEmpty()) {
-                wide { Notice(title = "No ${kind?.label?.lowercase() ?: section.label.lowercase()} source is on", text = "Switch one on in the sources, or add a repo or plugin by link.") }
-                wide { MainButton("Open the sources", onOpenSources) }
+                whereYouWere(video, ratio, cont, saved, state.updates, center.covers, onResume, onOpenItem, onMenu = { menuOf = it })
+                wide { NoSources(center, section, kind, rows.map { it.info to it.on }, testPicks, onOpenSources) }
                 return@LazyVerticalGrid
             }
             if (source != null && source.opensSiteOnly) {
@@ -290,7 +294,28 @@ fun MediaScreen(
                 wide { HelpText(source.note + (licence?.let { " $it." } ?: "")) }
             }
 
-            val list = items.orEmpty()
+            val loaded = items.orEmpty()
+            val front = source == null && kind == null
+            if (front) whereYouWere(video, ratio, cont, saved, state.updates, center.covers, onResume, onOpenItem, onMenu = { menuOf = it })
+            // With nothing started yet the first title of the mix is the big poster.
+            val poster = if (front && video && cont.isEmpty()) loaded.firstOrNull { it.cover.isNotBlank() } ?: loaded.firstOrNull() else null
+            if (poster != null) wide {
+                PosterHero(poster, center.source(poster.sourceId)?.name ?: "Watch", "Watch", 0f, center.covers, onClick = { onOpenItem(poster) })
+            }
+            // A row for anime and one for films, then the rest below.
+            val inRows = if (!front || !video) emptyList() else section.kinds.map { k -> k to loaded.filter { it.kind == k.key && it.key != poster?.key }.take(ROW) }
+                .filter { it.second.size >= 3 }.takeIf { it.size > 1 }.orEmpty()
+            inRows.forEach { (k, some) ->
+                wide { SectionTitle(k.label, actionLabel = "See all", onAction = { kindIndex = section.kinds.indexOf(k) + 1 }) }
+                wide {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(some, key = { it.key }) { item -> MediaTile(item, ratio, onClick = { onOpenItem(item) }, width = 200.dp, coverStore = center.covers, newBadgeCount = state.updates[item.key]?.newCount ?: 0) }
+                    }
+                }
+            }
+            val above = inRows.flatMapTo(HashSet()) { r -> r.second.map { it.key } } + listOfNotNull(poster?.key)
+            val list = loaded.filter { it.key !in above }
+            if (front && list.isNotEmpty() && (above.isNotEmpty() || cont.isNotEmpty())) wide { SectionTitle(if (inRows.isNotEmpty()) "More to watch" else if (video) "To watch" else "To read") }
             items(list, key = { it.key }) { item ->
                 val p = state.progress.firstOrNull { it.item.key == item.key }
                 MediaTile(
@@ -309,19 +334,19 @@ fun MediaScreen(
                         SecondButton("Try again", onClick = { load(page) })
                     }
                 }
-                list.isEmpty() && source == null && siteOn.isNotEmpty() -> {
+                loaded.isEmpty() && source == null && siteOn.isNotEmpty() -> {
                     siteOn.forEach { s ->
                         val last = state.settings.siteLast[s.id]
                         wide { SiteCard(s, video, last != null, onOpen = { onOpenSite(s, s.url) }, onGoOn = { onOpenSite(s, last ?: s.url) }) }
                     }
                 }
-                list.isEmpty() -> wide { HelpText("Nothing here yet. Try Filter to pick another source.") }
+                loaded.isEmpty() -> wide { HelpText("Nothing here yet. Try Filter to pick another source.") }
                 more -> wide { SecondButton("Show more", onClick = { load(page + 1) }) }
             }
-            if (source == null && list.isNotEmpty() && silent.isNotEmpty() && !loading) wide {
+            if (source == null && loaded.isNotEmpty() && silent.isNotEmpty() && !loading) wide {
                 Notice(text = "No answer from ${someOf(silent)}.", actionLabel = "Ask again", onAction = { load(1) })
             }
-            if (source == null && list.isNotEmpty() && siteOn.isNotEmpty()) {
+            if (source == null && loaded.isNotEmpty() && siteOn.isNotEmpty()) {
                 wide { SectionTitle("More on the web") }
                 wide {
                     GroupCard {
@@ -409,6 +434,136 @@ fun MediaScreen(
 
 private fun LazyGridScope.wide(content: @Composable () -> Unit) = item(span = { GridItemSpan(maxLineSpan) }) { content() }
 
+/** Where you stopped and what is new in what you saved, on top of Browse. */
+private fun LazyGridScope.whereYouWere(
+    video: Boolean,
+    ratio: Float,
+    cont: List<MediaProgress>,
+    saved: List<MediaItem>,
+    updates: Map<String, MediaUpdateMark>,
+    coverStore: MediaCoverStore,
+    onResume: (MediaProgress) -> Unit,
+    onOpenItem: (MediaItem) -> Unit,
+    onMenu: (MediaProgress) -> Unit
+) {
+    keepGoing(video, ratio, cont, updates, coverStore, onResume, onMenu)
+    val fresh = saved.filter { (updates[it.key]?.newCount ?: 0) > 0 }
+    if (fresh.isEmpty()) return
+    wide { SectionTitle(if (video) "New episodes" else "New chapters") }
+    wide {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(fresh, key = { it.key }) { item ->
+                MediaTile(item, ratio, onClick = { onOpenItem(item) }, width = if (video) 200.dp else 112.dp, coverStore = coverStore, newBadgeCount = updates[item.key]?.newCount ?: 0)
+            }
+        }
+    }
+}
+
+/** The show you were last on as a big poster, and the others in a row. */
+private fun LazyGridScope.keepGoing(
+    video: Boolean,
+    ratio: Float,
+    cont: List<MediaProgress>,
+    updates: Map<String, MediaUpdateMark>,
+    coverStore: MediaCoverStore,
+    onResume: (MediaProgress) -> Unit,
+    onMenu: (MediaProgress) -> Unit
+) {
+    val first = cont.firstOrNull()
+    if (video && first != null) wide {
+        PosterHero(
+            first.item, "Keep watching", first.partTitle.takeIf { it != "Play" && it != "Watch" } ?: "Play", first.fraction, coverStore,
+            newBadgeCount = updates[first.item.key]?.newCount ?: 0, onClick = { onResume(first) }, onLongClick = { onMenu(first) }
+        )
+    }
+    val rest = if (video) cont.drop(1) else cont
+    if (rest.isEmpty()) return
+    wide { SectionTitle(if (video) "Keep watching" else "Keep reading") }
+    wide {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(rest, key = { it.item.key }) { p ->
+                MediaTile(
+                    p.item, ratio, onClick = { onResume(p) }, onLongClick = { onMenu(p) }, width = if (video) 200.dp else 112.dp,
+                    line = p.partTitle.takeIf { it != "Play" && it != "Watch" && it != "Read" } ?: "Go on",
+                    progress = p.fraction.takeIf { video },
+                    coverStore = coverStore,
+                    newBadgeCount = updates[p.item.key]?.newCount ?: 0
+                )
+            }
+        }
+    }
+}
+
+/** Browse before any source is on: what the app recommends, ready to add. */
+@Composable
+private fun NoSources(
+    center: MediaCenter,
+    section: MediaSection,
+    kind: MediaKind?,
+    /** All sources there are, and whether each is on. */
+    rows: List<Pair<MediaSourceInfo, Boolean>>,
+    testPicks: Boolean,
+    onOpenSources: () -> Unit
+) {
+    val tests by center.picks.tests.collectAsStateWithLifecycle()
+    val runs by center.picks.running.collectAsStateWithLifecycle()
+    LaunchedEffect(section) { if (testPicks) center.picks.testIfOld(section) }
+    val now = remember { System.currentTimeMillis() }
+    val picks = MediaPicks.inOrder(MediaPicks.of(section).filter { kind == null || it.mediaKind == kind }, tests, now)
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        if (section.isVideo) PosterCard(
+            title = "Choose what Watch shows", text = "Add a source below, or a repo of your own. Its anime and films show here.",
+            button = "Open the sources", onClick = onOpenSources
+        ) else Notice(title = "No comics source is on", text = "Add one below, or open the sources to add a repo or plugin by link.")
+        if (picks.isNotEmpty()) {
+            SectionTitle("Recommended")
+            GroupCard {
+                picks.forEachIndexed { i, pick ->
+                    val row = rows.firstOrNull { MediaPicks.same(it.first, pick) }
+                    val add = { if (row == null) center.addPick(pick) else center.setOn(row.first.id, true) }
+                    if (i > 0) RowDivider()
+                    RecommendedRow(
+                        name = pick.name, line = pick.note, reason = NovelPicks.reason(tests[pick.id], now), reasonIsBad = tests[pick.id]?.works == false, numbers = null,
+                        testing = pick.id in runs, state = if (row == null) PickState.ADD else if (row.second) PickState.IN_USE else PickState.OFF, onOpen = add, onAct = add
+                    )
+                }
+            }
+        }
+        if (!section.isVideo) MainButton("Open the sources", onOpenSources, Modifier.fillMaxWidth())
+    }
+}
+
+/** The poster look for a page that has nothing to show yet. */
+@Composable
+private fun PosterCard(title: String, text: String, button: String, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        Modifier.fillMaxWidth().heightIn(min = 220.dp).clip(RoundedCornerShape(18.dp))
+            .background(Brush.linearGradient(listOf(colors.primary.copy(alpha = 0.75f), colors.surfaceContainerHigh, colors.surfaceContainer)))
+    ) {
+        Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White.copy(alpha = 0.16f), modifier = Modifier.align(Alignment.TopEnd).size(170.dp))
+        Column(Modifier.align(Alignment.BottomStart).padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.ExtraBold)
+            Text(text, style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.85f))
+            Spacer(Modifier.height(2.dp))
+            PlayButton(button, onClick)
+        }
+    }
+}
+
+@Composable
+private fun PlayButton(text: String, onClick: () -> Unit) =
+    Surface(onClick = onClick, color = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary, shape = RoundedCornerShape(12.dp)) {
+        Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+            Spacer(Modifier.width(6.dp))
+            Text(text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+
+/** How many titles a row on the front page has. */
+private const val ROW = 10
+
 private fun LazyGridScope.libraryPage(
     video: Boolean,
     ratio: Float,
@@ -427,39 +582,25 @@ private fun LazyGridScope.libraryPage(
     onMenu: (MediaProgress) -> Unit
 ) {
     if (cont.isEmpty() && saved.isEmpty() && kept.isEmpty()) {
-        wide {
+        if (video) wide { PosterCard("Nothing watched yet", "Shows and films you start or save wait here, with where you stopped.", "Find something to watch", onBrowse) }
+        else wide {
             Column(Modifier.fillMaxWidth().padding(top = 40.dp, start = 12.dp, end = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(if (video) Icons.Rounded.PlayArrow else Icons.Rounded.AutoStories, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(52.dp))
-                Text(if (video) "Nothing watched yet" else "Nothing read yet", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Icon(Icons.Rounded.AutoStories, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(52.dp))
+                Text("Nothing read yet", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text(
-                    if (video) "Shows and films you start or save wait here, with where you stopped." else "Manga and manhwa you start or save wait here, with the chapter you are on.",
+                    "Comics you start or save wait here, with the chapter you are on.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center
                 )
                 Spacer(Modifier.height(4.dp))
-                MainButton(if (video) "Find something to watch" else "Find something to read", onBrowse)
+                MainButton("Find something to read", onBrowse)
             }
         }
         return
     }
-    val first = cont.firstOrNull()
-    if (video && first != null) wide { PosterHero(first, coverStore, newBadgeCount = updates[first.item.key]?.newCount ?: 0, onClick = { onResume(first) }, onLongClick = { onMenu(first) }) }
-    val rest = if (video) cont.drop(1) else cont
-    if (rest.isNotEmpty()) {
-        wide { SectionTitle(if (video) "Keep watching" else "Keep reading") }
-        wide {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(rest, key = { it.item.key }) { p ->
-                    MediaTile(
-                        p.item, ratio, onClick = { onResume(p) }, onLongClick = { onMenu(p) }, width = if (video) 200.dp else 112.dp,
-                        line = p.partTitle.takeIf { it != "Play" && it != "Watch" && it != "Read" } ?: "Go on",
-                        progress = p.fraction.takeIf { video },
-                        coverStore = coverStore,
-                        newBadgeCount = updates[p.item.key]?.newCount ?: 0
-                    )
-                }
-            }
-        }
-    }
+    keepGoing(video, ratio, cont, updates, coverStore, onResume, onMenu)
+    // Saved but not started: the newest one still gets the big poster, so the page never looks bare.
+    val next = if (video && cont.isEmpty()) saved.firstOrNull() else null
+    if (next != null) wide { PosterHero(next, "Saved", "Watch", 0f, coverStore, newBadgeCount = updates[next.key]?.newCount ?: 0, onClick = { onOpenItem(next) }) }
     if (kept.isNotEmpty()) wide {
         val open = kept.count { it.isOpen }
         val failed = kept.count { it.state == MediaDownload.State.FAILED }
@@ -475,7 +616,7 @@ private fun LazyGridScope.libraryPage(
             )
         }
     }
-    if (saved.isNotEmpty()) {
+    if (saved.size > (if (next != null) 1 else 0)) {
         wide { SectionTitle("Saved") }
         val keys = kept.mapTo(HashSet()) { it.item.key }
         val started = progress.mapTo(HashSet()) { it.item.key }
@@ -493,7 +634,7 @@ private fun LazyGridScope.libraryPage(
                 }
             }
         }
-        val shown = if (saved.size > FILTER_FROM) saved.filter { on(shelf, it) } else saved
+        val shown = if (saved.size > FILTER_FROM) saved.filter { on(shelf, it) } else saved.filter { it != next }
         if (shown.isEmpty()) wide { HelpText("Nothing here right now.") }
         items(shown, key = { "saved " + it.key }) { item ->
             val p = progress.firstOrNull { it.item.key == item.key }
@@ -522,21 +663,30 @@ private enum class Shelf {
 /** A handful needs no filter. */
 private const val FILTER_FROM = 6
 
-/** The show you were last on, as a big poster with its play button. */
+/** One title as a big poster with its play button. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PosterHero(p: MediaProgress, coverStore: MediaCoverStore, newBadgeCount: Int = 0, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
+private fun PosterHero(
+    item: MediaItem,
+    label: String,
+    button: String,
+    fraction: Float,
+    coverStore: MediaCoverStore,
+    newBadgeCount: Int = 0,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null
+) {
     val context = LocalContext.current
-    val savedFile = coverStore.localFile(p.item.key)
-    val model: Any? = remember(savedFile, p.item.cover) {
+    val savedFile = coverStore.localFile(item.key)
+    val model: Any? = remember(savedFile, item.cover) {
         when {
             savedFile != null -> savedFile
-            p.item.cover.startsWith("/") -> File(p.item.cover)
-            p.item.cover.isNotBlank() -> p.item.cover
+            item.cover.startsWith("/") -> File(item.cover)
+            item.cover.isNotBlank() -> item.cover
             else -> null
         }
     }
-    val req = remember(model, p.item.key) {
+    val req = remember(model, item.key) {
         if (model == null) null
         else {
             val builder = ImageRequest.Builder(context)
@@ -562,7 +712,7 @@ private fun PosterHero(p: MediaProgress, coverStore: MediaCoverStore, newBadgeCo
                 onSuccess = { state ->
                     if (model is String && savedFile == null) {
                         (state.result.drawable as? BitmapDrawable)?.bitmap?.let { bmp ->
-                            coverStore.saveFromBitmap(p.item.key, bmp)
+                            coverStore.saveFromBitmap(item.key, bmp)
                         }
                     }
                 }
@@ -585,19 +735,13 @@ private fun PosterHero(p: MediaProgress, coverStore: MediaCoverStore, newBadgeCo
             }
         }
         Column(Modifier.align(Alignment.BottomStart).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Keep watching", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-            Text(p.item.title, style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+            Text(item.title, style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Surface(onClick = onClick, color = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary, shape = RoundedCornerShape(12.dp)) {
-                    Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text(p.partTitle.takeIf { it != "Play" && it != "Watch" } ?: "Play", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1)
-                    }
-                }
-                if (p.fraction > 0f) {
+                PlayButton(button, onClick)
+                if (fraction > 0f) {
                     Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x55FFFFFF))) {
-                        Box(Modifier.fillMaxWidth(p.fraction).height(4.dp).background(MaterialTheme.colorScheme.primary))
+                        Box(Modifier.fillMaxWidth(fraction).height(4.dp).background(MaterialTheme.colorScheme.primary))
                     }
                 }
             }
@@ -660,11 +804,12 @@ private fun LazyGridScope.searchResults(
             HelpText("${hits.size} of $asked sources answered")
         }
     }
-    section.kinds.forEach { kind ->
-        val found = hits.filter { it.source.mediaKind == kind && it.items.isNotEmpty() }
-        val siteRows = sites.filter { it.mediaKind == kind && center.siteSearch(it, words) != null }
+    section.kinds.groupBy { it.group }.forEach { (name, kinds) ->
+        val kind = kinds[0]
+        val found = hits.filter { it.source.mediaKind in kinds && it.items.isNotEmpty() }
+        val siteRows = sites.filter { it.mediaKind in kinds && center.siteSearch(it, words) != null }
         if (found.isEmpty() && siteRows.isEmpty()) return@forEach
-        wide { SectionTitle(kind.label) }
+        if (section.isVideo) wide { SectionTitle(name) }
         found.forEach { hit ->
             wide { Text(hit.source.name, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             wide {

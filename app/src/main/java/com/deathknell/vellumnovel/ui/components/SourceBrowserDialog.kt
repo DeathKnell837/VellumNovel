@@ -3,7 +3,6 @@ package com.deathknell.vellumnovel.ui.components
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.webkit.CookieManager
-import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -82,7 +81,23 @@ internal fun SourceBrowserPage(url: String, sourceName: String, onDone: () -> Un
     var web by remember { mutableStateOf<WebView?>(null) }
     // The site's normal page is there: no human check on it, and no error.
     var normal by remember { mutableStateOf(false) }
-    val openedSites = (LocalContext.current.applicationContext as? VellumApplication)?.container?.httpClient?.openedSites
+    val container = (LocalContext.current.applicationContext as? VellumApplication)?.container
+    val openedSites = container?.httpClient?.openedSites
+    val guard = remember(url) { SafePages(url) }
+    // Another site that the page wants to go to.
+    var leaving by remember(url) { mutableStateOf<String?>(null) }
+    // Where the site really opened, when that is another one than its source says.
+    var moved by remember(url) { mutableStateOf<String?>(null) }
+    val home = remember(sourceName, url) {
+        runCatching { container?.sourceRegistry?.sourcesFlow?.value?.firstOrNull { it.meta.displayName == sourceName }?.meta?.webUrl }.getOrNull()?.ifBlank { null } ?: url
+    }
+    fun wants(to: String) {
+        when (guard.step(to)) {
+            SafePages.Step.GO -> web?.loadUrl(to)
+            SafePages.Step.ASK -> leaving = to
+            SafePages.Step.STOP -> Unit
+        }
+    }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -127,6 +142,9 @@ internal fun SourceBrowserPage(url: String, sourceName: String, onDone: () -> Un
                 if (progress in 1..99) LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
             }
 
+            moved?.let { HelpText(it, Modifier.padding(horizontal = Dimens.Page, vertical = 8.dp)) }
+            leaving?.let { to -> LeaveBar(to, onOpen = { leaving = null; guard.allow(to); web?.loadUrl(to) }, onStay = { leaving = null }) }
+
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
@@ -139,12 +157,13 @@ internal fun SourceBrowserPage(url: String, sourceName: String, onDone: () -> Un
                             settings.loadWithOverviewMode = true
                             settings.builtInZoomControls = true
                             settings.displayZoomControls = false
+                            SafePages.lockDown(this)
                             settings.userAgentString?.takeIf { it.isNotBlank() }?.let { ResilientHttpClient.runtimeUserAgent = it }
                             CookieManager.getInstance().let {
                                 it.setAcceptCookie(true)
                                 it.setAcceptThirdPartyCookies(this, true)
                             }
-                            webChromeClient = object : WebChromeClient() {
+                            webChromeClient = object : SafePages.Chrome(::wants) {
                                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
                                     progress = newProgress
                                 }
@@ -162,7 +181,10 @@ internal fun SourceBrowserPage(url: String, sourceName: String, onDone: () -> Un
                                 override fun onPageFinished(view: WebView?, finishedUrl: String?) {
                                     runCatching { CookieManager.getInstance().flush() }
                                     val at = finishedUrl?.toHttpUrlOrNull() ?: return
-                                    if (refused || failed) return
+                                    if (failed) return
+                                    if (moved == null) moved = SafePages.movedLine(sourceName.ifBlank { "This source" }, home, at.toString())
+                                    guard.landedOn(at.toString())
+                                    if (refused) return
                                     view?.evaluateJavascript(OpenedSites.IS_CHECK_JS) { check ->
                                         if (check != "false") return@evaluateJavascript
                                         normal = true
@@ -179,8 +201,14 @@ internal fun SourceBrowserPage(url: String, sourceName: String, onDone: () -> Un
                                 }
 
                                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                                    val scheme = request?.url?.scheme?.lowercase()
-                                    return scheme != "http" && scheme != "https"
+                                    val to = request?.url?.toString().orEmpty()
+                                    // What is inside the page's own frames stays there. Only whole pages can lead away.
+                                    if (request?.isForMainFrame != true) return SafePages.siteOf(to) == null
+                                    return when (guard.step(to)) {
+                                        SafePages.Step.GO -> false
+                                        SafePages.Step.ASK -> { leaving = to; true }
+                                        SafePages.Step.STOP -> true
+                                    }
                                 }
                             }
                             loadUrl(url)
@@ -209,7 +237,7 @@ internal fun SourceBrowserPage(url: String, sourceName: String, onDone: () -> Un
                 ) {
                     Text(
                         if (normal) "The site let you in. If it asks something first, answer it. Then tap Done, and the app goes on from here."
-                        else "If the site asks, show that you're human. Once its normal page is there, tap Done.",
+                        else "If the site asks, show that you're human. Once its normal page is there, tap Done. Ads may tell you to tap Allow. You never need to.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
