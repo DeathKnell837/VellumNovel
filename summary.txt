@@ -1,0 +1,77 @@
+== compile: ./gradlew compileDebugKotlin compileDebugUnitTestKotlin --continue --stacktrace
+OK   compile
+== tests: ./gradlew testDebugUnitTest -Dvellum.captureScreenshots=true --continue
+OK   tests
+== preview: ./gradlew assemblePreview
+OK   preview
+AppUpdatesPicturesTest 6 fail 0 skip 0 7.566s
+AutoFixEngineTest 25 fail 0 skip 0 1.7s
+BackupPhoneTest 6 fail 0 skip 0 8.374s
+BookDeleterPhoneTest 3 fail 0 skip 0 0.603s
+BookTagsTest 4 fail 0 skip 0 0.008s
+BulkMoverPicturesTest 12 fail 0 skip 0 7.009s
+CareLogicTest 12 fail 0 skip 0 0.053s
+CarePicturesTest 12 fail 0 skip 0 8.793s
+ChapterAutoSplitterTest 2 fail 0 skip 0 0.011s
+ChapterMatcherTest 7 fail 0 skip 0 0.065s
+ChapterMergeTest 8 fail 0 skip 0 0.007s
+CleanupPhoneTest 5 fail 0 skip 0 0.259s
+ContentClassifierTest 17 fail 0 skip 0 0.24s
+ContentPicturesTest 5 fail 0 skip 0 5.115s
+ContentRatingPhoneTest 8 fail 0 skip 0 14.854s
+DirectStorageScannerTest 1 fail 0 skip 0 0.005s
+DiscoverPicturesTest 26 fail 0 skip 0 11.695s
+DiscoverRepositoryTest 18 fail 0 skip 0 1.469s
+EpubReadingTest 6 fail 0 skip 0 6.252s
+EpubRoundTripTest 5 fail 0 skip 0 0.483s
+ExtensionEngineTest 8 fail 0 skip 0 1.024s
+ImportLogicTest 6 fail 0 skip 0 0.009s
+ImportPhoneTest 2 fail 0 skip 0 0.24s
+KeptSetupPhoneTest 1 fail 0 skip 0 0.728s
+KindFinderTest 7 fail 0 skip 0 0.005s
+LibraryCleanupEngineTest 4 fail 0 skip 0 0.02s
+LibraryModelTest 6 fail 0 skip 0 0.008s
+LibraryPicturesTest 14 fail 0 skip 0 19.996s
+LibrarySyncPhoneTest 8 fail 0 skip 0 7.275s
+ManyPluginsPicturesTest 4 fail 0 skip 0 3.211s
+ManyPluginsTest 9 fail 0 skip 0 4.723s
+MediaLivePicturesTest 4 fail 0 skip 0 65.0s
+MediaPicturesTest 13 fail 0 skip 0 7.076s
+MediaPluginTest 5 fail 0 skip 0 1.017s
+MediaUpdatesAndCoversTest 3 fail 0 skip 0 0.061s
+MoveBookPhoneTest 7 fail 0 skip 0 0.711s
+NewSourcesTest 3 fail 0 skip 0 0.017s
+NovelPageModelTest 9 fail 0 skip 0 0.006s
+NovelPicturesTest 5 fail 0 skip 0 6.636s
+NsfwKindsPhoneTest 5 fail 0 skip 0 6.893s
+OpenedSitesTest 7 fail 0 skip 0 0.039s
+PagesPhoneTest 3 fail 0 skip 0 0.095s
+PagesPicturesTest 6 fail 0 skip 0 7.307s
+PagesTest 9 fail 0 skip 0 0.006s
+PluginBoxTest 17 fail 0 skip 0 14.402s
+PluginFilesTest 13 fail 0 skip 0 1.275s
+PluginLiveCheck 1 fail 0 skip 1 0.006s
+PluginPicturesTest 5 fail 0 skip 0 2.439s
+PluginScreensTest 3 fail 0 skip 0 0.218s
+PluginSourceTest 6 fail 0 skip 0 4.302s
+QuickNovelMigrationTest 5 fail 0 skip 0 0.006s
+ReadTitleMatcherTest 8 fail 0 skip 0 0.008s
+RecentModelTest 3 fail 0 skip 0 0.002s
+RedesignPicturesTest 3 fail 0 skip 0 4.66s
+ShellPicturesTest 2 fail 0 skip 0 0.698s
+SourceDiscoverTest 5 fail 0 skip 0 0.058s
+SourceMigrationTest 2 fail 0 skip 0 0.002s
+SourceParsersTest 6 fail 0 skip 0 0.032s
+SourceStatusTest 2 fail 0 skip 0 0.001s
+SourceTrialTest 6 fail 0 skip 0 1.517s
+SourcesPicturesTest 8 fail 0 skip 0 3.723s
+TasteEngineTest 12 fail 0 skip 0 0.004s
+TitleCleanerTest 3 fail 0 skip 0 0.002s
+UpgradeFrom241PhoneTest 1 fail 0 skip 0 0.176s
+WatchCatalogTest 3 fail 0 skip 0 0.004s
+WebNovelPhonePagesTest 3 fail 0 skip 0 0.015s
+ReadAloudPlayerTest 5 fail 0 skip 0 0.006s
+ReaderPicturesTest 12 fail 0 skip 0 11.829s
+ReaderTextTest 18 fail 0 skip 0 0.007s
+ReaderWordsTest 5 fail 0 skip 0 0.013s
+TOTAL 493 failed 0 skipped 1
