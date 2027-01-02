@@ -1,0 +1,123 @@
+== compile: ./gradlew compileDebugKotlin compileDebugUnitTestKotlin --continue --stacktrace
+OK   compile
+== tests: ./gradlew testDebugUnitTest -Dvellum.captureScreenshots=true --continue
+FAIL tests
+BulkMoverPicturesTest > fromTheLibraryMenu FAILED
+    java.lang.IllegalStateException at BulkMoverPicturesTest.kt:214
+CarePicturesTest > storage FAILED
+    java.lang.IllegalStateException at CarePicturesTest.kt:151
+> Task :app:testDebugUnitTest FAILED
+* What went wrong:
+BUILD FAILED in 4m 50s
+== preview: ./gradlew assemblePreview
+OK   preview
+AppUpdatesPicturesTest 6 fail 0 skip 0 7.177s
+AutoFixEngineTest 25 fail 0 skip 0 1.648s
+BackupPhoneTest 6 fail 0 skip 0 7.428s
+BookDeleterPhoneTest 3 fail 0 skip 0 0.589s
+BookTagsTest 4 fail 0 skip 0 0.005s
+BulkMoverPicturesTest 12 fail 1 skip 0 31.33s
+  FAILED fromTheLibraryMenu java.lang.IllegalStateException: Never saw the text 'Select all'
+	at com.deathknell.vellumnovel.PictureTestBase.waitForText(PictureTestBase.kt:110)
+	at com.deathknell.vellumnovel.PictureTestBase.waitForText$default(PictureTestBase.kt:100)
+	at com.deathknell.vellumnovel.BulkMoverPicturesTest.fromTheLibraryMenu(BulkMoverPicturesTest.kt:214)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:26)
+	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+	at org.junit.rules.ExternalResource$1.evaluate(ExternalResource.java:54)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule$apply$1$evaluate$1.invoke(AndroidComposeTestRule.android.kt:272)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule$apply$1$evaluate$1.invoke(AndroidComposeTestRule.android.kt:271)
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.withDisposableContent(ComposeUiTest.android.kt:505)
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$runTest$1$1$1$1$1$1.invoke(ComposeUiTest.android.kt:333)
+	at androidx.
+CareLogicTest 12 fail 0 skip 0 0.076s
+CarePicturesTest 12 fail 1 skip 0 32.651s
+  FAILED storage java.lang.IllegalStateException: Never saw the text 'used by VellumNovel'
+	at com.deathknell.vellumnovel.PictureTestBase.waitForText(PictureTestBase.kt:110)
+	at com.deathknell.vellumnovel.PictureTestBase.waitForText$default(PictureTestBase.kt:100)
+	at com.deathknell.vellumnovel.CarePicturesTest.storage(CarePicturesTest.kt:151)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.internal.runners.statements.RunBefores.evaluate(RunBefores.java:26)
+	at org.junit.rules.ExternalResource$1.evaluate(ExternalResource.java:54)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule$apply$1$evaluate$1.invoke(AndroidComposeTestRule.android.kt:272)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule$apply$1$evaluate$1.invoke(AndroidComposeTestRule.android.kt:271)
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.withDisposableContent(ComposeUiTest.android.kt:505)
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$runTest$1$1$1$1$1$1.invoke(ComposeUiTest.android.kt:333)
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment.withComposeIdlingResource(ComposeUiTest.andr
+ChapterAutoSplitterTest 2 fail 0 skip 0 0.009s
+ChapterMatcherTest 7 fail 0 skip 0 0.054s
+ChapterMergeTest 8 fail 0 skip 0 0.008s
+CleanupPhoneTest 5 fail 0 skip 0 0.268s
+ContentClassifierTest 17 fail 0 skip 0 0.141s
+ContentPicturesTest 5 fail 0 skip 0 5.027s
+ContentRatingPhoneTest 8 fail 0 skip 0 14.126s
+DirectStorageScannerTest 1 fail 0 skip 0 0.005s
+DiscoverPicturesTest 26 fail 0 skip 0 11.672s
+DiscoverRepositoryTest 18 fail 0 skip 0 1.573s
+EpubReadingTest 6 fail 0 skip 0 5.486s
+EpubRoundTripTest 5 fail 0 skip 0 0.46s
+ExtensionEngineTest 8 fail 0 skip 0 0.993s
+ImportLogicTest 6 fail 0 skip 0 0.01s
+ImportPhoneTest 2 fail 0 skip 0 0.24s
+KeptSetupPhoneTest 1 fail 0 skip 0 0.609s
+KindFinderTest 7 fail 0 skip 0 0.004s
+LibraryCleanupEngineTest 4 fail 0 skip 0 0.013s
+LibraryModelTest 6 fail 0 skip 0 0.007s
+LibraryPicturesTest 14 fail 0 skip 0 19.0s
+LibrarySyncPhoneTest 8 fail 0 skip 0 7.297s
+ManyPluginsPicturesTest 4 fail 0 skip 0 2.982s
+ManyPluginsTest 9 fail 0 skip 0 4.502s
+MediaLivePicturesTest 3 fail 0 skip 0 61.155s
+MediaPicturesTest 12 fail 0 skip 0 6.127s
+MediaPluginTest 2 fail 0 skip 0 0.365s
+MediaUpdatesAndCoversTest 3 fail 0 skip 0 0.078s
+MoveBookPhoneTest 7 fail 0 skip 0 0.634s
+NewSourcesTest 3 fail 0 skip 0 0.015s
+NovelPageModelTest 9 fail 0 skip 0 0.007s
+NovelPicturesTest 5 fail 0 skip 0 6.525s
+NsfwKindsPhoneTest 5 fail 0 skip 0 6.916s
+OpenedSitesTest 7 fail 0 skip 0 0.042s
+PagesPhoneTest 3 fail 0 skip 0 0.085s
+PagesPicturesTest 6 fail 0 skip 0 6.911s
+PagesTest 9 fail 0 skip 0 0.007s
+PluginBoxTest 17 fail 0 skip 0 13.449s
+PluginFilesTest 13 fail 0 skip 0 0.844s
+PluginLiveCheck 1 fail 0 skip 1 0.002s
+PluginPicturesTest 5 fail 0 skip 0 2.367s
+PluginScreensTest 3 fail 0 skip 0 0.168s
+PluginSourceTest 6 fail 0 skip 0 3.761s
+QuickNovelMigrationTest 5 fail 0 skip 0 0.005s
+ReadTitleMatcherTest 8 fail 0 skip 0 0.009s
+RecentModelTest 3 fail 0 skip 0 0.003s
+RedesignPicturesTest 3 fail 0 skip 0 4.556s
+ShellPicturesTest 2 fail 0 skip 0 0.623s
+SourceDiscoverTest 5 fail 0 skip 0 0.046s
+SourceMigrationTest 2 fail 0 skip 0 0.002s
+SourceParsersTest 6 fail 0 skip 0 0.025s
+SourceStatusTest 2 fail 0 skip 0 0.001s
+SourceTrialTest 6 fail 0 skip 0 1.502s
+SourcesPicturesTest 8 fail 0 skip 0 3.598s
+TasteEngineTest 12 fail 0 skip 0 0.003s
+TitleCleanerTest 3 fail 0 skip 0 0.002s
+UpgradeFrom241PhoneTest 1 fail 0 skip 0 0.146s
+WatchCatalogTest 3 fail 0 skip 0 0.003s
+WebNovelPhonePagesTest 3 fail 0 skip 0 0.007s
+ReadAloudPlayerTest 5 fail 0 skip 0 0.007s
+ReaderPicturesTest 12 fail 0 skip 0 11.542s
+ReaderTextTest 18 fail 0 skip 0 0.015s
+ReaderWordsTest 5 fail 0 skip 0 0.026s
+TOTAL 488 failed 2 skipped 1

@@ -1,0 +1,47 @@
+   picture light/low-res/en_Pepper-and-Carrot_by-David-Revoy_E01P00.jpg: 200, 41636 bytes, 1200x287
+peppercarrot: 1 items, first "Pepper&Carrot" (CC BY 4.0 ), 39 parts, 5 pages, first https://www.peppercarrot.com/0_sources/ep01_Potion-of-Flight/low-res/en_Pepper-and-Carrot_by-David-Revoy_E01P00.jpg
+   picture 2Fweird_tales_february_1938_0000.jp2/full/800,/0/default.jpg: 200, 242458 bytes, 801x1200
+archive-comics: 36 items, first "Horror Comics & Graphic Novels" (CC BY-NC-ND ), 1 parts, 132 pages, first https://iiif.archive.org/image/iiif/3/GraphicHorror%2Fweird_tales_february_1938_jp2.zip%2Fweird_tales_february_1938_jp2%2Fweird_tales_february_1938_0000.jp2/full/800,/0/default.jpg
+muse-asia: nothing (The site answered 503)
+gundam: nothing (The site answered 503)
+tropics: nothing (The site answered 503)
+tencent-animation: nothing (The site answered 503)
+   picture .jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo: 200, 45147 bytes, 500x281
+blender: 17 items, first "Big Buck Bunny 4K" (CC BY 3.0 2008), 1 parts, video https://upload.wikimedia.org/wikipedia/commons/transcoded/c/c0/Big_Buck_Bunny_4K.webm/Big_Buck_Bunny_4K.webm.480p.vp9.webm subtitles 0
+filmrise: nothing (The site answered 503)
+popcornflix: nothing (The site answered 503)
+maverick-movies: nothing (The site answered 503)
+   picture https://archive.org/services/img/ThePhantomoftheOpera: 200, 10139 bytes, 180x124
+archive-silent: 36 items, first "The Phantom of the Opera" (Public domain 1925), 1 parts, video https://archive.org/download/ThePhantomoftheOpera/Phantom_of_the_Opera_512kb.mp4 subtitles 0
+   picture https://archive.org/services/img/AboutBan1935: 200, 7280 bytes, 180x124
+prelinger: 36 items, first "About Bananas" (Public domain 1935), 2 parts, video https://archive.org/download/AboutBan1935/AboutBan1935.mp4 subtitles 1
+viddsee-yt: nothing (The site answered 503)
+   picture https://archive.org/services/img/house_on_haunted_hill_ipod: 200, 3129 bytes, 180x124
+pd-horror: 6 items, first "House on Haunted Hill" (Public domain 1959), 1 parts, video https://archive.org/download/house_on_haunted_hill_ipod/house_on_haunted_hill.mp4 subtitles 1
+   picture https://archive.org/services/img/ScarletStreet: 200, 9218 bytes, 180x124
+pd-noir: 4 items, first "Scarlet Street" (Public domain 1945), 1 parts, video https://archive.org/download/ScarletStreet/Scarlet_Street.mp4 subtitles 1
+=== vellum-sources repo: Vellum Sources (24 sources) ===
+site vs-mangaplus-creators (https://mangaplus-creators.jp/): 200 ok=true
+site vs-mangaplus (https://mangaplus.shueisha.co.jp/updates): 200 ok=true
+site vs-namicomi (https://namicomi.com/en): 200 ok=true
+site vs-globalcomix (https://globalcomix.com/): 200 ok=true
+native vs-peppercarrot: items=1 parts=39 opened=true
+native vs-archive-comics: items=36 parts=1 opened=true
+site vs-webtoon-canvas (https://www.webtoons.com/en/canvas): 200 ok=true
+site vs-webtoon-originals (https://www.webtoons.com/en/originals): 200 ok=true
+site vs-tapas-free (https://tapas.io/comics?b=FREE): 200 ok=true
+site vs-voyceme (https://www.voyce.me/): 200 ok=true
+site vs-comicfury (https://comicfury.com/): 200 ok=true
+site vs-bilibili-anime (https://www.bilibili.tv/en/anime): 200 ok=true
+site vs-wetv-anime (https://wetv.vip/en): 200 ok=true
+site vs-youku-anime (https://www.youku.tv/): 200 ok=true
+site vs-plex-anime (https://watch.plex.tv/category/anime): 200 ok=true
+native vs-archive-animation: items=36 parts=2 opened=true
+site vs-plex-movies (https://watch.plex.tv/): 200 ok=true
+site vs-viddsee (https://www.viddsee.com/): 200 ok=true
+site vs-shortoftheweek (https://www.shortoftheweek.com/): 200 ok=true
+site vs-nfb (https://www.nfb.ca/): 200 ok=true
+site vs-documentaryheaven (https://documentaryheaven.com/): 200 ok=true
+site vs-openculture-movies (https://www.openculture.com/freemoviesonline): 200 ok=true
+native vs-blender-movies: items=17 parts=1 opened=true
+native vs-archive-classic-films: items=36 parts=1 opened=true

@@ -1,0 +1,141 @@
+== pages
+200 https://mangaplus.shueisha.co.jp/updates https://mangaplus.shueisha.co.jp/updates
+200 https://comikey.com/ https://comikey.com/
+200 https://global.manga-up.com/ https://global.manga-up.com/
+200 https://comics.inkr.com/ https://comics.inkr.com/
+200 https://www.omoi.com/ https://omoi.com/
+200 https://www.omoi.com/ https://www.omoi.com/
+200 https://mangaplaza.com/ https://mangaplaza.com/
+403 https://bookwalker.com/migration/ https://global.bookwalker.jp/
+200 https://globalcomix.com/ https://globalcomix.com/
+200 https://m.webtoons.com/en/originals?webtoon-platform-redirect=true https://www.webtoons.com/en/originals
+200 https://m.webtoons.com/en/canvas?webtoon-platform-redirect=true https://www.webtoons.com/en/canvas
+200 https://m.tapas.io/ https://tapas.io/
+200 https://www.tappytoon.com/en/comics/discover https://www.tappytoon.com/en
+200 https://www.lezhinus.com/en https://www.lezhinus.com/en
+200 https://m.comic.naver.com/index https://comic.naver.com/webtoon
+200 https://pocketcomics.com/ https://www.pocketcomics.com/
+200 https://page.kakao.com/ https://page.kakao.com/
+200 https://www.bilibili.tv/en/anime https://www.bilibili.tv/en/anime
+200 https://www.crunchyroll.com/ https://www.crunchyroll.com/
+200 https://www.nfb.ca/ https://www.nfb.ca/
+200 https://www.viddsee.com/ https://www.viddsee.com/
+200 https://watch.plex.tv/ https://watch.plex.tv/
+200 https://www.iq.com/ https://www.iq.com/
+200 https://www.viu.com/ott/no-service/ https://www.viu.com/ott/ph/en
+200 https://www.peppercarrot.com/en/ https://www.peppercarrot.com/en/
+== youtube handles
+MuseAsia  <title>YouTube 
+MusePhilippines  <title>YouTube 
+MusePH  <title>YouTube 
+AniOneAsia  <title>YouTube 
+GUNDAMINFO  <title>YouTube 
+gundaminfo  <title>YouTube 
+TMSAnimeChannel  <title>404 Not Found 
+TMSAnime  <title>404 Not Found 
+animepoweredbyremow  <title>404 Not Found 
+REMOW  <title>YouTube 
+bilibiliglobal  <title>404 Not Found 
+TencentVideoAnimation  <title>YouTube 
+RegalEntertainment  <title>YouTube 
+RegalFilms  <title>404 Not Found 
+StarCinema  <title>404 Not Found 
+VivaFilms  <title>YouTube 
+FilmRiseMovies  <title>YouTube 
+Viddsee  <title>YouTube 
+== archive search (only public domain or Creative Commons)
+-- collection:(feature_films) AND mediatype:movies
+
+-- collection:(animationandcartoons) AND mediatype:movies
+
+-- mediatype:texts AND (subject:manga OR collection:comics OR subject:comics)
+
+-- mediatype:movies AND (subject:"blender open movie" OR creator:"Blender Foundation")
+
+== archive metadata and pages for the first comic
+comic Danger014
+{"alternate_locations":{"servers":[{"server":"dn760001.eu.archive.org","dir":"/0/items/Danger014"},{"server":"dn790008.ca.archive.org","dir":"/0/items/Danger014"}],"workable":[{"server":"dn760001.eu.archive.org","dir":"/0/items/Danger014"},{"server":"dn790008.ca.archive.org","dir":"/0/items/Danger014"}]},"created":1798864274,"d1":"ia601608.us.archive.org","d2":"ia801608.us.archive.org","dir":"/14/items/Danger014","files":[{"name":"Danger014_archive.torrent","source":"metadata","btih":"763c495991a8f3efa00c8d86d7f62ea0c9aef35a","mtime":"1766200321","size":"6290","md5":"dce789124b5b0e26768faf244e030c72","crc32":"37e2a163","sha1":"ae603bccafd66031d2520b26cf742dab7c57fa0b","format":"Archive BitTorrent"},{"name":"Danger014_files.xml","source":"original","format":"Metadata","md5":"c78dc39a0e40f7768587da42747c59ba","summation":"md5"},{"name":"Danger014_meta.sqlite","source":"original","mtime":"1467504587","size":"8192","format":"Metadata","md5":"8deb1c02d3257b83c760b74eced60f26","crc32":"d720faa1","sha1":"076c798b39edbbec3e190a09ac958c4d5361b323"},{"name":"Danger014_meta.xml","source":"original","format":"Metadata","mtime":"1766200319","size":"892","md5":"f800c5dd04d95adb2aacd64d386883d7",
+{"@context":"http://iiif.io/api/presentation/3/context.json","behavior":["paged"],"homepage":[{"format":"text/html","id":"https://archive.org/details/Danger014","label":{"en":["Item Page on Internet Archive"]},"type":"Text"}],"id":"https://iiif.archive.org/iiif/Danger014/manifest.json","items":[{"annotations":[{"id":"https://iiif.archive.org/iiif/3/annotations/Danger014/Danger_014_Charlton_Oct_1955_36p_c2c_djvu.xml/1.json","type":"AnnotationPage"}],"height":1895,"id":"https://iiif.archive.org/iiif/Danger014$0/canvas","items":[{"id":"https://iiif.archive.org/iiif/Danger014/annotationPage/0","items":[{"body":{"format":"image/jpeg","id":"https://iiif.archive.org/image/iiif/3/Danger014%2FDanger_014_Charlton_Oct_1955_36p_c2c_jp2.zip%2FDanger_014_Charlton_Oct_1955_36p_c2c_jp2%2FDanger_014_Charlton_Oct_1955_36p_c2c_0000.jp2/full/max/0/default.jpg","service":[{"id":"https://iiif.archive.org/image/iiif/3/Danger014%2FDanger_014_Charlton_Oct_1955_36p_c2c_jp2.zip%2FDanger_014_Charlton_Oct_1955_36p_c2c_jp2%2FDanger_014_Charlton_Oct_1955_36p_c2c_0000.jp2","profile":"level2","type":"ImageService3"}],"type":"Image"},"id":"https://iiif.archive.org/iiif/Danger014/annotation/0","motivation":"painting","target":"https://iiif.archive.org/iiif/Danger014$0/canvas","type":"Annotation"}],"type":"AnnotationPage"}],"label":{"none":["0"]},"type":"Canvas","width":1280},{"annotations":[{"id":"https://iiif.archive.org/iiif/3/annotations/Danger014/Danger_014_Charlton_Oct_1955_36p_c2c_djvu.xml/2.json","type"
+200 https://ia601608.us.archive.org/BookReader/BookReaderImages.php?id=Danger014&itemPath=%2F14%2Fitems%2FDanger014&server=ia601608.us.archive.org&page=n1_w720.jpg https://archive.org/download/Danger014/page/n1_w720.jpg
+200 https://ia801608.us.archive.org/BookReader/BookReaderImages.php?id=Danger014&itemPath=%2F14%2Fitems%2FDanger014&server=ia801608.us.archive.org&page=n1.jpg https://archive.org/download/Danger014/page/n1.jpg
+== blender
+-- https://download.blender.org/demo/movies/
+href="Blender_reel_2013.mov"
+href="Cycles_Demoreel_2015.mov"
+href="mancandy_lscm.mov"
+href="seamcut_blender242.mov"
+-- https://download.blender.org/peach/bigbuckbunny_movies/
+-- https://download.blender.org/durian/movies/
+-- https://download.blender.org/mango/
+-- https://studio.blender.org/films/
+== pepper and carrot
+200 https://www.peppercarrot.com/0_sources/episodes.json https://www.peppercarrot.com/0_sources/episodes.json
+[
+    {
+        "name": "ep01_Potion-of-Flight",
+        "total_pages": 4,
+        "translated_languages": [
+            "ar",
+            "at",
+            "bn",
+            "br",
+            "ca",
+            "cn",
+            "cs",
+            "da",
+            "de",
+            "el",
+            "en",
+            "eo",
+            "es",
+            "fa",
+            "fi",
+            "fr",
+            "ga",
+            "gb",
+            "gd",
+            "go",
+            "he",
+            "hg",
+            "hi",
+            "hr",
+            "hu",
+            "id",
+            "ie",
+     
+200 https://www.peppercarrot.com/0_sources/episodes-v1.json https://www.peppercarrot.com/0_sources/episodes-v1.json
+[
+    {
+        "name": "ep01_Potion-of-Flight",
+        "pages": {
+            "1": "Pepper-and-Carrot_by-David-Revoy_E01P01.jpg",
+            "2": "Pepper-and-Carrot_by-David-Revoy_E01P02.jpg",
+            "3": "Pepper-and-Carrot_by-David-Revoy_E01P03.jpg",
+            "cover": "Pepper-and-Carrot_by-David-Revoy_E01.jpg",
+            "credits": "Pepper-and-Carrot_by-David-Revoy_E01P04.jpg",
+            "title": "Pepper-and-Carrot_by-David-Revoy_E01P00.jpg"
+        },
+        "total_pages": 4,
+        "translated_languages": [
+            "ar",
+            "at",
+            "bn",
+            "
+200 https://www.peppercarrot.com/en/webcomics/peppercarrot.html https://www.peppercarrot.com/en/webcomics/peppercarrot.html
+<!DOCTYPE html>
+<html lang="en">
+<!--
+       /|_____|\     ____________________________________________________________
+      /  ' ' '  \    |                                                          |
+     < ( .  . )  >   |  Oh? You read my code? Welcome!                          |
+      <   °◡    >   <   Full sources on framagit.org/peppercarrot/website-2021  |
+        '''|  \      |__________________________________________________________|
+
+ Version:202604i
+-->
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, user-scalable=yes, initial-scale=1.0" />
+== youtube feed and embed
+503 https://www.youtube.com/feeds/videos.xml?channel_id=UC_x5XG1OV2P6uZZ5FSM9Ttw https://www.youtube.com/feeds/videos.xml?channel_id=UC_x5XG1OV2P6uZZ5FSM9Ttw
+done
