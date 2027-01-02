@@ -105,7 +105,7 @@ fun MediaDownloadsScreen(
                         RowDivider()
                         PartRow(
                             if (d.part.title in WHOLE) d.part.copy(title = if (tab.isVideo) "Whole film" else "Whole comic") else d.part, here = false, finished = false, download = d, mayKeep = false,
-                            onOpen = { onOpenItem(item) }, onMenu = { asking = d.part.title.takeIf { it !in WHOLE } ?: item.title to setOf(d.key) },
+                            onOpen = { onOpenItem(item) }, onMenu = { asking = (d.part.title.takeIf { it !in WHOLE } ?: item.title) to setOf(d.key) },
                             onDownload = { if (d.isOpen) center.downloads.pause(d.key) else if (d.state != MediaDownload.State.DONE) center.downloads.goOn(d.key) },
                             menuIcon = Icons.Rounded.DeleteOutline, menuLabel = "Delete ${d.part.title} from this phone"
                         )
