@@ -232,8 +232,8 @@ fun MediaScreen(
             }
         }
         if (on.isEmpty()) {
-            wide { Notice(title = "No ${kind?.label?.lowercase() ?: section.label.lowercase()} source is on", text = "Switch one on in the sources, or add a repo or plugin by link.") }
-            wide { MainButton("Open the sources", onOpenSources) }
+            wide { Notice(title = "No ${kind?.label?.lowercase() ?: section.label.lowercase()} plugins installed", text = "Open Plugin repos to install sources from Sora or Miru, or add your own repo by link.") }
+            wide { MainButton("Open plugin repos", onOpenSources) }
             return@LazyVerticalGrid
         }
         if (source != null && source.opensSiteOnly) {

@@ -217,9 +217,14 @@ private fun FilePlayer(
     onPlaying: (Boolean) -> Unit
 ) {
     val context = activity
-    val player = remember(video.url) {
+    val player = remember(video.url, video.headers) {
+        val ua = video.headers.entries.firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }?.value
+            ?: com.deathknell.vellumnovel.data.media.MEDIA_USER_AGENT
+        val extraHeaders = video.headers.filterKeys { !it.equals("User-Agent", ignoreCase = true) }
         val web = androidx.media3.datasource.DefaultHttpDataSource.Factory()
-            .setUserAgent(com.deathknell.vellumnovel.data.media.MEDIA_USER_AGENT).setAllowCrossProtocolRedirects(true)
+            .setUserAgent(ua)
+            .setAllowCrossProtocolRedirects(true)
+            .apply { if (extraHeaders.isNotEmpty()) setDefaultRequestProperties(extraHeaders) }
         ExoPlayer.Builder(context)
             .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(context, web)))
             .setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000).build().apply {
@@ -228,7 +233,9 @@ private fun FilePlayer(
                     .setMimeType(if (s.url.endsWith(".vtt", true)) MimeTypes.TEXT_VTT else MimeTypes.APPLICATION_SUBRIP)
                     .setLabel(s.label).setLanguage(s.lang.ifBlank { null }).build()
             }
-            setMediaItem(ExoItem.Builder().setUri(video.url).setSubtitleConfigurations(subs).build())
+            val itemBuilder = ExoItem.Builder().setUri(video.url).setSubtitleConfigurations(subs)
+            if (video.url.contains(".m3u8", ignoreCase = true)) itemBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
+            setMediaItem(itemBuilder.build())
             center.store.progressOf(item.key)?.takeIf { it.partId == part.id && it.position < it.length - 15_000 }?.let { seekTo(it.position) }
             prepare(); playWhenReady = true
         }

@@ -103,7 +103,13 @@ data class Subtitle(val url: String, val label: String, val lang: String = "")
 /** What opening a part gives. */
 sealed interface Playable {
     data class Pages(val urls: List<String>) : Playable
-    data class Video(val url: String, val subtitles: List<Subtitle> = emptyList(), val downloadable: Boolean = false, val fileName: String = "") : Playable
+    data class Video(
+        val url: String,
+        val subtitles: List<Subtitle> = emptyList(),
+        val downloadable: Boolean = false,
+        val fileName: String = "",
+        val headers: Map<String, String> = emptyMap()
+    ) : Playable
     data class YouTube(val videoId: String) : Playable
     data class Web(val url: String) : Playable
 }
