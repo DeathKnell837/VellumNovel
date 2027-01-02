@@ -101,9 +101,8 @@ class PluginPicturesTest : PictureTestBase() {
     fun onTheSourcesPage() {
         runBlocking { container.plugins.keepList(list) }
         show { SourcesScreen(container, {}, {}, {}, {}, online = { true }) }
-        waitForText("Built in")
+        reach("Add another repo")
         settle(1_000L)
-        waitForText("Add another repo")
         capture("sources_plugins")
         runBlocking { container.plugins.removeList(list.id) }
     }

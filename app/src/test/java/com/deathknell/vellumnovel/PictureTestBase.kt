@@ -129,6 +129,16 @@ abstract class PictureTestBase {
         settle()
     }
 
+    /** For a row further down the page that may still be on its way: looks from the top again until it is there. */
+    protected fun reach(text: String, timeoutMs: Long = 25_000L) {
+        val end = System.currentTimeMillis() + timeoutMs
+        do {
+            if (compose.onAllNodes(hasText(text, substring = true), useUnmergedTree = true).fetchSemanticsNodes().any { it.boundsInRoot.height > 0f && it.boundsInRoot.bottom < 1_450f }) return
+            scrollTo(text)
+        } while (System.currentTimeMillis() < end)
+        waitForText(text, 200L)
+    }
+
     /** Saves app/build/pictures/[name].png */
     protected fun capture(name: String) {
         settle(400L)

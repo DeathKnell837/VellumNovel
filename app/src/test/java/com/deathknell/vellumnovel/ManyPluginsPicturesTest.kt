@@ -68,7 +68,7 @@ class ManyPluginsPicturesTest : PictureTestBase() {
     fun pins() {
         runBlocking { container.preferencesStore.setSourcesPinned(setOf("royalroad"), true) }
         show { SourcesScreen(container, {}, {}, {}, {}, online = { true }) }
-        waitForText("Built in")
+        reach("Built in")
         capture("sources_pins_top")
         scrollTo("Pinned sources only")
         settle(1_000L)

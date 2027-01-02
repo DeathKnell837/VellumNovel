@@ -239,7 +239,7 @@ class MediaPicturesTest : PictureTestBase() {
     @Test
     fun sourcesPage() {
         show { SourcesScreen(container, {}, {}, {}, {}, online = { true }, start = Section.COMICS) }
-        waitForText("Add another repo")
+        reach("Add another repo")
         settle(600)
         capture("sources_comics")
         scrollTo("Show 18+ titles")
@@ -249,13 +249,14 @@ class MediaPicturesTest : PictureTestBase() {
         waitForText("Are you 18 or older?")
         compose.onNode(hasText("No")).performClick()
         show { SourcesScreen(container, {}, {}, {}, {}, online = { true }, start = Section.WATCH) }
-        waitForText("Add another repo")
+        reach("Add another repo")
         settle(600)
         capture("sources_watch")
         show { SourcesScreen(container, {}, {}, {}, {}, online = { true }) }
-        waitForText("Built in")
+        reach("Built in")
         settle(600)
         capture("sources_novels")
+        reach("Where Browse finds novels")
         compose.onNode(hasText("Watch")).performClick()
         waitForText("Where Watch finds its titles. Turn one off and what you saved stays.")
         val lists = container.mediaPlugins.lists.value

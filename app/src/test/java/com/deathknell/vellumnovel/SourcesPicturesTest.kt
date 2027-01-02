@@ -57,7 +57,7 @@ class SourcesPicturesTest : PictureTestBase() {
 
     private fun page(online: Boolean = true, theme: AppThemeMode = AppThemeMode.OBSIDIAN_INK) {
         show(themeMode = theme) { SourcesScreen(container, {}, {}, {}, {}, online = { online }, now = now) }
-        waitForText("Checked just now")
+        reach("Checked just now")
     }
 
     @Test
@@ -71,8 +71,9 @@ class SourcesPicturesTest : PictureTestBase() {
     fun wantsCheckWithAddedOnes() {
         seed(scribble = ResilientHttpClient.HEALTH_SITE_CHECK, mine = true)
         page()
-        waitForText("Scribble Hub wants")
+        reach("Scribble Hub wants")
         capture("sources_check")
+        reach("Check now")
         compose.onNodeWithText("Check now").performTouchInput { swipe(center, center.copy(y = center.y - 1_400f), 300L) }
         settle(1_500L)
         capture("sources_check_end")
@@ -89,7 +90,7 @@ class SourcesPicturesTest : PictureTestBase() {
     fun light() {
         seed(mine = true)
         page(theme = AppThemeMode.entries.first { "LIGHT" in it.name || "PAPER" in it.name || "SEPIA" in it.name })
-        waitForText("Added by you")
+        reach("Added by you")
         capture("sources_light")
     }
 
@@ -138,7 +139,7 @@ class SourcesPicturesTest : PictureTestBase() {
             dao.upsert(SourceHealthEntity("webnovel", "WebNovel", status = "DEGRADED", lastError = SourceTrial.MARK + "TEXT", lastCheckedAt = now - 60_000L))
         }
         page()
-        waitForText("Tracking only")
+        reach("Tracking only")
         capture("sources_tracking_row")
     }
 
