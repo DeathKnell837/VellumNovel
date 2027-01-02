@@ -118,6 +118,7 @@ class RecommendedTest {
         fun n(title: String, count: Int, media: Boolean, video: Boolean) = NewChapters(title, title, count, false, isMedia = media, isVideo = video)
         assertEquals("1 new episode", ChapterNotices.compose(listOf(n("Show", 1, true, true)), true)!!.text)
         assertEquals("2 shows have new episodes", ChapterNotices.compose(listOf(n("A", 1, true, true), n("B", 2, true, true)), true)!!.title)
+        assertEquals("18+ ones stay out of it", "1 new episode", ChapterNotices.compose(listOf(n("A", 1, true, true), n("B", 2, true, true).copy(isNsfw = true)), true)!!.text)
         assertEquals("2 titles have something new", ChapterNotices.compose(listOf(n("A", 1, false, false), n("B", 2, true, true)), true)!!.title)
     }
 }

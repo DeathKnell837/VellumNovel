@@ -79,6 +79,8 @@ class MediaDownloads(
     private val videos: (MediaItem) -> Call.Factory,
     private val onWork: (WorkText?) -> Unit = {},
     private val onEnded: (List<MediaDownload>) -> Unit = {},
+    /** What a notification calls it. Anyone may see the lock screen. */
+    private val nameOf: (MediaItem) -> String = { it.title },
     private val online: () -> Boolean = { ResilientHttpClient.looksOnline() != false },
     private val now: () -> Long = System::currentTimeMillis
 ) {
@@ -205,7 +207,7 @@ class MediaDownloads(
             }
             onWork(null)
             val all = synchronized(ended) { ended.toList().also { ended.clear() } }
-            if (all.isNotEmpty()) onEnded(all)
+            if (all.isNotEmpty()) onEnded(all.map { it.copy(item = it.item.copy(title = nameOf(it.item))) })
         }
     }
 
@@ -216,7 +218,7 @@ class MediaDownloads(
             d.isVideo -> "${d.done * 100 / d.total}%"
             else -> "${d.done} of ${d.total} pages"
         }
-        onWork(WorkText("Saving ${d.item.title}", listOfNotNull(d.part.title.takeIf { it !in PLAIN }, how, if (waiting > 0) "$waiting waiting" else null).joinToString(", "),
+        onWork(WorkText("Saving ${nameOf(d.item)}", listOfNotNull(d.part.title.takeIf { it !in PLAIN }, how, if (waiting > 0) "$waiting waiting" else null).joinToString(", "),
             if (d.total > 0) (d.done * 100 / d.total).toInt() else 0, if (d.total > 0) 100 else 0))
     }
 

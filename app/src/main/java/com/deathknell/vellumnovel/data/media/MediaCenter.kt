@@ -108,8 +108,10 @@ class MediaCenter(
     fun mayShow(item: MediaItem): Boolean {
         val settings = store.state.value.settings
         if (settings.showMature) return true
-        return sources.value.firstOrNull { it.info.id == item.sourceId }?.info?.mature != true
+        return !isMature(item)
     }
+
+    fun isMature(item: MediaItem): Boolean = sources.value.firstOrNull { it.info.id == item.sourceId }?.info?.mature == true
 
     fun setShowMature(on: Boolean) = store.settings { it.copy(showMature = on) }
 
@@ -398,7 +400,8 @@ class MediaCenter(
             open = { item, part -> fromSource(item, part) },
             pictures = ::coverCallFactory,
             videos = { item -> if (item.sourceId.startsWith(InstalledMediaPlugin.SOURCE_PREFIX)) pluginVideoClient else videoClient },
-            onWork = onWork, onEnded = onDownloadsEnded
+            onWork = onWork, onEnded = onDownloadsEnded,
+            nameOf = { if (isMature(it)) "a title" else it.title }
         ).also(::bringOver)
     }
 

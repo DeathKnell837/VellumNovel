@@ -161,7 +161,7 @@ class AppContainer(application: Application) {
         onCheckMedia = {
             media.newlyFound().map { (item, count) ->
                 com.deathknell.vellumnovel.data.work.NewChapters(
-                    item.key, item.title, count, isNsfw = false, isMedia = true, isVideo = com.deathknell.vellumnovel.data.media.MediaKind.of(item.kind)?.isVideo == true
+                    item.key, item.title, count, isNsfw = media.isMature(item), isMedia = true, isVideo = com.deathknell.vellumnovel.data.media.MediaKind.of(item.kind)?.isVideo == true
                 )
             }
         },
