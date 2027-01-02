@@ -154,8 +154,8 @@ class DiscoverRepository(
             if (fresh.isNotEmpty()) {
                 val at = if (only == null || savedPicks.savedAt == 0L) now() else savedPicks.savedAt
                 savedPicks = SavedList(key = wishesOf(taste), savedAt = at, turn = turn, found = _picks.value.found, pages = onIds.associateWith { 1 })
-                _picks.update { it.copy(savedAt = at) }
                 write(PICKS_FILE, savedPicks)
+                _picks.update { it.copy(savedAt = at) }
             }
         } finally {
             _picks.update { it.copy(loading = emptySet()) }
