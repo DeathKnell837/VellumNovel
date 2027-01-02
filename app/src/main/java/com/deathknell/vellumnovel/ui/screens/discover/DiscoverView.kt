@@ -199,7 +199,7 @@ private fun LazyListScope.foot(ui: DiscoverUi, offline: Boolean, hasTroubles: Bo
     when {
         ui.sites.isEmpty() -> item(key = "off", contentType = "state") {
             if (ui.way == Way.SITE) PlainState("${ui.text} is switched off", "Switch it on under Sources to see its novels.", "Open Sources", actions.onSources)
-            else PlainState("No sites are switched on", "Discover shows novels from the sites you switch on under Sources.", "Open Sources", actions.onSources)
+            else PlainState("No sites are switched on", "Browse shows novels from the sites you switch on under Sources.", "Open Sources", actions.onSources)
         }
         ui.loading.isNotEmpty() && empty -> items(4, key = { "wait_$it" }, contentType = { "wait" }) { WaitingCard() }
         ui.loading.isNotEmpty() && ui.way != null -> item(key = "looking", contentType = "foot") {

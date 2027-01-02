@@ -379,6 +379,30 @@ class DiscoverRepositoryTest {
         assertEquals("a pinned plugin has no picks", 2, picks.of(Pins(setOf("ext_js_x"), only = true)).found.size)
     }
 
+    /** What the reader saw in 2.5.1: a hundred sources on, and Popular asked four. */
+    @Test
+    fun popularAsksEveryAddedSourceAndTellsWhoFailed() {
+        val added = (1..120).map { i ->
+            if (i % 40 == 0) FakeSite("ext_js_$i", error = BrowserCheckRequiredException("https://s$i.example/", "Site $i"))
+            else FakeSite("ext_js_$i", mapOf(1 to (1..50).map { novel("ext_js_$i", it) }))
+        }
+        val sites = listOf(FakeSite("royalroad", mapOf(1 to listOf(novel("royalroad", 1))))) + added
+        val r = DiscoverRepository({ sites }, tmp.root.resolve("discover"), scope) { clock }
+        r.open(ResultsRequest(Way.POPULAR), taste)
+        until("all answered") { r.quiet }
+        val s = r.results.value!!
+        assertEquals(121, s.sites.size)
+        assertTrue("every one was asked", added.all { it.asked.size == 1 })
+        assertEquals(setOf("ext_js_40", "ext_js_80", "ext_js_120"), s.problems.mapTo(HashSet()) { it.sourceId })
+        assertEquals("a share from each, so the phone keeps up", 1 + 117 * 30, s.found.size)
+
+        // The next list doesn't wait for those that just failed, and still names them.
+        r.open(ResultsRequest(Way.NEW), taste)
+        until("the second list") { r.quiet }
+        assertEquals(1, added[39].asked.size)
+        assertEquals(3, r.results.value!!.problems.size)
+    }
+
     @Test
     fun ages() {
         val now = 1_800_000_000_000L

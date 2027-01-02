@@ -80,6 +80,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem as ExoItem
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -89,9 +90,12 @@ import com.deathknell.vellumnovel.data.media.MediaCenter
 import com.deathknell.vellumnovel.data.media.MediaItem
 import com.deathknell.vellumnovel.data.media.MediaPart
 import com.deathknell.vellumnovel.data.media.Playable
-import com.deathknell.vellumnovel.ui.theme.VellumNovelTheme
+import com.deathknell.vellumnovel.data.network.PlainError
+import com.deathknell.vellumnovel.data.network.PlainException
 import com.deathknell.vellumnovel.ui.theme.Section
 import com.deathknell.vellumnovel.ui.theme.SectionTheme
+import com.deathknell.vellumnovel.ui.theme.VellumNovelTheme
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 /**
@@ -165,12 +169,17 @@ private fun PlayerScreen(
     var playable by remember { mutableStateOf<Playable?>(null) }
     var failed by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(index) {
+    var tries by remember { mutableIntStateOf(0) }
+    LaunchedEffect(index, tries) {
         playable = null; failed = null
-        runCatching {
+        try {
             if (parts.isEmpty()) parts = center.parts(item)
-            center.open(item, parts.getOrNull(index) ?: error("This episode is gone"))
-        }.onSuccess { playable = it }.onFailure { failed = it.message ?: "Could not open it" }
+            playable = center.open(item, parts.getOrNull(index) ?: throw PlainException("This episode isn't there anymore."))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            failed = PlainError.of(e)
+        }
     }
     val part = parts.getOrNull(index)
     val next = { if (index < parts.size - 1) index++ }
@@ -180,7 +189,10 @@ private fun PlayerScreen(
         when (val p = playable) {
             null -> if (failed != null) Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(failed.orEmpty(), color = Color.White)
-                TextButton(onClick = onClose) { Text("Close") }
+                Row {
+                    TextButton(onClick = onClose) { Text("Close") }
+                    TextButton(onClick = { tries++ }) { Text("Try again") }
+                }
             } else CircularProgressIndicator(Modifier.align(Alignment.Center))
             is Playable.Video -> {
                 LaunchedEffect(p) { onCanShrink(true, true) }
@@ -237,6 +249,8 @@ private fun FilePlayer(
     var position by remember { mutableLongStateOf(0L) }
     var length by remember { mutableLongStateOf(0L) }
     var buffering by remember { mutableStateOf(true) }
+    // Without this a video that can't be played leaves a black screen and no word about it.
+    var broken by remember(player) { mutableStateOf(false) }
     var controls by remember { mutableStateOf(true) }
     var captions by remember { mutableStateOf(video.subtitles.isNotEmpty()) }
     var speedIndex by remember { mutableIntStateOf(1) }
@@ -252,6 +266,7 @@ private fun FilePlayer(
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) { broken = true; buffering = false; save() }
             override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing; onPlaying(playing); if (!playing) save() }
             override fun onPlaybackStateChanged(state: Int) {
                 buffering = state == Player.STATE_BUFFERING
@@ -319,6 +334,10 @@ private fun FilePlayer(
                 }
         )
         if (buffering) CircularProgressIndicator(Modifier.align(Alignment.Center))
+        if (broken) Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("This video stopped loading. Check your connection, then try again.", color = Color.White)
+            TextButton(onClick = { broken = false; buffering = true; player.prepare(); player.play() }) { Text("Try again") }
+        }
         hint?.let { h ->
             Row(
                 Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(16.dp)).padding(horizontal = 18.dp, vertical = 10.dp),

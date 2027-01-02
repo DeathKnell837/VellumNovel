@@ -451,7 +451,7 @@ internal fun FeedBody(
     SheetColumn {
         HelpText(if (feed.isCatalog) "Book catalog" else "Story feed")
         GroupCard {
-            ListRow(title = "Open in Discover", icon = Icons.Rounded.Explore, onClick = onBrowse)
+            ListRow(title = "Open in Browse", icon = Icons.Rounded.Explore, onClick = onBrowse)
             RowDivider()
             ListRow(
                 title = "Remove",
@@ -466,7 +466,7 @@ internal fun FeedBody(
     if (askRemove) {
         ConfirmDialog(
             title = "Remove ${feed.name}?",
-            text = "It no longer shows in Discover. Books and chapters you saved from it stay.",
+            text = "It no longer shows in Browse. Books and chapters you saved from it stay.",
             confirmLabel = "Remove",
             danger = true,
             onConfirm = { askRemove = false; onRemove() },

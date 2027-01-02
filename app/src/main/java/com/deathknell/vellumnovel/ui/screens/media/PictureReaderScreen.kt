@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
@@ -42,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +60,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -66,6 +69,10 @@ import com.deathknell.vellumnovel.data.media.MediaCenter
 import com.deathknell.vellumnovel.data.media.MediaPart
 import com.deathknell.vellumnovel.data.media.Playable
 import com.deathknell.vellumnovel.data.media.StripMode
+import com.deathknell.vellumnovel.data.network.PlainError
+import com.deathknell.vellumnovel.data.network.PlainException
+import com.deathknell.vellumnovel.ui.components.MainButton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
@@ -105,19 +112,25 @@ fun PictureReaderScreen(center: MediaCenter, itemKey: String, startPart: Int, on
     }
     BackHandler(onBack = onBack)
 
-    LaunchedEffect(partIndex) {
+    var tries by remember { mutableIntStateOf(0) }
+    var onPage by remember { mutableIntStateOf(0) }
+    LaunchedEffect(partIndex, tries) {
         pages = null; failed = null
-        runCatching {
+        try {
             center.markOpened(item)
             if (parts.isEmpty()) parts = center.parts(item)
             if (parts.isNotEmpty()) center.markSeen(item, parts)
-            val part = parts.getOrNull(partIndex) ?: error("This chapter is gone")
-            when (val p = center.open(item, part)) {
-                is Playable.Pages -> p.urls.ifEmpty { error("This chapter has no pages") }
+            val part = parts.getOrNull(partIndex) ?: throw PlainException("This chapter isn't there anymore.")
+            pages = when (val p = center.open(item, part)) {
+                is Playable.Pages -> p.urls.ifEmpty { throw PlainException("This chapter has no pages.") }
                 is Playable.Web -> { onOpenPage(p.url); emptyList() }
-                else -> error("This is not a picture chapter")
+                else -> throw PlainException("This is not a picture chapter.")
             }
-        }.onSuccess { pages = it }.onFailure { failed = it.message ?: "Could not open the chapter" }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            failed = PlainError.of(e)
+        }
     }
     val part = parts.getOrNull(partIndex)
     val startPage = remember(partIndex) {
@@ -128,10 +141,16 @@ fun PictureReaderScreen(center: MediaCenter, itemKey: String, startPart: Int, on
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         val list = pages
         when {
-            failed != null -> Text(failed.orEmpty(), color = Color.White, modifier = Modifier.align(Alignment.Center).padding(32.dp))
+            failed != null -> Column(
+                Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Text(failed.orEmpty(), color = Color.White, textAlign = TextAlign.Center)
+                MainButton("Try again", { tries++ })
+            }
             list == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
             mode == StripMode.STRIP -> {
                 val state = rememberLazyListState(initialFirstVisibleItemIndex = startPage.coerceIn(0, (list.size - 1).coerceAtLeast(0)))
+                LaunchedEffect(list) { snapshotFlow { state.firstVisibleItemIndex }.collect { onPage = it.coerceAtMost(list.size - 1) } }
                 LaunchedEffect(list) { snapshotFlow { state.firstVisibleItemIndex }.debounce(600).collect { keep(it, list.size) } }
                 LazyColumn(state = state, modifier = Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onTap = { bars = !bars }) }) {
                     itemsIndexed(list, key = { i, u -> "$i$u" }) { _, url -> Picture(url, fit = ContentScale.FillWidth) }
@@ -140,6 +159,7 @@ fun PictureReaderScreen(center: MediaCenter, itemKey: String, startPart: Int, on
             }
             else -> {
                 val pager = rememberPagerState(initialPage = startPage.coerceIn(0, (list.size - 1).coerceAtLeast(0)), pageCount = { list.size })
+                LaunchedEffect(list) { snapshotFlow { pager.currentPage }.collect { onPage = it } }
                 LaunchedEffect(list) { snapshotFlow { pager.currentPage }.debounce(400).collect { keep(it, list.size) } }
                 HorizontalPager(state = pager, reverseLayout = rtl, beyondViewportPageCount = 1, modifier = Modifier.fillMaxSize()) { i ->
                     ZoomPicture(list[i], onTap = { bars = !bars })
@@ -159,7 +179,10 @@ fun PictureReaderScreen(center: MediaCenter, itemKey: String, startPart: Int, on
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White) }
                 Column(Modifier.weight(1f)) {
                     Text(item.title, color = Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(part?.title.orEmpty(), color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                    Text(
+                        listOfNotNull(pages?.takeIf { it.isNotEmpty() }?.let { "Page ${onPage + 1} of ${it.size}" }, part?.title).joinToString(" · "),
+                        color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
@@ -196,12 +219,12 @@ fun PictureReaderScreen(center: MediaCenter, itemKey: String, startPart: Int, on
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    IconButton(onClick = { if (partIndex > 0) partIndex-- }, enabled = partIndex > 0) { Icon(Icons.Rounded.SkipPrevious, "Previous chapter", tint = Color.White) }
+                    IconButton(onClick = { if (partIndex > 0) partIndex-- }, enabled = partIndex > 0) { Icon(Icons.Rounded.SkipPrevious, "Previous chapter", tint = Color.White.copy(alpha = if (partIndex > 0) 1f else 0.35f)) }
                     FilterChip(selected = mode == StripMode.STRIP, onClick = { center.store.settings { it.copy(stripMode = StripMode.STRIP.name) } }, label = { Text("Strip", maxLines = 1) })
                     FilterChip(selected = mode == StripMode.PAGES, onClick = { center.store.settings { it.copy(stripMode = StripMode.PAGES.name) } }, label = { Text("Pages", maxLines = 1) })
-                    FilterChip(selected = rtl, enabled = mode == StripMode.PAGES, onClick = { center.store.settings { it.copy(rightToLeft = !rtl) } }, label = { Text("RTL", maxLines = 1) })
+                    FilterChip(selected = rtl, enabled = mode == StripMode.PAGES, onClick = { center.store.settings { it.copy(rightToLeft = !rtl) } }, label = { Text("Right to left", maxLines = 1) })
                     Box(Modifier.weight(1f))
-                    IconButton(onClick = { if (partIndex < parts.size - 1) partIndex++ }, enabled = partIndex < parts.size - 1) { Icon(Icons.Rounded.SkipNext, "Next chapter", tint = Color.White) }
+                    IconButton(onClick = { if (partIndex < parts.size - 1) partIndex++ }, enabled = partIndex < parts.size - 1) { Icon(Icons.Rounded.SkipNext, "Next chapter", tint = Color.White.copy(alpha = if (partIndex < parts.size - 1) 1f else 0.35f)) }
                 }
             }
         }
@@ -210,14 +233,16 @@ fun PictureReaderScreen(center: MediaCenter, itemKey: String, startPart: Int, on
 
 @Composable
 private fun Picture(url: String, fit: ContentScale) {
-    SubcomposeAsyncImage(
+    // A page that didn't come is asked for again on a tap, without loading the whole chapter anew.
+    var tries by remember(url) { mutableIntStateOf(0) }
+    key(tries) { SubcomposeAsyncImage(
         model = url,
         contentDescription = null,
         contentScale = fit,
         modifier = Modifier.fillMaxWidth(),
         loading = { Box(Modifier.fillMaxWidth().heightIn(min = 420.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } },
-        error = { Box(Modifier.fillMaxWidth().heightIn(min = 200.dp), contentAlignment = Alignment.Center) { Text("This page did not load", color = Color.White) } }
-    )
+        error = { Box(Modifier.fillMaxWidth().heightIn(min = 220.dp).clickable { tries++ }, contentAlignment = Alignment.Center) { Text("This page did not load. Tap to try again", color = Color.White) } }
+    ) }
 }
 
 @Composable
@@ -243,6 +268,6 @@ private fun ZoomPicture(url: String, onTap: () -> Unit) {
 private fun ChapterEnd(index: Int, count: Int, onNext: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(vertical = 40.dp, horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("End of the chapter", color = Color.White, style = MaterialTheme.typography.titleMedium)
-        if (index < count - 1) com.deathknell.vellumnovel.ui.components.MainButton("Next chapter", onNext)
+        if (index < count - 1) MainButton("Next chapter", onNext)
     }
 }

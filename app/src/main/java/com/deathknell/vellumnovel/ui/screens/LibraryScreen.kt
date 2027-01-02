@@ -1072,7 +1072,7 @@ private fun NothingHere(
         Text(
             when {
                 search.isNotEmpty() && view == LibraryContentView.SAFE -> "NSFW books are hidden, so they were not searched."
-                search.isNotEmpty() && shelf == null && view == LibraryContentView.ALL -> "Check the spelling, or look for it in Discover."
+                search.isNotEmpty() && shelf == null && view == LibraryContentView.ALL -> "Check the spelling, or look for it in Browse."
                 search.isNotEmpty() -> "Only $place was searched."
                 filtered -> "No book in $place fits your filters."
                 view == LibraryContentView.NSFW && unsorted -> "Some books are not sorted yet, so they only show under All."

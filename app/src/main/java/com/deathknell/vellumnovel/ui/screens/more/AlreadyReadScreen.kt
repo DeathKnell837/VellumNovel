@@ -129,7 +129,7 @@ fun AlreadyReadScreen(
         if (items == null) return@BackPage
         if (items.isNullOrEmpty() && removed.isEmpty()) {
             item(key = "empty") {
-                PlainState("No titles yet", "Put the novels you know on this list and Discover leaves them out. You can paste a whole list at once.", "Add titles") { adding = Adding.WAYS }
+                PlainState("No titles yet", "Put the novels you know on this list and Browse leaves them out. You can paste a whole list at once.", "Add titles") { adding = Adding.WAYS }
             }
             return@BackPage
         }

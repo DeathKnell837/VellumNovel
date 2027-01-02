@@ -107,7 +107,7 @@ internal fun DiscoverSearchBar(text: String, tasteIsSet: Boolean, onSubmit: (Str
                     Icon(Icons.Rounded.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
                     Spacer(Modifier.width(10.dp))
                 } else if (onBack != null) {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back to Discover") }
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back to Browse") }
                 }
                 BasicTextField(
                     value = typed,
@@ -355,7 +355,7 @@ internal fun ProblemNotice(p: ProblemText, onOpenSite: (SiteProblem) -> Unit, on
 internal fun ColumnScope.PinPicker(sites: List<Pair<String, String>>, pinned: Set<String>, onPin: (String, Boolean) -> Unit, onDone: () -> Unit) {
     Column(modifier = Modifier.weight(1f, fill = false)) {
         HelpText(
-            "Tap the pins of the sites you like best. You find them again under More, Sources.", Modifier.padding(horizontal = Dimens.Page)
+            "Tap the pins of the sites you like best. You find them again under More, Novel sources.", Modifier.padding(horizontal = Dimens.Page)
         )
         LazyColumn(modifier = Modifier.weight(1f, fill = false)) {
             items(sites, key = { it.first }) { (id, name) ->

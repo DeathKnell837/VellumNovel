@@ -90,8 +90,8 @@ fun TasteScreen(
         val taste = p.taste
         item(key = "intro") {
             HelpText(
-                if (isNew == true) "Tap what fits you and skip the rest. Each choice counts at once, for every list in Discover. A search follows only Never show."
-                else "Counts for every list in Discover. A search follows only Never show."
+                if (isNew == true) "Tap what fits you and skip the rest. Each choice counts at once, for every list in Browse. A search follows only Never show."
+                else "Counts for every list in Browse. A search follows only Never show."
             )
         }
 

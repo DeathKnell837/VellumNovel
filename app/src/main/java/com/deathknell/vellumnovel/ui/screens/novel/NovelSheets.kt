@@ -69,7 +69,7 @@ internal fun ColumnScope.NovelMenu(ui: NovelPageUi, alreadyRead: Boolean, ask: (
         MenuRow("Notes", Icons.Rounded.EditNote, null, on.openNotes)
         SwitchRow(
             title = "Already read",
-            subtitle = "Discover leaves it out",
+            subtitle = "Browse leaves it out",
             icon = Icons.Rounded.HowToReg,
             checked = alreadyRead,
             onCheckedChange = on.setAlreadyRead

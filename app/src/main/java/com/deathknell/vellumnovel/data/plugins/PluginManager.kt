@@ -214,7 +214,7 @@ class PluginManager(
                 installAll(group.map { it.entry }.filter { it.id !in here }, list) { e, problem ->
                     if (problem != null) failed[e.id] = problem else _waiting.update { (it - 1).coerceAtLeast(0) }
                 }
-                val off = group.filter { !it.on && it.entry.id !in failed }.mapTo(HashSet()) { it.entry.id }
+                val off = group.filter { !it.on && !failed.containsKey(it.entry.id) }.mapTo(HashSet()) { it.entry.id }
                 if (off.isNotEmpty()) setEnabled(off, false)
             }
             store.saveWaiting(all.mapNotNull { w ->

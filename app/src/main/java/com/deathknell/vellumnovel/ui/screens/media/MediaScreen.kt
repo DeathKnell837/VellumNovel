@@ -39,7 +39,6 @@ import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -257,18 +256,7 @@ fun MediaScreen(
                     item { Pill("All", selected = kindIndex == 0, onClick = { kindIndex = 0 }) }
                     section.kinds.forEachIndexed { i, k -> item { Pill(k.label, selected = kindIndex == i + 1, onClick = { kindIndex = i + 1 }) } }
                     item(key = "source-filter") {
-                        FilterChip(
-                            selected = source != null,
-                            onClick = { showFilterSheet = true },
-                            leadingIcon = { Icon(Icons.Rounded.FilterList, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                            label = {
-                                Text(
-                                    source?.name ?: "Filter",
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        )
+                        Pill(source?.name ?: "Filter", selected = source != null, onClick = { showFilterSheet = true }, leadingIcon = Icons.Rounded.FilterList)
                     }
                 }
             }

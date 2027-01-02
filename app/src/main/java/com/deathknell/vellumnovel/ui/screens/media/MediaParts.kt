@@ -153,7 +153,7 @@ fun MediaTile(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 2.dp)
         )
-        val sub = line ?: item.year.takeIf { it.isNotBlank() }
+        val sub = line ?: item.yearLine.takeIf { it.isNotBlank() }
         if (!sub.isNullOrBlank()) {
             Text(
                 sub,
@@ -166,3 +166,9 @@ fun MediaTile(
         }
     }
 }
+
+/** Some sources give a whole date, or a date with a time. The year is enough on a tile. */
+internal val MediaItem.yearLine: String
+    get() = if (WHOLE_DATE.containsMatchIn(year)) year.take(4) else year
+
+private val WHOLE_DATE = Regex("^\\d{4}-\\d{2}-\\d{2}")

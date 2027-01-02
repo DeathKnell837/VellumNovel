@@ -175,7 +175,7 @@ private fun LazyListScope.settings(prefs: ContentPrefs, change: ((ContentPrefs) 
                 )
                 RowDivider()
                 SwitchRow(
-                    title = "Discover",
+                    title = "Browse",
                     checked = prefs.hideNsfwInDiscover,
                     onCheckedChange = { on -> change { it.copy(hideNsfwInDiscover = on) } }
                 )

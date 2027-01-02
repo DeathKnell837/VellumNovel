@@ -1,34 +1,23 @@
 package com.deathknell.vellumnovel.ui.navigation
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
 import androidx.compose.material.icons.rounded.AutoStories
-import androidx.compose.material.icons.rounded.PlayCircle
-import androidx.compose.animation.animateColorAsState
-import com.deathknell.vellumnovel.data.media.MediaSection
-import com.deathknell.vellumnovel.ui.theme.Section
-import com.deathknell.vellumnovel.ui.theme.SectionTheme
-import com.deathknell.vellumnovel.ui.theme.sectionBackground
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.ui.platform.LocalContext
-import com.deathknell.vellumnovel.data.media.MediaKind
-import com.deathknell.vellumnovel.ui.screens.media.MediaItemScreen
-import com.deathknell.vellumnovel.ui.screens.media.MediaPluginListScreen
-import com.deathknell.vellumnovel.ui.screens.media.MediaScreen
-import com.deathknell.vellumnovel.ui.screens.media.MediaSourcesScreen
-import com.deathknell.vellumnovel.ui.screens.media.PictureReaderScreen
-import com.deathknell.vellumnovel.ui.screens.media.PlayerActivity
-import com.deathknell.vellumnovel.ui.screens.media.SiteScreen
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -39,8 +28,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
@@ -62,39 +52,51 @@ import androidx.navigation.navArgument
 import com.deathknell.vellumnovel.AppContainer
 import com.deathknell.vellumnovel.data.local.AppPreferences
 import com.deathknell.vellumnovel.data.local.ContentRating
+import com.deathknell.vellumnovel.data.media.MediaKind
+import com.deathknell.vellumnovel.data.media.MediaSection
 import com.deathknell.vellumnovel.data.taste.DiscoverAsk
 import com.deathknell.vellumnovel.ui.components.AppUpdateDialog
 import com.deathknell.vellumnovel.ui.components.BulkImportSheet
 import com.deathknell.vellumnovel.ui.components.ContentLook
-import com.deathknell.vellumnovel.ui.components.asksAboutUpdate
 import com.deathknell.vellumnovel.ui.components.LocalContentLook
+import com.deathknell.vellumnovel.ui.components.asksAboutUpdate
 import com.deathknell.vellumnovel.ui.screens.DiscoverScreen
 import com.deathknell.vellumnovel.ui.screens.LibraryScreen
 import com.deathknell.vellumnovel.ui.screens.NovelDetailScreen
 import com.deathknell.vellumnovel.ui.screens.ReaderScreen
 import com.deathknell.vellumnovel.ui.screens.RecentScreen
+import com.deathknell.vellumnovel.ui.screens.media.MediaItemScreen
+import com.deathknell.vellumnovel.ui.screens.media.MediaPluginListScreen
+import com.deathknell.vellumnovel.ui.screens.media.MediaScreen
+import com.deathknell.vellumnovel.ui.screens.media.MediaSourcesScreen
+import com.deathknell.vellumnovel.ui.screens.media.PictureReaderScreen
+import com.deathknell.vellumnovel.ui.screens.media.PlayerActivity
+import com.deathknell.vellumnovel.ui.screens.media.SiteScreen
 import com.deathknell.vellumnovel.ui.screens.more.AboutScreen
+import com.deathknell.vellumnovel.ui.screens.more.AddPluginsScreen
 import com.deathknell.vellumnovel.ui.screens.more.AlreadyReadScreen
 import com.deathknell.vellumnovel.ui.screens.more.AppearanceScreen
 import com.deathknell.vellumnovel.ui.screens.more.BackupScreen
 import com.deathknell.vellumnovel.ui.screens.more.CleanupScreen
 import com.deathknell.vellumnovel.ui.screens.more.ContentReviewScreen
 import com.deathknell.vellumnovel.ui.screens.more.ContentScreen
-import com.deathknell.vellumnovel.ui.screens.more.NsfwKindsScreen
 import com.deathknell.vellumnovel.ui.screens.more.FindSourcesScreen
 import com.deathknell.vellumnovel.ui.screens.more.HelpScreen
 import com.deathknell.vellumnovel.ui.screens.more.MORE_IMPORT
 import com.deathknell.vellumnovel.ui.screens.more.MoreScreen
-import com.deathknell.vellumnovel.ui.screens.more.ReadingSettingsScreen
-import com.deathknell.vellumnovel.ui.screens.more.AddPluginsScreen
 import com.deathknell.vellumnovel.ui.screens.more.MyPluginsScreen
+import com.deathknell.vellumnovel.ui.screens.more.NsfwKindsScreen
 import com.deathknell.vellumnovel.ui.screens.more.PluginListScreen
+import com.deathknell.vellumnovel.ui.screens.more.ReadingSettingsScreen
 import com.deathknell.vellumnovel.ui.screens.more.SourcesScreen
 import com.deathknell.vellumnovel.ui.screens.more.StatsScreen
 import com.deathknell.vellumnovel.ui.screens.more.StorageScreen
 import com.deathknell.vellumnovel.ui.screens.more.TasteScreen
 import com.deathknell.vellumnovel.ui.screens.more.TextFixesScreen
 import com.deathknell.vellumnovel.ui.screens.more.UpdateChecksScreen
+import com.deathknell.vellumnovel.ui.theme.Section
+import com.deathknell.vellumnovel.ui.theme.SectionTheme
+import com.deathknell.vellumnovel.ui.theme.sectionBackground
 import kotlinx.coroutines.launch
 
 private data class NavTab(val route: String, val label: String, val icon: ImageVector)
@@ -532,6 +534,8 @@ internal fun VellumBottomBar(currentRoute: String, onSelect: (String) -> Unit, m
             tonalElevation = 0.dp
         ) {
             val here = tabOf(currentRoute)
+            // Keeps the mark of the first and the last tab off the edge of the screen.
+            Spacer(Modifier.width(0.dp))
             tabs.forEach { tab ->
                 val selected = here == tab.route
                 NavigationBarItem(
@@ -549,6 +553,7 @@ internal fun VellumBottomBar(currentRoute: String, onSelect: (String) -> Unit, m
                     )
                 )
             }
+            Spacer(Modifier.width(0.dp))
         }
     }
 }

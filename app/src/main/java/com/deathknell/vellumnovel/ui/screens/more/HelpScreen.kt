@@ -54,8 +54,8 @@ internal val HELP: List<Pair<String, List<HelpItem>>> = listOf(
         ),
         HelpItem(
             "How do I save a novel from a website?",
-            "Search for it in Discover and add it to your library. You can also share a link from your browser to this app.",
-            "Open Discover", Routes.DISCOVER
+            "Search for it in Browse and add it to your library. You can also share a link from your browser to this app.",
+            "Open Browse", Routes.DISCOVER
         ),
         HelpItem(
             "Can I delete books and their files together?",
@@ -103,7 +103,7 @@ internal val HELP: List<Pair<String, List<HelpItem>>> = listOf(
         ),
         HelpItem(
             "How do I hide those covers?",
-            "You can blur or hide the covers of NSFW books in the whole app, and keep those books out of Recent and Discover.",
+            "You can blur or hide the covers of NSFW books in the whole app, and keep those books out of Recent and Browse.",
             "Open NSFW sorting", Routes.CONTENT
         )
     ),
