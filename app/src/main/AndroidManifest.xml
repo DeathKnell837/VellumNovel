@@ -30,6 +30,8 @@
     <application
         android:name=".VellumApplication"
         android:allowBackup="true"
+        android:backupAgent=".data.work.VellumBackupAgent"
+        android:fullBackupOnly="true"
         android:largeHeap="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"

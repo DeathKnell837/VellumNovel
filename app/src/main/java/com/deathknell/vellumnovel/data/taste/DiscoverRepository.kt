@@ -195,17 +195,33 @@ class DiscoverRepository(
 
     // ---- Search and lists ----
 
-    /** The sources a request asks: the switched-on sites, and in a search also the reader's own. */
+    /**
+     * The sources a request asks: every switched-on one that can answer it, the reader's own included. However many
+     * those are, [load] asks only a few at a time and shows each answer as it comes.
+     */
     private fun sitesFor(request: ResultsRequest): List<NovelSource> {
         val pins = pins()
+        fun isOwn(s: NovelSource) = s.meta.id.startsWith("ext_")
         return when (request.way) {
             Way.SITE -> allSources().filter { it.meta.id == request.text }
-            Way.SEARCH -> pins.choose(allSources().filter { SourceNames.isBuiltIn(it.meta.id) || it.meta.id.startsWith("ext_") })
-            Way.TAG -> pins.choose(allSources().filter { it.meta.id in SourceNames.BUILT_IN })
-            // An added source knows these two lists too. Asking all of them would be a crowd, so the reader's favourites join.
-            Way.POPULAR, Way.NEW -> pins.choose(allSources().filter { it.meta.id in SourceNames.PICKS || (it.meta.id in pins.ids && it.meta.id.startsWith("ext_")) })
+            Way.SEARCH -> lateLast(pins.choose(allSources().filter { SourceNames.isBuiltIn(it.meta.id) || isOwn(it) }))
+            // An added source can only tell for the tags its site lists. Without one it would send just anything.
+            Way.TAG -> lateLast(pins.choose(allSources().filter { s ->
+                s.meta.id in SourceNames.BUILT_IN || (isOwn(s) && s.meta.genreTags.any { it.label.equals(request.text, ignoreCase = true) })
+            }))
+            Way.POPULAR, Way.NEW -> lateLast(pins.choose(allSources().filter { it.meta.id in SourceNames.PICKS || isOwn(it) }))
+            // Only the built-in ones know which novels are finished.
             else -> pins.choose(picksSites())
         }
+    }
+
+    /** What went wrong last, by kind of list and site. Kept while the app runs. */
+    private val troubles = ConcurrentHashMap<String, Pair<Long, SiteProblem>>()
+
+    /** Sites that gave no answer a moment ago wait behind the others, so they hold nobody up. */
+    private fun lateLast(sites: List<NovelSource>): List<NovelSource> {
+        val late = troubles.values.mapTo(HashSet()) { it.second.sourceId }
+        return if (late.isEmpty()) sites else sites.partition { it.meta.id !in late }.let { (quick, slow) -> quick + slow }
     }
 
     fun open(request: ResultsRequest, taste: TastePrefs) {
@@ -229,7 +245,11 @@ class DiscoverRepository(
                     ) ?: s
                 }
                 if (now() - saved.savedAt < LIST_FRESH) {
-                    val missing = sites.filter { it.meta.id !in saved.pages }
+                    // A site that failed minutes ago is not asked again by itself. The page says so and has a button for it.
+                    val failed = sites.mapNotNull { s -> troubles["${request.way}|${s.meta.id}"]?.takeIf { s.meta.id !in saved.pages && now() - it.first < RETRY_AFTER }?.second }
+                    val known = failed.mapTo(HashSet()) { it.sourceId }
+                    _results.update { s -> s?.takeIf { it.ticket == ticket }?.copy(problems = failed) ?: s }
+                    val missing = sites.filter { it.meta.id !in saved.pages && it.meta.id !in known }
                     if (missing.isNotEmpty()) load(ticket, request, taste, missing, firstPage = true)
                     return@launch
                 }
@@ -276,8 +296,11 @@ class DiscoverRepository(
     }
 
     private suspend fun load(ticket: Int, request: ResultsRequest, taste: TastePrefs, sites: List<NovelSource>, firstPage: Boolean) {
+        // What this list came to, also after the reader went on to another one.
+        val last = java.util.concurrent.atomic.AtomicReference<ResultsState?>(null)
         fun change(block: (ResultsState) -> ResultsState) =
-            _results.update { s -> if (s != null && s.ticket == ticket) block(s) else s }
+            _results.update { s -> if (s != null && s.ticket == ticket) block(s).also(last::set) else s }
+        val crowd = request.way != Way.SEARCH && request.way != Way.SITE && sites.size > CROWD
 
         val ids = sites.mapTo(HashSet()) { it.meta.id }
         change { s -> s.copy(loading = ids, asking = emptySet(), round = ids, nextPage = !firstPage, problems = s.problems.filter { it.sourceId !in ids }) }
@@ -291,15 +314,17 @@ class DiscoverRepository(
                     val page = if (firstPage) 1 else (_results.value?.pages?.get(id) ?: 0) + 1
                     suspend fun answer(): DiscoverPage {
                         change { it.copy(asking = it.asking + id) }
-                        return inTime { ask(site, request, taste, page) }
+                        return inTime(if (crowd) minOf(siteTimeout, CROWD_TIMEOUT) else siteTimeout) { ask(site, request, taste, page) }
                     }
                     try {
                         val got = if (id.startsWith("ext_")) gate.withPermit { answer() } else answer()
                         answered.set(true)
+                        troubles.remove("${request.way}|$id")
                         change { s ->
                             val others = if (firstPage) s.found.filter { it.novel.sourceId != id } else s.found
                             val known = others.mapTo(HashSet()) { it.novel.id }
-                            val new = wrap(site, got, page).filter { it.novel.id !in known }
+                            // Some sites send a whole catalog at once. Among a hundred others the top of it is enough.
+                            val new = wrap(site, got, page).filter { it.novel.id !in known }.let { if (crowd) it.take(CROWD_EACH) else it }
                             // A list that repeats itself has no next page, whatever it says.
                             val ends = !got.hasMore || (got.novels.isNotEmpty() && new.isEmpty())
                             s.copy(
@@ -313,21 +338,25 @@ class DiscoverRepository(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        change { it.copy(problems = it.problems + problemOf(site, e), loading = it.loading - id, asking = it.asking - id) }
+                        val p = problemOf(site, e)
+                        // Without a connection no site is to blame.
+                        if (p.kind != ProblemKind.OFFLINE) troubles["${request.way}|$id"] = now() to p
+                        change { it.copy(problems = it.problems + p, loading = it.loading - id, asking = it.asking - id) }
                     }
                 }
             }
         } finally {
             change { it.copy(loading = emptySet(), asking = emptySet()) }
-        }
-        if (answered.get()) {
-            if (firstPage) change { it.copy(savedAt = now()) }
-            _results.value?.takeIf { it.ticket == ticket }?.let { s ->
-                val key = keyOf(request, taste)
-                val list = SavedList(key = key, savedAt = s.savedAt, found = s.found, pages = s.pages, finished = s.finished.toList())
-                memory[key] = list
-                write(fileOf(key), list)
-                tidy()
+            if (answered.get()) {
+                if (firstPage) change { it.copy(savedAt = now()) }
+                // Also when the reader left halfway: the next look goes on with the sites that were not asked yet.
+                last.get()?.let { s ->
+                    val key = keyOf(request, taste)
+                    val list = SavedList(key = key, savedAt = if (firstPage || s.savedAt == 0L) now() else s.savedAt, found = s.found, pages = s.pages, finished = s.finished.toList())
+                    memory[key] = list
+                    write(fileOf(key), list)
+                    tidy()
+                }
             }
         }
     }
@@ -351,8 +380,8 @@ class DiscoverRepository(
     }
 
     /** One slow site may not keep the page waiting for ever. */
-    private suspend fun <T : Any> inTime(block: suspend () -> T): T =
-        withTimeoutOrNull(siteTimeout) { block() } ?: throw SocketTimeoutException()
+    private suspend fun <T : Any> inTime(longest: Long = siteTimeout, block: suspend () -> T): T =
+        withTimeoutOrNull(longest) { block() } ?: throw SocketTimeoutException()
 
     // ---- Links ----
 
@@ -449,6 +478,10 @@ class DiscoverRepository(
         private const val KEEP_LISTS = 12
         private const val PAGE = 20
         private const val PLUGINS_AT_ONCE = 5
+        /** More sites than this in one list, and each gets less time and fewer places. */
+        private const val CROWD = 12
+        private const val CROWD_TIMEOUT = 25_000L
+        private const val CROWD_EACH = 30
         private const val SYNOPSIS = 700
         private val scribbleLink = Regex("scribblehub\\.com/(?:series|read)/(\\d+)", RegexOption.IGNORE_CASE)
 
@@ -461,7 +494,7 @@ class DiscoverRepository(
                 PlainError.kind(e) == PlainError.Kind.OFFLINE -> ProblemKind.OFFLINE
                 else -> ProblemKind.OTHER
             }
-            return SiteProblem(id, name, kind, check?.targetUrl.orEmpty().ifBlank { site.meta.webUrl })
+            return SiteProblem(id, name, kind, check?.targetUrl.orEmpty().ifBlank { site.meta.webUrl }, why = PlainError.of(e))
         }
     }
 }

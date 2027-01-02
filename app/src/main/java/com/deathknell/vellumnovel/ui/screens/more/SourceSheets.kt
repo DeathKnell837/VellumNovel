@@ -73,7 +73,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-private fun SheetColumn(content: @Composable ColumnScope.() -> Unit) {
+internal fun SheetColumn(content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding()
             .padding(start = Dimens.Page, end = Dimens.Page, bottom = 16.dp),
@@ -510,7 +510,7 @@ internal suspend fun addFeed(container: AppContainer, draft: FeedDraft): Result<
 }
 
 @Composable
-private fun Field(
+internal fun Field(
     label: String,
     value: String,
     onChange: (String) -> Unit,

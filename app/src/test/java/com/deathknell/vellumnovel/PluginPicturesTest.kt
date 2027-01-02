@@ -92,7 +92,7 @@ class PluginPicturesTest : PictureTestBase() {
 
     @Test
     fun adding() {
-        show { SheetBody("Add another list") { AddRepositoryBody({ Result.failure(PlainException("There is no list of plugins at that link.")) }, {}) } }
+        show { SheetBody("Add another repo") { AddRepositoryBody({ Result.failure(PlainException("There is no list of plugins at that link.")) }, {}) } }
         compose.onNodeWithText("Link").performTextInput("https://github.com/someone/something")
         compose.onNodeWithText("Show its plugins").performClick()
         waitForText("There is no list")
@@ -106,7 +106,7 @@ class PluginPicturesTest : PictureTestBase() {
         waitForText("Built in")
         settle(1_000L)
         compose.onNodeWithText("Check now").performTouchInput { swipe(center, center.copy(y = center.y - 1_400f), 300L) }
-        waitForText("Add another list")
+        waitForText("Add another repo")
         capture("sources_plugins")
         runBlocking { container.plugins.removeList(list.id) }
     }

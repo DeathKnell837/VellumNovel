@@ -54,9 +54,11 @@ import java.time.LocalDate
 fun BackupScreen(
     container: AppContainer,
     onBack: () -> Unit,
-    onMessage: (String) -> Unit
+    onMessage: (String) -> Unit,
+    onAllowFiles: () -> Unit = {}
 ) {
     val care = container.care
+    val setup by container.setup.state.collectAsStateWithLifecycle()
     val state by care.backups.state.collectAsStateWithLifecycle()
     val notes by care.state.notes.collectAsStateWithLifecycle()
     val imports by container.bulkImportCoordinator.state.collectAsStateWithLifecycle()
@@ -106,6 +108,10 @@ fun BackupScreen(
         )
         otherAppStatus(imports) { container.bulkImportCoordinator.dismissBanner() }
 
+        setup.found?.let { found ->
+            item(key = "before") { SetupOffer(found, onBringBack = { container.setup.bringBack(onMessage) }, onDismiss = container.setup::dismiss) }
+        }
+
         item(key = "last") {
             GroupCard {
                 if (notes.lastBackupAt > 0L) {
@@ -137,7 +143,7 @@ fun BackupScreen(
                 RowDivider()
                 ChoiceRow(
                     title = "Small, without book text",
-                    subtitle = "Keeps your place, bookmarks, notes, shelves and settings. Books you added from this phone will need their files again.",
+                    subtitle = "Keeps your place, bookmarks, notes, shelves, sources and settings. Books you added from this phone will need their files again.",
                     selected = !withText,
                     onClick = { withText = false }
                 )
@@ -206,6 +212,8 @@ fun BackupScreen(
                 }
             }
         }
+        item(key = "setup title") { SectionTitle("After a reinstall") }
+        item(key = "setup") { SetupCopyCard(setup, onSwitch = container.setup::setOn, onAllowFiles = onAllowFiles) }
         item(key = "passwords") {
             HelpText("Passwords for feeds you added are not saved in backup files. You type them again after bringing a backup back.")
         }
@@ -350,6 +358,7 @@ private fun RestorePage(ready: BackupState.Ready, onBack: () -> Unit, onRestore:
 private fun restoredText(s: BackupState.Restored): String {
     val r = s.result
     val parts = mutableListOf<String>()
+    if (s.sources > 0) parts += "${countText(s.sources, "source", "sources")} from the backup will be fetched again where they are missing."
     parts += when {
         s.mode == RestoreMode.REPLACE -> "Your library now has ${countText(r.booksAdded, "book", "books")}."
         r.booksAdded == 0 && r.booksUpdated == 0 -> "The backup had no books."

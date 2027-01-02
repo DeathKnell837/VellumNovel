@@ -100,6 +100,9 @@ fun SourcesScreen(
     val feeds by db.customFeedDao().observeAll().collectAsStateWithLifecycle(initialValue = emptyList())
     val plugins by container.plugins.installed.collectAsStateWithLifecycle()
     val pluginLists by container.plugins.lists.collectAsStateWithLifecycle()
+    val waiting by container.plugins.waiting.collectAsStateWithLifecycle()
+    val addingMany by container.plugins.adding.collectAsStateWithLifecycle()
+    val setup by container.setup.state.collectAsStateWithLifecycle()
     // Known here too, so a source shows up in the moment it is added.
     val active by registry.sourcesFlow.collectAsStateWithLifecycle()
 
@@ -134,12 +137,9 @@ fun SourcesScreen(
     val inUse = registry.sites.filter { it.meta.id !in prefs.sourcesOff } + myActive + myPlugins
     val wantsCheck = inUse.firstOrNull { statusOf(it.meta.id, true).mood == SourceStatus.Mood.WANTS_CHECK }
 
-    BackPage(title = "Sources", onBack = onBack) {
+    BackPage(title = "Novel sources", onBack = onBack) {
         item(key = "intro") {
-            HelpText("Where Discover finds novels. Turning one off only hides it there. Your saved novels stay.")
-        }
-        item(key = "change") {
-            GroupCard { ListRow("Change the source of my books", subtitle = "Many at once", icon = Icons.Rounded.SwapHoriz, onClick = onChangeSource) }
+            HelpText("Where Browse finds novels. Turn one off and your saved novels stay.")
         }
         if (offline) {
             item(key = "offline") {
@@ -163,20 +163,63 @@ fun SourcesScreen(
             }
         }
 
-        item(key = "pins") {
-            val has = pinned.isNotEmpty()
-            GroupCard {
-                SwitchRow(
-                    title = "Pinned sources only",
-                    subtitle = when {
-                        !has -> "Tap the pin next to a source first"
-                        registry.sites.any { it.meta.id in pinned } -> "Discover shows novels from the ones you pinned, and no others"
-                        else -> "Discover shows novels from the ones you pinned. For you still uses the built-in ones"
-                    },
-                    checked = has && prefs.pinnedOnly,
-                    enabled = has,
-                    onCheckedChange = { on -> scope.launch { container.preferencesStore.setPinnedOnly(on) } }
-                )
+        setup.found?.let { found ->
+            item(key = "before") { SetupOffer(found, onBringBack = { container.setup.bringBack(onMessage) }, onDismiss = container.setup::dismiss) }
+        }
+        if (waiting > 0) item(key = "waiting") {
+            SourcesComingBack(waiting, addingMany, onTryAgain = { container.appScope.launch { container.plugins.fetchWaiting() } })
+        }
+
+        item(key = "plugins") {
+            Column {
+                SectionTitle("Plugins")
+                GroupCard {
+                    if (plugins.size > FEW) {
+                        val on = plugins.count { it.enabled }
+                        val pins = plugins.count { it.sourceId in pinned }
+                        ListRow(
+                            title = "Your plugins",
+                            subtitle = "${plugins.size} added, $on on" + if (pins > 0) ", $pins pinned" else "",
+                            icon = Icons.Rounded.Extension,
+                            onClick = onOpenMyPlugins
+                        )
+                        RowDivider()
+                    } else plugins.forEach { plugin ->
+                        registry.byId(plugin.sourceId)?.let { source ->
+                            SourceRow(
+                                source = source,
+                                on = plugin.enabled,
+                                status = statusOf(plugin.sourceId, plugin.enabled),
+                                busy = plugin.sourceId in checking,
+                                pinned = plugin.sourceId in pinned,
+                                onPin = { pin(plugin.sourceId, it) },
+                                onOpen = { open = Open.Plugin(plugin.id) },
+                                onSwitch = { on -> scope.launch { container.plugins.setEnabled(plugin.id, on) } }
+                            )
+                            RowDivider()
+                        }
+                    }
+                    pluginLists.forEach { list ->
+                        val newer = remember(list, plugins) { container.plugins.updates(list).size }
+                        ListRow(
+                            title = PluginLists.title(list),
+                            subtitle = when {
+                                newer > 0 -> countOf(newer, "new version")
+                                list.entries.isEmpty() -> "Tap to see its plugins"
+                                else -> countOf(list.entries.size, "plugin") + " to pick from"
+                            },
+                            icon = Icons.Rounded.FormatListBulleted,
+                            onClick = { onOpenPluginList(list.id) }
+                        )
+                        RowDivider()
+                    }
+                    ListRow(
+                        title = "Add another repo",
+                        subtitle = "Plugins made for LNReader, by link",
+                        icon = Icons.Rounded.Add,
+                        onClick = { open = Open.AddRepository }
+                    )
+                }
             }
         }
 
@@ -247,59 +290,6 @@ fun SourcesScreen(
             }
         }
 
-        item(key = "plugins") {
-            Column {
-                SectionTitle("Plugins")
-                GroupCard {
-                    if (plugins.size > FEW) {
-                        val on = plugins.count { it.enabled }
-                        val pins = plugins.count { it.sourceId in pinned }
-                        ListRow(
-                            title = "Your plugins",
-                            subtitle = "${plugins.size} added, $on on" + if (pins > 0) ", $pins pinned" else "",
-                            icon = Icons.Rounded.Extension,
-                            onClick = onOpenMyPlugins
-                        )
-                        RowDivider()
-                    } else plugins.forEach { plugin ->
-                        registry.byId(plugin.sourceId)?.let { source ->
-                            SourceRow(
-                                source = source,
-                                on = plugin.enabled,
-                                status = statusOf(plugin.sourceId, plugin.enabled),
-                                busy = plugin.sourceId in checking,
-                                pinned = plugin.sourceId in pinned,
-                                onPin = { pin(plugin.sourceId, it) },
-                                onOpen = { open = Open.Plugin(plugin.id) },
-                                onSwitch = { on -> scope.launch { container.plugins.setEnabled(plugin.id, on) } }
-                            )
-                            RowDivider()
-                        }
-                    }
-                    pluginLists.forEach { list ->
-                        val newer = remember(list, plugins) { container.plugins.updates(list).size }
-                        ListRow(
-                            title = PluginLists.title(list),
-                            subtitle = when {
-                                newer > 0 -> countOf(newer, "new version")
-                                list.entries.isEmpty() -> "Tap to see its plugins"
-                                else -> countOf(list.entries.size, "plugin") + " to pick from"
-                            },
-                            icon = Icons.Rounded.FormatListBulleted,
-                            onClick = { onOpenPluginList(list.id) }
-                        )
-                        RowDivider()
-                    }
-                    ListRow(
-                        title = "Add another list",
-                        subtitle = "Plugins made for LNReader, by link",
-                        icon = Icons.Rounded.Add,
-                        onClick = { open = Open.AddRepository }
-                    )
-                }
-            }
-        }
-
         item(key = "feeds") {
             Column {
                 SectionTitle("Feeds")
@@ -319,6 +309,28 @@ fun SourcesScreen(
                         icon = Icons.Rounded.Add,
                         onClick = { open = Open.AddFeed }
                     )
+                }
+            }
+        }
+
+        item(key = "pins") {
+            val has = pinned.isNotEmpty()
+            Column {
+                SectionTitle("Pins and moving")
+                GroupCard {
+                    SwitchRow(
+                        title = "Pinned sources only",
+                        subtitle = when {
+                            !has -> "Tap the pin next to a source first"
+                            registry.sites.any { it.meta.id in pinned } -> "Browse shows novels from the ones you pinned, and no others"
+                            else -> "Browse shows novels from the ones you pinned. For you still uses the built-in ones"
+                        },
+                        checked = has && prefs.pinnedOnly,
+                        enabled = has,
+                        onCheckedChange = { on -> scope.launch { container.preferencesStore.setPinnedOnly(on) } }
+                    )
+                    RowDivider()
+                    ListRow("Change the source of my books", subtitle = "Many at once", icon = Icons.Rounded.SwapHoriz, onClick = onChangeSource)
                 }
             }
         }
@@ -442,7 +454,7 @@ fun SourcesScreen(
         )
         Open.AddFeed -> AddFeedSheet(
             onAdd = { draft -> addFeed(container, draft) },
-            onAdded = { close(); onMessage("$it was added. You find it in Discover.") },
+            onAdded = { close(); onMessage("$it was added. You find it in Browse.") },
             onDismiss = close
         )
     }

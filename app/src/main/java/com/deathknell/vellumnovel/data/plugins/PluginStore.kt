@@ -103,6 +103,17 @@ class PluginStore(private val dir: File) {
         listsFile.writeWhole(json.encodeToString(new).toByteArray())
     }
 
+    private val waitingFile = File(dir, "waiting.json")
+
+    /** Plugins of a backup that still have to be fetched. */
+    @Synchronized
+    internal fun waiting(): List<WaitingPlugin> = runCatching { json.decodeFromString<List<WaitingPlugin>>(waitingFile.readText()) }.getOrDefault(emptyList())
+
+    @Synchronized
+    internal fun saveWaiting(list: List<WaitingPlugin>) {
+        if (list.isEmpty()) waitingFile.delete() else waitingFile.writeWhole(json.encodeToString(list).toByteArray())
+    }
+
     @Synchronized
     fun removeList(id: String) = listsFile.writeWhole(json.encodeToString(lists().filter { it.id != id }).toByteArray())
 

@@ -46,7 +46,7 @@ sealed interface BackupState {
     /** The file is good. Nothing has been changed yet. */
     data class Ready(val uri: Uri, val fileName: String, val summary: BackupSummary, val libraryIsEmpty: Boolean) : BackupState
     data class OtherApp(val uri: Uri, val fileName: String) : BackupState
-    data class Restored(val result: RestoreResult, val mode: RestoreMode) : BackupState
+    data class Restored(val result: RestoreResult, val mode: RestoreMode, val sources: Int = 0) : BackupState
     data class Failed(val step: BackupStep, val problem: BackupProblemKind, val mode: RestoreMode? = null) : BackupState
     data class Stopped(val step: BackupStep, val mode: RestoreMode? = null) : BackupState
 }
@@ -57,7 +57,10 @@ class BackupRunner(
     private val db: VellumDatabase,
     private val preferences: PreferencesStore,
     private val notes: CareState,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    /** The plugins and repos to keep in the file, and how to put them back. */
+    private val pluginsNow: suspend () -> PluginSetup? = { null },
+    private val bringBack: suspend (PluginSetup) -> Unit = {}
 ) {
     private val _state = MutableStateFlow<BackupState>(BackupState.Idle)
     val state: StateFlow<BackupState> = _state.asStateFlow()
@@ -97,7 +100,9 @@ class BackupRunner(
         // Comics and Watch ride along in the same file: Saved and where you stopped always come back.
         result.settings[MediaStore.BACKUP_KEY]?.let { MediaStore.importFrom(context.filesDir, it.substringAfter(':'), withSettings) }
         SampleLibrarySeeder.seedIfNeeded(db)
-        _state.value = BackupState.Restored(result, mode)
+        val setup = PluginSetup.read(result.settings[PluginSetup.BACKUP_KEY])
+        if (setup != null) bringBack(setup)
+        _state.value = BackupState.Restored(result, mode, setup?.count ?: 0)
     }
 
     fun cancel() {
@@ -171,7 +176,10 @@ class BackupRunner(
                 context.contentResolver.openOutputStream(uri)
             } ?: throw FileNotFoundException()
             val end = out.use {
-                LibraryBackupManager.write(db, preferences.exportAll() + listOfNotNull(MediaStore.exportFor(context.filesDir)?.let { m -> MediaStore.BACKUP_KEY to "m:$m" }), BuildConfig.VERSION_NAME, it, withText) { done, total ->
+                LibraryBackupManager.write(db, preferences.exportAll() + listOfNotNull(
+                    MediaStore.exportFor(context.filesDir)?.let { m -> MediaStore.BACKUP_KEY to "m:$m" },
+                    pluginsNow()?.takeUnless { p -> p.isEmpty }?.let { p -> PluginSetup.BACKUP_KEY to PluginSetup.write(p) }
+                ), BuildConfig.VERSION_NAME, it, withText) { done, total ->
                     tell(BackupState.Working(BackupStep.SAVING, if (total == 0) null else done.toFloat() / total, done, total))
                 }
             }

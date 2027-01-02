@@ -57,25 +57,24 @@ private class MoreItem(val route: String, val title: String, val line: String, v
 /** Not a page: opens the sheet for adding books. */
 const val MORE_IMPORT = "import"
 
+/** Four groups, each row in the one place a reader would look for it: what you have, where it comes from, how it reads, the app. */
 private fun groups(l: MoreLines): List<Pair<String, List<MoreItem>>> = listOf(
-    "Your books" to listOf(
+    "Library" to listOf(
         MoreItem(MORE_IMPORT, "Add books", "From this phone or another reader app", Icons.Rounded.FileDownload),
         MoreItem(Routes.CONTENT, "NSFW sorting", l.sorting, Icons.Rounded.VisibilityOff, l.sortingWaits),
-        MoreItem(
-            Routes.FIND_SOURCES, "Change source",
-            when (l.withoutSource) { 0 -> "Move many books at once"; 1 -> "1 novel has none"; else -> "${l.withoutSource} novels have none" },
-            Icons.Rounded.SwapHoriz, l.withoutSource
-        ),
         MoreItem(Routes.CLEANUP, "Clean up", "Find books and files you have twice", Icons.Rounded.CleaningServices),
         MoreItem(Routes.BACKUP, "Backup", l.backup, Icons.Rounded.Backup)
     ),
-    "Finding novels" to listOf(
-        MoreItem(Routes.TASTE, "My taste", "What Discover looks for and leaves out", Icons.Rounded.ThumbUpOffAlt),
-        MoreItem(Routes.SOURCES, "Sources", l.sources, Icons.Rounded.Public, l.sourcesWait),
+    "Sources" to listOf(
+        MoreItem(Routes.SOURCES, "Novel sources", l.sources, Icons.Rounded.Public, l.sourcesWait),
+        MoreItem(Routes.MEDIA_SOURCES, "Comics and Watch sources", l.mediaSources, Icons.Rounded.VideoLibrary),
+        MoreItem(
+            Routes.FIND_SOURCES, "Change source",
+            when (l.withoutSource) { 0 -> "Move many novels at once"; 1 -> "1 novel has none"; else -> "${l.withoutSource} novels have none" },
+            Icons.Rounded.SwapHoriz, l.withoutSource
+        ),
+        MoreItem(Routes.TASTE, "My taste", "What Browse looks for and leaves out", Icons.Rounded.ThumbUpOffAlt),
         MoreItem(Routes.UPDATE_CHECKS, "New chapter checks", l.checks, Icons.Rounded.NotificationsNone)
-    ),
-    "Comics and Watch" to listOf(
-        MoreItem(Routes.MEDIA_SOURCES, "Comics and Watch sources", "Switch sources on or off, 18+, repos by link", Icons.Rounded.VideoLibrary)
     ),
     "Reading" to listOf(
         MoreItem(Routes.READING, "Reading settings", l.reading, Icons.AutoMirrored.Rounded.MenuBook),
@@ -114,9 +113,11 @@ private fun rememberMoreLines(container: AppContainer, lastBackupAt: Long?): Mor
 
     val homeless by remember { waitingNovels(container) }.collectAsStateWithLifecycle(initialValue = emptyList())
     val update by container.care.appUpdates.state.collectAsStateWithLifecycle()
+    val mediaRows by container.media.sources.collectAsStateWithLifecycle()
+    val mediaOn = mediaRows.count { it.on }
 
     val rated = remember(books, ratings) { books.mapNotNull { ratings[it.id]?.effective }.groupingBy { it }.eachCount() }
-    return remember(prefs, rated, scan, rules, fixing, sources, health, week, ever, lastBackupAt, update.release, homeless.size) {
+    return remember(prefs, rated, scan, rules, fixing, sources, health, week, ever, lastBackupAt, update.release, homeless.size, mediaOn) {
         val now = System.currentTimeMillis()
         val unsure = rated[ContentRating.UNSURE] ?: 0
         val nsfw = rated[ContentRating.NSFW] ?: 0
@@ -128,6 +129,7 @@ private fun rememberMoreLines(container: AppContainer, lastBackupAt: Long?): Mor
             sortingWaits = if (scan.running) 0 else unsure,
             sources = MoreLines.sources(sources.size, shut.map { it.meta.displayName }),
             sourcesWait = shut.size,
+            mediaSources = MoreLines.sources(mediaOn, emptyList()),
             checks = MoreLines.checks(prefs.updates.interval),
             backup = MoreLines.backup(lastBackupAt, now),
             reading = MoreLines.reading(prefs),

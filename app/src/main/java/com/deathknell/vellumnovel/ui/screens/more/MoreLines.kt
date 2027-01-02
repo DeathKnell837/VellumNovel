@@ -15,6 +15,7 @@ data class MoreLines(
     val sources: String = "The sites novels come from",
     /** Sites that let the app in only after the reader opened them once. */
     val sourcesWait: Int = 0,
+    val mediaSources: String = "Where comics, shows and films come from",
     val checks: String = "Look for new chapters by itself",
     val backup: String = "Save everything to one file, or bring it back",
     val reading: String = "Text, scrolling and page turning",

@@ -239,7 +239,8 @@ fun VellumNavGraph(
                                 onMessage = message,
                                 onOpenSorting = { nav.navigate(Routes.CONTENT_REVIEW) },
                                 onOpenKinds = { nav.navigate(Routes.NSFW_KINDS) },
-                                onChangeSource = { nav.navigate(Routes.FIND_SOURCES) }
+                                onChangeSource = { nav.navigate(Routes.FIND_SOURCES) },
+                                onOpenBackup = { nav.navigate(Routes.BACKUP) }
                             )
                         }
                         composable(Routes.DISCOVER) {
@@ -392,7 +393,7 @@ fun VellumNavGraph(
                         composable(Routes.FIND_SOURCES) { FindSourcesScreen(container, back, openNovel, message) }
                         composable(Routes.UPDATE_CHECKS) { UpdateChecksScreen(container, back, message) }
                         composable(Routes.BACKUP) {
-                            BackupScreen(container, back, message)
+                            BackupScreen(container, back, message, onAllowFiles = onRequestAllFilesAccess)
                         }
                         composable(Routes.STORAGE) {
                             StorageScreen(container, back, message, onOpenCleanup = { nav.navigate(Routes.CLEANUP) })

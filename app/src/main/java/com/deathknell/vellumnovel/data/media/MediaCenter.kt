@@ -4,17 +4,25 @@ import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
 import android.os.Environment
+import com.deathknell.vellumnovel.data.network.PlainError
 import com.deathknell.vellumnovel.data.plugins.PluginPictures
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
@@ -206,9 +214,10 @@ class MediaCenter(
     suspend fun browseMix(mixKey: String, sourceList: List<MediaSourceInfo>, page: Int = 1): Pair<List<MediaItem>, List<String>> = coroutineScope {
         val active = sourceList.filter { !it.opensSiteOnly }
         if (active.isEmpty()) return@coroutineScope emptyList<MediaItem>() to emptyList()
+        val turns = Semaphore(AT_ONCE)
         val results = active.map { s ->
             async(Dispatchers.IO) {
-                val list = withTimeoutOrNull(15_000) { runCatching { browse(s, page) }.getOrNull() }
+                val list = turns.withPermit { ask { withTimeoutOrNull(15_000) { browse(s, page) } } }
                 Triple(s, list, list == null)
             }
         }.awaitAll()
@@ -248,15 +257,30 @@ class MediaCenter(
         return withContext(Dispatchers.IO) { adapter.open(item, part) }
     }
 
-    /** Searches every source that is on, all kinds at once. Site sources answer with their own search page. */
-    suspend fun searchAll(words: String): List<MediaSearchHit> = coroutineScope {
-        val on = sources.value.filter { it.on }.map { it.info }
-        on.filter { !it.opensSiteOnly }.map { info ->
-            async(Dispatchers.IO) {
-                val found = withTimeoutOrNull(20_000) { runCatching { adapter(info)?.search(words, 1).orEmpty() }.getOrNull() }
-                if (found == null) MediaSearchHit(info, emptyList(), failed = true) else MediaSearchHit(info, found.also(::remember))
+    /** The sources of [section] a search asks. Site sources answer with their own search page instead. */
+    fun searched(section: MediaSection): List<MediaSourceInfo> =
+        sources.value.filter { it.on && !it.info.opensSiteOnly && it.info.mediaKind?.section == section }.map { it.info }
+
+    /** Searches [among] and hands over each answer the moment it comes in, so one slow site doesn't hold up the rest. */
+    fun search(words: String, among: List<MediaSourceInfo>): Flow<MediaSearchHit> = channelFlow {
+        val turns = Semaphore(AT_ONCE)
+        among.forEach { info ->
+            launch(Dispatchers.IO) {
+                val found = turns.withPermit { ask { withTimeoutOrNull(20_000) { adapter(info)?.search(words, 1).orEmpty() } } }
+                send(if (found == null) MediaSearchHit(info, emptyList(), failed = true) else MediaSearchHit(info, found.also(::remember)))
             }
-        }.awaitAll()
+        }
+    }
+
+    /** Null when the site gave an error. Being stopped is passed on, it is no error of the site. */
+    private suspend fun <T> ask(what: suspend () -> T?): T? = try {
+        what()
+    } catch (e: TimeoutCancellationException) {
+        null
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
     }
 
     fun siteSearch(info: MediaSourceInfo, words: String): String? =
@@ -281,7 +305,14 @@ class MediaCenter(
     suspend fun addRepo(link: String): RepoAnswer = withContext(Dispatchers.IO) {
         val url = link.trim().let { if (it.startsWith("http://")) "https://" + it.removePrefix("http://") else it }
         if (!url.startsWith("https://")) return@withContext RepoAnswer.Failed("The link has to start with https://")
-        if (url == OFFICIAL_REPO || store.state.value.settings.repos.any { it.url == url }) return@withContext RepoAnswer.Failed("This repo is already added")
+        if (url == OFFICIAL_REPO || store.state.value.settings.repos.any { it.url == url }) return@withContext RepoAnswer.Failed("This list is already added")
+        readRepo(url)
+    }
+
+    /** Gets the newest version of an added list. What the reader switched on or off stays. */
+    suspend fun refreshRepo(url: String): RepoAnswer = withContext(Dispatchers.IO) { readRepo(url) }
+
+    private fun readRepo(url: String): RepoAnswer {
         val text = runCatching {
             http.newCall(Request.Builder().url(rawGitHub(url)).build()).execute().use { r ->
                 if (!r.isSuccessful) error("The site answered ${r.code}")
@@ -289,16 +320,19 @@ class MediaCenter(
                 if ((body.contentLength()) > MAX_REPO_BYTES) error("The file is too big for a repo")
                 body.string().take(MAX_REPO_BYTES)
             }
-        }.getOrElse { return@withContext RepoAnswer.Failed(it.message ?: "Could not open the link") }
-        whyNotRepo(text)?.let { return@withContext RepoAnswer.Failed(it) }
+        }.getOrElse { return RepoAnswer.Failed(if (it is IllegalStateException) it.message.orEmpty() else PlainError.of(it)) }
+        whyNotRepo(text)?.let { return RepoAnswer.Failed(it) }
         val all = runCatching { json.decodeFromString(MediaRepoFile.serializer(), text) }.getOrElse {
-            return@withContext RepoAnswer.Failed("A source in the file is written wrongly: " + (it.message ?: "").lineSequence().first().take(160))
+            return RepoAnswer.Failed("A source in the file is written wrongly: " + (it.message ?: "").lineSequence().first().take(160))
         }
         val leftOut = all.sources.mapNotNull { src -> whyNotSource(src)?.let { "${src.name.ifBlank { src.id.ifBlank { "A source" } }} $it" } }
-        val repo = parseRepo(text) ?: return@withContext RepoAnswer.Failed("The repo needs a \"name\".")
-        if (repo.sources.isEmpty()) return@withContext RepoAnswer.Failed("No source in the repo can be used. " + leftOut.take(3).joinToString(". ") + ".")
-        store.settings { s -> s.copy(repos = s.repos + AddedMediaRepo(url, repo.name, repo.sources, System.currentTimeMillis())) }
-        RepoAnswer.Added(repo.name, repo.sources.size, leftOut)
+        val repo = parseRepo(text) ?: return RepoAnswer.Failed("The repo needs a \"name\".")
+        if (repo.sources.isEmpty()) return RepoAnswer.Failed("No source in the repo can be used. " + leftOut.take(3).joinToString(". ") + ".")
+        val now = AddedMediaRepo(url, repo.name, repo.sources, System.currentTimeMillis())
+        store.settings { s ->
+            s.copy(repos = if (s.repos.any { it.url == url }) s.repos.map { if (it.url == url) now else it } else s.repos + now)
+        }
+        return RepoAnswer.Added(repo.name, repo.sources.size, leftOut)
     }
 
     fun removeRepo(url: String) = store.settings { s ->
@@ -353,6 +387,7 @@ class MediaCenter(
 
     companion object {
         const val OFFICIAL_REPO = "https://raw.githubusercontent.com/DeathKnell837/VellumNovel/main/repos/media.json"
+        private const val AT_ONCE = 8
         private const val MAX_REPO_BYTES = 512 * 1024
         private const val UPDATE_CHECK_GAP_MS = 30 * 60_000L
         val json = Json { ignoreUnknownKeys = true; isLenient = true }

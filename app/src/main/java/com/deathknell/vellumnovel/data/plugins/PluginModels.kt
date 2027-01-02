@@ -86,6 +86,10 @@ data class InstalledPlugin(
 @Serializable
 internal data class TriedPlugin(val plugin: InstalledPlugin, val code: String, val listed: String = "")
 
+/** A plugin of a backup that is not on this phone yet. */
+@Serializable
+internal data class WaitingPlugin(val entry: PluginEntry, val listId: String, val on: Boolean = true, val tries: Int = 0)
+
 /** What the reader has to say yes to before a plugin they have is replaced. */
 enum class PluginQuestion {
     /** The new version is for another site than the one they agreed to. */

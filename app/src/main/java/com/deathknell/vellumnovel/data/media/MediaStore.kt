@@ -118,6 +118,16 @@ class MediaStore(private val file: File, private val scope: CoroutineScope) {
             return codec.encodeToString(MediaState.serializer(), s.copy(settings = s.settings.copy(youtubeKey = ""), downloads = emptyMap()))
         }
 
+        /** Only the switches and the repos added by link, for a copy that names no title. Null when nothing was changed. */
+        fun settingsFor(s: MediaState): String? {
+            val plain = s.settings.copy(youtubeKey = "", siteLast = emptyMap())
+            return if (plain == MediaSettings()) null else codec.encodeToString(MediaState.serializer(), MediaState(settings = plain))
+        }
+
+        /** The links of the repos in what [exportFor] or [settingsFor] wrote. */
+        fun reposIn(raw: String?): List<String> = raw?.let { runCatching { codec.decodeFromString(MediaState.serializer(), it) }.getOrNull() }
+            ?.settings?.repos.orEmpty().map { it.url }
+
         /** Adds a backup's media to what is here. The newest place wins for each title; settings only come back if asked. */
         fun importFrom(filesDir: File, raw: String, withSettings: Boolean) {
             val incoming = runCatching { codec.decodeFromString(MediaState.serializer(), raw) }.getOrNull() ?: return

@@ -53,6 +53,7 @@ import com.deathknell.vellumnovel.ui.screens.discover.SitesBody
 import com.deathknell.vellumnovel.ui.screens.discover.TagPicker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -144,6 +145,8 @@ fun DiscoverScreen(
     val shown by produceState(repo.shownResults?.let { Arranged(null, it) }, open?.found, open?.request, open?.ticket, open?.isLoading, taste, known, touched, pins.ids, sortAgain) {
         if (open == null || taste == null || known == null) return@produceState
         val before = repo.shownResults?.takeIf { it.isFor(open.ticket, open.request, taste) }
+        // With many sites the answers come in bursts. Sorting the list anew for each one is work a slow phone feels.
+        if (before != null && open.isLoading && open.sites.size > 12) delay(250)
         val seen = if (before == null || (!open.isLoading && resultsList.isAtTop)) emptyList() else resultsList.rowsSeen(before.list)
         val list = withContext(Dispatchers.Default) { DiscoverPicker.arrange(open.found, open.request, taste, known, touched.keys, pins.ids, seen) }
         if (before == null || resultsList.isAtTop) resultsList.requestScrollToItem(0)
@@ -275,7 +278,8 @@ fun DiscoverScreen(
         }
     }
     // An open list is asked for again when other sites belong in it now. What they said a moment ago is still there.
-    LaunchedEffect(pins, taste != null) { if (taste != null) repo.pinsChanged(taste) }
+    val sourceIds = remember(sources) { sources.map { it.meta.id } }
+    LaunchedEffect(pins, sourceIds, taste != null) { if (taste != null) repo.pinsChanged(taste) }
 
     val actions = DiscoverActions(
         onLibrary = onOpenLibrary,
@@ -384,7 +388,9 @@ fun DiscoverScreen(
             fun closing(then: () -> Unit): () -> Unit = { showingSites = false; then() }
             SitesBody(
                 ui,
-                onOnlySite = { closing { actions.onOnlySites(setOf(it)) }() },
+                onOnlySite = { id ->
+                    closing { if (open.request.way == Way.SEARCH) actions.onOnlySites(setOf(id)) else taste?.let { repo.open(ResultsRequest(Way.SITE, id), it) } }()
+                },
                 onOpenSite = { closing { siteToCheck = it }() },
                 onRetry = actions.onRetry,
                 onAgain = actions.onRefresh,

@@ -191,6 +191,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         refreshFileAccess()
         container.care.appUpdates.appOpened()
+        container.appScope.launch { container.setup.refresh() }
     }
 
     override fun onNewIntent(intent: Intent) {

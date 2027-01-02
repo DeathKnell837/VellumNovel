@@ -72,6 +72,10 @@ data class InstalledMediaPlugin(
 @Serializable
 internal data class TriedMediaPlugin(val plugin: InstalledMediaPlugin, val code: String, val listed: String = "")
 
+/** A plugin of a backup that is not on this phone yet. */
+@Serializable
+internal data class WaitingMediaPlugin(val entry: MediaPluginEntry, val listId: String, val on: Boolean = true, val tries: Int = 0)
+
 sealed interface MediaInstallResult {
     data class Done(val plugin: InstalledMediaPlugin) : MediaInstallResult
     data class Ask(val questions: Set<PluginQuestion>, val installed: InstalledMediaPlugin, val entry: MediaPluginEntry) : MediaInstallResult

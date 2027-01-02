@@ -20,8 +20,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.deathknell.vellumnovel.data.media.MediaCenter
@@ -211,6 +213,9 @@ class MediaPicturesTest : PictureTestBase() {
     fun sourcesPage() {
         show { Dark(Section.COMICS) { MediaSourcesScreen(media, {}, {}) } }
         settle(800)
+        capture("media_sources")
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Show 18+ titles"))
+        settle(300)
         capture("sources_18_off")
         compose.onNode(hasText("Show 18+ titles")).performClick()
         settle(600)

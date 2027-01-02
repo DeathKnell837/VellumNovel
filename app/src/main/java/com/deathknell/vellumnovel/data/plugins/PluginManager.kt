@@ -67,6 +67,11 @@ class PluginManager(
     /** Also the switched-off ones, so saved novels keep working. See [InstalledPlugin.enabled]. */
     val sources: StateFlow<List<PluginSource>> = _sources.asStateFlow()
 
+    private val _waiting = MutableStateFlow(0)
+    /** How many plugins of a backup are still to be fetched. */
+    val waiting: StateFlow<Int> = _waiting.asStateFlow()
+    private val fetching = Mutex()
+
     init {
         scope.launch(Dispatchers.IO) {
             try {
@@ -74,6 +79,8 @@ class PluginManager(
             } finally {
                 first.complete(Unit)
             }
+            _waiting.value = store.waiting().size
+            if (_waiting.value > 0) fetchWaiting()
         }
     }
 
@@ -176,6 +183,49 @@ class PluginManager(
         }
         if (trial.works || PlainError.siteCheck(trial.error) != null) store.saveTried(plugin, code, entry.version)
         trial
+    }
+
+    // ---- back from a backup ----
+
+    /** Adds lists and plugins as they were before. The lists are here at once, the plugins are fetched beside it. */
+    suspend fun bringBack(entries: List<PluginEntry>, from: Map<String, String>, off: Set<String>, lists: List<PluginList>) {
+        loaded()
+        changing {
+            val have = store.lists().mapTo(HashSet()) { it.id } + OWN_LIST.id
+            lists.filter { it.id !in have }.forEach(store::saveList)
+            val here = store.all().mapTo(HashSet()) { it.id }
+            val new = entries.filter { it.id !in here }.map { WaitingPlugin(it, from[it.id] ?: OWN_LIST.id, it.id !in off) }
+            store.saveWaiting((new + store.waiting()).distinctBy { it.entry.id })
+        }
+        _waiting.value = store.waiting().size
+        scope.launch(Dispatchers.IO) { fetchWaiting() }
+    }
+
+    /** Fetches what is still missing. What can't be had now is tried again at the next start, a few times. */
+    suspend fun fetchWaiting() {
+        if (!fetching.tryLock()) return
+        try {
+            loaded()
+            val all = store.waiting()
+            val failed = java.util.concurrent.ConcurrentHashMap<String, Exception>()
+            for ((listId, group) in all.groupBy { it.listId }) {
+                val list = _lists.value.firstOrNull { it.id == listId } ?: PluginList(listId, "", listId, "", emptyList())
+                val here = _installed.value.mapTo(HashSet()) { it.id }
+                installAll(group.map { it.entry }.filter { it.id !in here }, list) { e, problem ->
+                    if (problem != null) failed[e.id] = problem else _waiting.update { (it - 1).coerceAtLeast(0) }
+                }
+                val off = group.filter { !it.on && it.entry.id !in failed }.mapTo(HashSet()) { it.entry.id }
+                if (off.isNotEmpty()) setEnabled(off, false)
+            }
+            store.saveWaiting(all.mapNotNull { w ->
+                val problem = failed[w.entry.id] ?: return@mapNotNull null
+                val tries = if (PlainError.kind(problem) == PlainError.Kind.OFFLINE) w.tries else w.tries + 1
+                w.copy(tries = tries).takeIf { tries < MOST_TRIES }
+            })
+        } finally {
+            _waiting.value = store.waiting().size
+            fetching.unlock()
+        }
     }
 
     private fun questions(entry: PluginEntry, list: PluginList): Set<PluginQuestion> {
@@ -330,6 +380,7 @@ class PluginManager(
 
         internal const val AT_ONCE = 3
         private const val TRY_MS = 45_000L
+        private const val MOST_TRIES = 5
 
         private val FILTER_KINDS = mapOf(
             "Text" to PluginOption.Kind.TEXT, "Picker" to PluginOption.Kind.PICK, "Switch" to PluginOption.Kind.SWITCH,

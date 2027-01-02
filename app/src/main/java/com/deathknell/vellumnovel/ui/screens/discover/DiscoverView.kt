@@ -148,8 +148,10 @@ internal fun DiscoverView(ui: DiscoverUi, actions: DiscoverActions, listState: L
 
     Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
         val searching = ui.way == Way.SEARCH
-        DiscoverSearchBar(if (searching) ui.text else "", ui.tasteIsSet, actions.onSubmit, actions.onTaste, actions.onBack.takeIf { searching })
-        actions.onLibrary?.let { if (!searching) SectionSwitch(browsing = true, onMine = it, onBrowse = {}) }
+        DiscoverSearchBar(
+            if (searching) ui.text else "", ui.tasteIsSet, actions.onSubmit, actions.onTaste, actions.onBack.takeIf { searching },
+            switch = actions.onLibrary?.let { toLibrary -> { SectionSwitch(browsing = true, onMine = toLibrary, onBrowse = {}) } }
+        )
         if (searching) SitePills(ui, actions) else WayPills(ui, actions)
         if (ui.way != null && (ui.sites.size > 1 || (searching && ui.sites.isNotEmpty()))) ProgressStrip(ui, actions.onSites)
         PullToRefreshBox(isRefreshing = false, onRefresh = actions.onRefresh, modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -162,7 +164,9 @@ internal fun DiscoverView(ui: DiscoverUi, actions: DiscoverActions, listState: L
                 linkNotices(ui, actions)
                 val offline = isOffline(ui.problems, ui.sites.size)
                 // While sites still answer the strip on top counts the failures. A message here would push the list around.
-                val troubles = if ((offline && novels.isEmpty()) || ui.stillOut.isNotEmpty()) emptyList() else problemTexts(ui.problems, ui.sites.size)
+                // Of a hundred sites some are always down. The strip counts them too, and its page says which ones and why.
+                val manySites = ui.sites.size > 12 && novels.isNotEmpty() && !offline
+                val troubles = if ((offline && novels.isEmpty()) || ui.stillOut.isNotEmpty() || manySites) emptyList() else problemTexts(ui.problems, ui.sites.size)
                 items(troubles, key = { "trouble_" + it.title }, contentType = { "notice" }) { ProblemNotice(it, actions.onOpenSite, actions.onRetry) }
                 if (ui.way == null && !ui.tasteIsSet && novels.isNotEmpty()) item(key = "start", contentType = "start") {
                     StartCard("What do you like to read?", "Tap a few tags and this page fills with novels that fit. It takes less than a minute.", "Set my taste", actions.onTaste)

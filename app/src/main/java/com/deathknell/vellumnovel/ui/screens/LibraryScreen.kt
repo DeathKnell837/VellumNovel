@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -32,14 +33,10 @@ import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
@@ -78,17 +75,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -98,7 +92,6 @@ import com.deathknell.vellumnovel.AppContainer
 import com.deathknell.vellumnovel.data.content.ContentScanState
 import com.deathknell.vellumnovel.data.engine.TitleChanges
 import com.deathknell.vellumnovel.data.local.AppPreferences
-import com.deathknell.vellumnovel.data.migration.MoveScope
 import com.deathknell.vellumnovel.data.local.ContentRating
 import com.deathknell.vellumnovel.data.local.LibraryContentView
 import com.deathknell.vellumnovel.data.local.LibraryLayoutMode
@@ -107,6 +100,7 @@ import com.deathknell.vellumnovel.data.local.Shelves
 import com.deathknell.vellumnovel.data.local.shelfName
 import com.deathknell.vellumnovel.data.local.wasOpened
 import com.deathknell.vellumnovel.data.migration.BulkImportState
+import com.deathknell.vellumnovel.data.migration.MoveScope
 import com.deathknell.vellumnovel.data.repository.DownloadProgress
 import com.deathknell.vellumnovel.data.sources.SourceNames
 import com.deathknell.vellumnovel.ui.components.ConfirmDialog
@@ -119,14 +113,16 @@ import com.deathknell.vellumnovel.ui.components.NovelCover
 import com.deathknell.vellumnovel.ui.components.NsfwTag
 import com.deathknell.vellumnovel.ui.components.Pill
 import com.deathknell.vellumnovel.ui.components.SecondButton
+import com.deathknell.vellumnovel.ui.components.SectionSearch
+import com.deathknell.vellumnovel.ui.components.SectionSwitch
 import com.deathknell.vellumnovel.ui.components.SourceBrowserDialog
 import com.deathknell.vellumnovel.ui.components.TabHeader
-import com.deathknell.vellumnovel.ui.components.SectionSwitch
 import com.deathknell.vellumnovel.ui.components.VellumSheet
+import com.deathknell.vellumnovel.ui.screens.more.SetupOffer
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Locale
 
 /** Actions that ask first, with the books they are about. */
 private data class PendingStep(val kind: Kind, val books: List<NovelEntity>) {
@@ -143,9 +139,11 @@ fun LibraryScreen(
     onMessage: (String) -> Unit,
     onOpenSorting: (() -> Unit)? = null,
     onOpenKinds: () -> Unit = {},
-    onChangeSource: () -> Unit = {}
+    onChangeSource: () -> Unit = {},
+    onOpenBackup: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
+    val setup by container.setup.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val libraryFlow = remember(container) { container.database.novelDao().observeLibrary() }
     val shelvesFlow = remember(container) { container.database.categoryDao().observeAll() }
@@ -176,7 +174,7 @@ fun LibraryScreen(
 
     val library = loadedBooks
     if (library == null || !prefs.isLoaded) {
-        Box(Modifier.fillMaxSize()) { TabHeader("Library") }
+        Box(Modifier.fillMaxSize())
         return
     }
 
@@ -190,7 +188,7 @@ fun LibraryScreen(
     }
     val page = worked
     if (page == null) {
-        Box(Modifier.fillMaxSize()) { TabHeader("Library") }
+        Box(Modifier.fillMaxSize())
         return
     }
     val nsfwIds = LocalContentLook.current.nsfwIds
@@ -292,9 +290,11 @@ fun LibraryScreen(
 
         if (library.isEmpty()) {
             Column(modifier = Modifier.fillMaxSize()) {
-                TabHeader("Novels")
-                SectionSwitch(browsing = false, onMine = {}, onBrowse = onGoDiscover)
-                Column(modifier = Modifier.padding(horizontal = Dimens.Page)) { ImportCard(importState, container, onOpenImportHub) }
+                TabHeader("Novels") { Box(Modifier.padding(end = 8.dp)) { SectionSwitch(browsing = false, onMine = {}, onBrowse = onGoDiscover) } }
+                Column(modifier = Modifier.padding(horizontal = Dimens.Page), verticalArrangement = Arrangement.spacedBy(Dimens.Gap)) {
+                    ImportCard(importState, container, onOpenImportHub)
+                    setup.found?.let { SetupOffer(it, onBringBack = { container.setup.bringBack(onMessage) }, onDismiss = container.setup::dismiss) }
+                }
                 EmptyStatePanel(
                     icon = Icons.AutoMirrored.Rounded.MenuBook,
                     title = "Your library is empty",
@@ -303,6 +303,7 @@ fun LibraryScreen(
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             MainButton("Add books", onClick = onOpenImportHub, icon = Icons.Rounded.Add)
                             TextButton(onClick = onGoDiscover, modifier = Modifier.heightIn(min = Dimens.Touch)) { Text("Find novels online") }
+                            TextButton(onClick = onOpenBackup, modifier = Modifier.heightIn(min = Dimens.Touch)) { Text("I used this app before") }
                         }
                     },
                     modifier = Modifier.weight(1f)
@@ -311,15 +312,23 @@ fun LibraryScreen(
             return@Column
         }
 
-        if (!selecting) SearchBar(
+        if (!selecting) SectionSearch(
             text = search,
             onText = { search = it },
-            hint = "Search ${booksText(library.size)}",
-            filterCount = choices.filterCount,
-            onAdd = onOpenImportHub,
-            onOpenFilters = { showFilters = true }
+            hint = "Search",
+            label = "Search your library",
+            onSearch = {},
+            onTune = { showFilters = true },
+            tuneLabel = if (choices.filterCount > 0) "Sort and filter, ${choices.filterCount} on" else "Sort and filter",
+            tuneIcon = {
+                BadgedBox(badge = { if (choices.filterCount > 0) Badge { Text("${choices.filterCount}") } }) {
+                    Icon(Icons.Rounded.Tune, contentDescription = if (choices.filterCount > 0) "Sort and filter, ${choices.filterCount} on" else "Sort and filter")
+                }
+            },
+            actions = { IconButton(onClick = onOpenImportHub) { Icon(Icons.Rounded.Add, contentDescription = "Add books", tint = MaterialTheme.colorScheme.primary) } },
+            switch = { SectionSwitch(browsing = false, onMine = {}, onBrowse = onGoDiscover) },
+            side = Side
         )
-        if (!selecting) SectionSwitch(browsing = false, onMine = {}, onBrowse = onGoDiscover)
 
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
@@ -357,6 +366,9 @@ fun LibraryScreen(
             }
             wide("import", importState.isActive || importState.summaryMessage != null) {
                 ImportCard(importState, container, onOpenImportHub)
+            }
+            wide("before", setup.found != null && !selecting) {
+                setup.found?.let { SetupOffer(it, onBringBack = { container.setup.bringBack(onMessage) }, onDismiss = container.setup::dismiss) }
             }
             val download = downloads.values.firstOrNull { it.isActive } ?: downloads.values.firstOrNull { it.error != null }
             wide("download", download != null) {
@@ -622,56 +634,6 @@ private val Side = 16.dp
 
 private fun LazyGridScope.fullWidth(key: String, visible: Boolean = true, content: @Composable () -> Unit) {
     if (visible) item(key = key, span = { GridItemSpan(maxLineSpan) }, contentType = key) { content() }
-}
-
-@Composable
-private fun SearchBar(text: String, onText: (String) -> Unit, hint: String, filterCount: Int, onAdd: () -> Unit, onOpenFilters: () -> Unit) {
-    val focus = LocalFocusManager.current
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = CircleShape,
-        modifier = Modifier.fillMaxWidth().padding(start = Side, end = Side, top = 12.dp, bottom = 8.dp).height(54.dp)
-    ) {
-        Row(modifier = Modifier.padding(start = 18.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.width(12.dp))
-            BasicTextField(
-                value = text,
-                onValueChange = onText,
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-                modifier = Modifier.weight(1f).semantics { contentDescription = "Search your library" },
-                decorationBox = { field ->
-                    Box(contentAlignment = Alignment.CenterStart) {
-                        if (text.isEmpty()) {
-                            Text(
-                                hint,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        field()
-                    }
-                }
-            )
-            if (text.isNotEmpty()) {
-                IconButton(onClick = { onText("") }) { Icon(Icons.Rounded.Close, contentDescription = "Clear the search") }
-            } else {
-                IconButton(onClick = onAdd) { Icon(Icons.Rounded.Add, contentDescription = "Add books", tint = MaterialTheme.colorScheme.primary) }
-            }
-            IconButton(onClick = onOpenFilters) {
-                BadgedBox(badge = { if (filterCount > 0) Badge { Text("$filterCount") } }) {
-                    Icon(Icons.Rounded.Tune, contentDescription = if (filterCount > 0) "Sort and filter, $filterCount on" else "Sort and filter")
-                }
-            }
-        }
-    }
 }
 
 @Composable

@@ -59,7 +59,11 @@ data class FoundNovel(
 enum class ProblemKind { CHECK, OFFLINE, OTHER }
 
 /** A site that gave no answer. The other sites' novels are still shown. */
-data class SiteProblem(val sourceId: String, val siteName: String, val kind: ProblemKind, val url: String = "")
+data class SiteProblem(
+    val sourceId: String, val siteName: String, val kind: ProblemKind, val url: String = "",
+    /** What happened, in words for the reader. */
+    val why: String = ""
+)
 
 data class PicksState(
     val found: List<FoundNovel> = emptyList(),

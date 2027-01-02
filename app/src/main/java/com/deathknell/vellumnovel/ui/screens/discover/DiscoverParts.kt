@@ -3,10 +3,6 @@ package com.deathknell.vellumnovel.ui.screens.discover
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -21,11 +17,15 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.BookmarkAdd
@@ -70,12 +70,13 @@ import com.deathknell.vellumnovel.ui.components.Dimens
 import com.deathknell.vellumnovel.ui.components.HelpText
 import com.deathknell.vellumnovel.ui.components.ListRow
 import com.deathknell.vellumnovel.ui.components.MainButton
-import com.deathknell.vellumnovel.ui.components.PinButton
 import com.deathknell.vellumnovel.ui.components.Notice
 import com.deathknell.vellumnovel.ui.components.NovelCover
 import com.deathknell.vellumnovel.ui.components.NsfwTag
 import com.deathknell.vellumnovel.ui.components.Pill
+import com.deathknell.vellumnovel.ui.components.PinButton
 import com.deathknell.vellumnovel.ui.components.SecondButton
+import com.deathknell.vellumnovel.ui.components.SectionTop
 import com.deathknell.vellumnovel.ui.components.SmallTag
 
 /** Cards stand a little wider than other pages, the same as in the library. */
@@ -83,7 +84,7 @@ internal val Side: Dp = 16.dp
 
 /** One field for words and for links. Given [onBack] it is showing a search, and leads back out of it. */
 @Composable
-internal fun DiscoverSearchBar(text: String, tasteIsSet: Boolean, onSubmit: (String) -> Unit, onTaste: () -> Unit, onBack: (() -> Unit)?) {
+internal fun DiscoverSearchBar(text: String, tasteIsSet: Boolean, onSubmit: (String) -> Unit, onTaste: () -> Unit, onBack: (() -> Unit)?, switch: (@Composable () -> Unit)? = null) {
     var typed by rememberSaveable(text) { mutableStateOf(text) }
     val focus = LocalFocusManager.current
     // Words that were not looked for yet. A pasted title does nothing by itself, so then the button to look for it lights up.
@@ -94,51 +95,53 @@ internal fun DiscoverSearchBar(text: String, tasteIsSet: Boolean, onSubmit: (Str
             onSubmit(typed)
         }
     }
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = CircleShape,
-        modifier = Modifier.fillMaxWidth().padding(start = Side, end = Side, top = 12.dp, bottom = 8.dp).height(54.dp)
-    ) {
-        Row(modifier = Modifier.padding(start = if (onBack == null) 18.dp else 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (onBack == null && !isNew) {
-                Icon(Icons.Rounded.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
-                Spacer(Modifier.width(12.dp))
-            } else if (onBack != null) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back to Discover") }
-            }
-            BasicTextField(
-                value = typed,
-                onValueChange = { typed = it },
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { submit() }),
-                modifier = Modifier.weight(1f).semantics { contentDescription = "Search novels or paste a link" },
-                decorationBox = { field ->
-                    Box(contentAlignment = Alignment.CenterStart) {
-                        if (typed.isEmpty()) {
-                            Text(
-                                "Title or link",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        field()
-                    }
+    SectionTop(typing = typed.isNotEmpty(), switch = switch.takeIf { onBack == null }, side = Side) {
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            shape = CircleShape,
+            modifier = Modifier.weight(1f).height(54.dp)
+        ) {
+            Row(modifier = Modifier.padding(start = if (onBack == null) 16.dp else 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (onBack == null && !isNew) {
+                    Icon(Icons.Rounded.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(10.dp))
+                } else if (onBack != null) {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back to Discover") }
                 }
-            )
-            if (typed.isNotEmpty()) {
-                IconButton(onClick = { typed = "" }) { Icon(Icons.Rounded.Close, contentDescription = "Clear the search") }
-            }
-            if (isNew) {
-                FilledIconButton(onClick = submit, modifier = Modifier.size(46.dp)) { Icon(Icons.Rounded.Search, contentDescription = "Search", modifier = Modifier.size(24.dp)) }
-            } else if (onBack == null) {
-                IconButton(onClick = onTaste) {
-                    Icon(Icons.Rounded.Tune, contentDescription = "My taste", tint = if (tasteIsSet) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                BasicTextField(
+                    value = typed,
+                    onValueChange = { typed = it },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { submit() }),
+                    modifier = Modifier.weight(1f).semantics { contentDescription = "Search novels or paste a link" },
+                    decorationBox = { field ->
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (typed.isEmpty()) {
+                                Text(
+                                    "Title or link",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            field()
+                        }
+                    }
+                )
+                if (typed.isNotEmpty()) {
+                    IconButton(onClick = { typed = "" }) { Icon(Icons.Rounded.Close, contentDescription = "Clear the search") }
+                }
+                if (isNew) {
+                    FilledIconButton(onClick = submit, modifier = Modifier.size(46.dp)) { Icon(Icons.Rounded.Search, contentDescription = "Search", modifier = Modifier.size(24.dp)) }
+                } else if (onBack == null) {
+                    IconButton(onClick = onTaste) {
+                        Icon(Icons.Rounded.Tune, contentDescription = "My taste", tint = if (tasteIsSet) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                    }
                 }
             }
         }

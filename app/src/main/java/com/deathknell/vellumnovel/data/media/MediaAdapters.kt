@@ -23,7 +23,7 @@ interface MediaAdapter {
 }
 
 /** Wikimedia and others turn away unnamed apps, so every media request says who it is. */
-const val MEDIA_USER_AGENT = "VellumNovel/2.5.1 (Android app; https://github.com/DeathKnell837/VellumNovel)"
+const val MEDIA_USER_AGENT = "VellumNovel/2.5.2 (Android app; https://github.com/DeathKnell837/VellumNovel)"
 
 internal fun OkHttpClient.text(url: String): String =
     newCall(Request.Builder().url(url).header("User-Agent", MEDIA_USER_AGENT).build()).execute().use { r ->

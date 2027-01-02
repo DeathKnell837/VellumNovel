@@ -1,6 +1,7 @@
 package com.deathknell.vellumnovel.ui.screens.media
 
 import android.graphics.drawable.BitmapDrawable
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,16 +24,20 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -54,7 +59,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -74,6 +78,7 @@ import com.deathknell.vellumnovel.data.media.MediaSearchHit
 import com.deathknell.vellumnovel.data.media.MediaSection
 import com.deathknell.vellumnovel.data.media.MediaSourceInfo
 import com.deathknell.vellumnovel.data.media.MediaUpdateMark
+import com.deathknell.vellumnovel.data.network.PlainError
 import com.deathknell.vellumnovel.ui.components.Dimens
 import com.deathknell.vellumnovel.ui.components.GroupCard
 import com.deathknell.vellumnovel.ui.components.HelpText
@@ -87,8 +92,10 @@ import com.deathknell.vellumnovel.ui.components.SectionSearch
 import com.deathknell.vellumnovel.ui.components.SectionSwitch
 import com.deathknell.vellumnovel.ui.components.SectionTitle
 import com.deathknell.vellumnovel.ui.components.VellumSheet
-import kotlinx.coroutines.launch
 import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /**
  * Comics (manga and manhwa) or Watch (anime and films). The same layout as Novels: search on top,
@@ -125,7 +132,37 @@ fun MediaScreen(
     var words by rememberSaveable(section) { mutableStateOf("") }
     var hits by remember(section) { mutableStateOf<List<MediaSearchHit>?>(null) }
     var searching by remember(section) { mutableStateOf(false) }
+    // What was searched, which is not always what the field says now.
+    var searched by remember(section) { mutableStateOf("") }
+    var asked by remember(section) { mutableIntStateOf(0) }
+    var searchJob by remember(section) { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
+
+    fun stopSearch() {
+        searchJob?.cancel()
+        searching = false
+        hits = null
+    }
+    fun search() {
+        val wanted = words.trim()
+        if (wanted.isEmpty()) return
+        // Only the newest words count. Answers to earlier ones would come in under the wrong search.
+        stopSearch()
+        searching = true
+        searched = wanted
+        hits = emptyList()
+        searchJob = scope.launch {
+            val among = center.searched(section)
+            asked = among.size
+            val order = among.withIndex().associate { it.value.id to it.index }
+            center.search(wanted, among).collect { hit -> hits = (hits.orEmpty() + hit).sortedBy { order[it.source.id] } }
+            searching = false
+        }
+    }
+    // Back first leaves the search, then Browse, and only then the tab.
+    BackHandler(enabled = browsing || words.isNotEmpty()) {
+        if (words.isNotEmpty()) { words = ""; stopSearch() } else browsing = false
+    }
 
     val mixKey = "${section.name}:$kindIndex:${nativeOn.joinToString(",") { it.id }}"
     val loadKey = source?.id ?: "MIX:$mixKey"
@@ -133,6 +170,8 @@ fun MediaScreen(
     var items by remember(loadKey) { mutableStateOf(if (source != null) center.cached(source.id) else center.cachedMix(mixKey)) }
     var loading by remember(loadKey) { mutableStateOf(false) }
     var failed by remember(loadKey) { mutableStateOf<String?>(null) }
+    // Sources of a mix that gave nothing while others did.
+    var silent by remember(loadKey) { mutableStateOf(emptyList<String>()) }
     var page by remember(loadKey) { mutableIntStateOf(1) }
     var more by remember(loadKey) { mutableStateOf(true) }
 
@@ -148,16 +187,15 @@ fun MediaScreen(
         scope.launch {
             if (source != null) {
                 runCatching { center.browse(source, next) }
-                    .onSuccess { got -> more = got.size > (items?.size ?: 0); items = got; page = next }
-                    .onFailure { failed = it.message ?: "Could not reach ${source.name}" }
+                    .onSuccess { got -> more = if (next == 1) got.isNotEmpty() else got.size > (items?.size ?: 0); items = got; page = next }
+                    .onFailure { if (it is CancellationException) throw it else failed = PlainError.of(it) }
             } else {
                 val (got, failedNames) = center.browseMix(mixKey, nativeOn, next)
-                more = got.size > (items?.size ?: 0)
+                more = if (next == 1) got.isNotEmpty() else got.size > (items?.size ?: 0)
                 items = got
                 page = next
-                if (got.isEmpty() && failedNames.isNotEmpty()) {
-                    failed = "Could not reach: ${failedNames.joinToString(", ")}"
-                }
+                silent = failedNames
+                if (got.isEmpty() && failedNames.isNotEmpty()) failed = "No answer from ${someOf(failedNames)}."
             }
             loading = false
         }
@@ -176,116 +214,123 @@ fun MediaScreen(
         }
     }
 
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(if (video) 2 else 3),
-        modifier = Modifier.fillMaxSize().imePadding().statusBarsPadding(),
-        contentPadding = PaddingValues(start = Dimens.Page, end = Dimens.Page, bottom = 32.dp),
-        horizontalArrangement = Arrangement.spacedBy(if (video) 12.dp else 14.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
-    ) {
-        wide {
-            SectionSearch(
-                text = words,
-                onText = { words = it; if (it.isBlank()) hits = null },
-                hint = "Search $noun",
-                onSearch = {
-                    if (words.isNotBlank()) {
-                        searching = true
-                        scope.launch { hits = center.searchAll(words).filter { it.source.mediaKind?.section == section }; searching = false }
+    val libraryGrid = rememberLazyGridState()
+    val browseGrid = rememberSaveable(loadKey, saver = LazyGridState.Saver) { LazyGridState() }
+    val searchGrid = rememberLazyGridState()
+    val isSearch = searching || hits != null
+    Column(modifier = Modifier.fillMaxSize().imePadding().statusBarsPadding()) {
+        SectionSearch(
+            text = words,
+            onText = { words = it; if (it.isBlank()) stopSearch() },
+            hint = "Search",
+            label = "Search $noun",
+            onSearch = ::search,
+            onTune = onOpenSources,
+            tuneLabel = "${section.label} sources, plugins and 18+",
+            switch = {
+                SectionSwitch(
+                    browsing, onMine = { browsing = false }, onBrowse = { browsing = true },
+                    mineIcon = if (video) Icons.Rounded.VideoLibrary else Icons.Rounded.CollectionsBookmark
+                )
+            }
+        )
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(if (video) 2 else 3),
+            state = if (isSearch) searchGrid else if (browsing) browseGrid else libraryGrid,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(start = Dimens.Page, end = Dimens.Page, bottom = 32.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (video) 12.dp else 14.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            val shownHits = hits
+            if (searching || shownHits != null) {
+                searchResults(center, section, searched, searching, asked, shownHits.orEmpty(), rows.filter { it.on && it.info.opensSiteOnly }.map { it.info }, onOpenItem, onOpenSite)
+                return@LazyVerticalGrid
+            }
+            if (!browsing) {
+                libraryPage(video, ratio, cont, saved, state.progress, state.updates, center.covers, onResume, onOpenItem, onBrowse = { browsing = true })
+                return@LazyVerticalGrid
+            }
+
+            wide {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    item { Pill("All", selected = kindIndex == 0, onClick = { kindIndex = 0 }) }
+                    section.kinds.forEachIndexed { i, k -> item { Pill(k.label, selected = kindIndex == i + 1, onClick = { kindIndex = i + 1 }) } }
+                    item(key = "source-filter") {
+                        FilterChip(
+                            selected = source != null,
+                            onClick = { showFilterSheet = true },
+                            leadingIcon = { Icon(Icons.Rounded.FilterList, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            label = {
+                                Text(
+                                    source?.name ?: "Filter",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        )
                     }
-                },
-                onTune = onOpenSources,
-                tuneLabel = "${section.label} sources, plugins and 18+",
-                modifier = Modifier.bleed()
-            )
-        }
-        val shownHits = hits
-        if (searching || shownHits != null) {
-            searchResults(center, section, words, searching, shownHits.orEmpty(), rows.filter { it.on && it.info.opensSiteOnly }.map { it.info }, onOpenItem, onOpenSite)
-            return@LazyVerticalGrid
-        }
-        wide { SectionSwitch(browsing, onMine = { browsing = false }, onBrowse = { browsing = true }, modifier = Modifier.bleed()) }
+                }
+            }
+            if (on.isEmpty()) {
+                wide { Notice(title = "No ${kind?.label?.lowercase() ?: section.label.lowercase()} source is on", text = "Switch one on in the sources, or add a repo or plugin by link.") }
+                wide { MainButton("Open the sources", onOpenSources) }
+                return@LazyVerticalGrid
+            }
+            if (source != null && source.opensSiteOnly) {
+                val last = state.settings.siteLast[source.id]
+                wide { SiteCard(source, video, last != null, onOpen = { onOpenSite(source, source.url) }, onGoOn = { onOpenSite(source, last ?: source.url) }) }
+                return@LazyVerticalGrid
+            }
+            if (source != null && source.note.isNotBlank()) {
+                val licence = source.licence.takeIf { it.isNotBlank() && !source.note.contains(it) }
+                wide { HelpText(source.note + (licence?.let { " $it." } ?: "")) }
+            }
 
-        if (!browsing) {
-            libraryPage(video, ratio, cont, saved, state.progress, state.updates, center.covers, onResume, onOpenItem, onBrowse = { browsing = true })
-            return@LazyVerticalGrid
-        }
-
-        wide {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                item { Pill("All", selected = kindIndex == 0, onClick = { kindIndex = 0 }) }
-                section.kinds.forEachIndexed { i, k -> item { Pill(k.label, selected = kindIndex == i + 1, onClick = { kindIndex = i + 1 }) } }
-                item(key = "source-filter") {
-                    FilterChip(
-                        selected = source != null,
-                        onClick = { showFilterSheet = true },
-                        leadingIcon = { Icon(Icons.Rounded.FilterList, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = {
-                            Text(
-                                source?.name ?: "Filter",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+            val list = items.orEmpty()
+            items(list, key = { it.key }) { item ->
+                val p = state.progress.firstOrNull { it.item.key == item.key }
+                MediaTile(
+                    item, ratio,
+                    onClick = { onOpenItem(item) },
+                    progress = p?.fraction?.takeIf { video },
+                    coverStore = center.covers,
+                    newBadgeCount = state.updates[item.key]?.newCount ?: 0
+                )
+            }
+            when {
+                loading -> wide { Row(Modifier.fillMaxWidth().padding(24.dp), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator() } }
+                failed != null -> wide {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Notice(title = if (source != null) "Could not load ${source.name}" else "Could not load sources", text = failed.orEmpty())
+                        SecondButton("Try again", onClick = { load(page) })
+                    }
+                }
+                list.isEmpty() && source == null && siteOn.isNotEmpty() -> {
+                    siteOn.forEach { s ->
+                        val last = state.settings.siteLast[s.id]
+                        wide { SiteCard(s, video, last != null, onOpen = { onOpenSite(s, s.url) }, onGoOn = { onOpenSite(s, last ?: s.url) }) }
+                    }
+                }
+                list.isEmpty() -> wide { HelpText("Nothing here yet. Try Filter to pick another source.") }
+                more -> wide { SecondButton("Show more", onClick = { load(page + 1) }) }
+            }
+            if (source == null && list.isNotEmpty() && silent.isNotEmpty() && !loading) wide {
+                Notice(text = "No answer from ${someOf(silent)}.", actionLabel = "Ask again", onAction = { load(1) })
+            }
+            if (source == null && list.isNotEmpty() && siteOn.isNotEmpty()) {
+                wide { SectionTitle("More on the web") }
+                wide {
+                    GroupCard {
+                        siteOn.forEachIndexed { i, s ->
+                            if (i > 0) RowDivider()
+                            ListRow(
+                                title = s.name,
+                                subtitle = s.note.ifBlank { "Opens its own site inside the app" },
+                                icon = Icons.Rounded.OpenInBrowser,
+                                onClick = { onOpenSite(s, state.settings.siteLast[s.id] ?: s.url) }
                             )
                         }
-                    )
-                }
-            }
-        }
-        if (on.isEmpty()) {
-            wide { Notice(title = "No ${kind?.label?.lowercase() ?: section.label.lowercase()} source is on", text = "Switch one on in the sources, or add a repo or plugin by link.") }
-            wide { MainButton("Open the sources", onOpenSources) }
-            return@LazyVerticalGrid
-        }
-        if (source != null && source.opensSiteOnly) {
-            val last = state.settings.siteLast[source.id]
-            wide { SiteCard(source, video, last != null, onOpen = { onOpenSite(source, source.url) }, onGoOn = { onOpenSite(source, last ?: source.url) }) }
-            return@LazyVerticalGrid
-        }
-        if (source != null && source.note.isNotBlank()) {
-            val licence = source.licence.takeIf { it.isNotBlank() && !source.note.contains(it) }
-            wide { HelpText(source.note + (licence?.let { " $it." } ?: "")) }
-        }
-
-        val list = items.orEmpty()
-        items(list, key = { it.key }) { item ->
-            val p = state.progress.firstOrNull { it.item.key == item.key }
-            MediaTile(
-                item, ratio,
-                onClick = { onOpenItem(item) },
-                progress = p?.fraction?.takeIf { video },
-                coverStore = center.covers,
-                newBadgeCount = state.updates[item.key]?.newCount ?: 0
-            )
-        }
-        when {
-            loading -> wide { Row(Modifier.fillMaxWidth().padding(24.dp), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator() } }
-            failed != null -> wide {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Notice(title = if (source != null) "Could not load ${source.name}" else "Could not load sources", text = failed.orEmpty())
-                    SecondButton("Try again", onClick = { load(page) })
-                }
-            }
-            list.isEmpty() && source == null && siteOn.isNotEmpty() -> {
-                siteOn.forEach { s ->
-                    val last = state.settings.siteLast[s.id]
-                    wide { SiteCard(s, video, last != null, onOpen = { onOpenSite(s, s.url) }, onGoOn = { onOpenSite(s, last ?: s.url) }) }
-                }
-            }
-            list.isEmpty() -> wide { HelpText("Nothing here yet. Try Filter to pick another source.") }
-            more -> wide { SecondButton("Show more", onClick = { load(page + 1) }) }
-        }
-        if (source == null && list.isNotEmpty() && siteOn.isNotEmpty()) {
-            wide { SectionTitle("More on the web") }
-            wide {
-                GroupCard {
-                    siteOn.forEachIndexed { i, s ->
-                        if (i > 0) RowDivider()
-                        ListRow(
-                            title = s.name,
-                            subtitle = s.note.ifBlank { "Opens its own site inside the app" },
-                            icon = Icons.Rounded.OpenInBrowser,
-                            onClick = { onOpenSite(s, state.settings.siteLast[s.id] ?: s.url) }
-                        )
                     }
                 }
             }
@@ -350,13 +395,6 @@ fun MediaScreen(
 }
 
 private fun LazyGridScope.wide(content: @Composable () -> Unit) = item(span = { GridItemSpan(maxLineSpan) }) { content() }
-
-/** The grid keeps the page's side space; a part that brings its own is drawn that much wider. */
-private fun Modifier.bleed(): Modifier = layout { m, c ->
-    val side = Dimens.Page.roundToPx()
-    val p = m.measure(c.copy(minWidth = c.maxWidth + 2 * side, maxWidth = c.maxWidth + 2 * side))
-    layout(c.maxWidth, p.height) { p.place(-side, 0) }
-}
 
 private fun LazyGridScope.libraryPage(
     video: Boolean,
@@ -543,12 +581,18 @@ private fun LazyGridScope.searchResults(
     section: MediaSection,
     words: String,
     searching: Boolean,
+    asked: Int,
     hits: List<MediaSearchHit>,
     sites: List<MediaSourceInfo>,
     onOpenItem: (MediaItem) -> Unit,
     onOpenSite: (MediaSourceInfo, String) -> Unit
 ) {
-    if (searching) wide { Row(Modifier.fillMaxWidth().padding(24.dp), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator() } }
+    if (searching) wide {
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            HelpText("${hits.size} of $asked sources answered")
+        }
+    }
     section.kinds.forEach { kind ->
         val found = hits.filter { it.source.mediaKind == kind && it.items.isNotEmpty() }
         val siteRows = sites.filter { it.mediaKind == kind && center.siteSearch(it, words) != null }
@@ -578,5 +622,11 @@ private fun LazyGridScope.searchResults(
         wide { HelpText("Nothing found for \"$words\" on the sources that are on.") }
     }
     val failed = hits.filter { it.failed }.map { it.source.name }
-    if (!searching && failed.isNotEmpty()) wide { HelpText("Could not reach: " + failed.joinToString(", ") + ".") }
+    if (!searching && failed.isNotEmpty()) wide { HelpText("No answer from ${someOf(failed)}.") }
+}
+
+/** The first few names, so a long list of them doesn't fill the page. */
+internal fun someOf(names: List<String>): String = when {
+    names.size <= 3 -> names.joinToString(", ")
+    else -> names.take(3).joinToString(", ") + " and ${names.size - 3} more"
 }

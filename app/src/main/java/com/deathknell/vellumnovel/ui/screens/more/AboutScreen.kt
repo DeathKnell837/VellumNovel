@@ -40,13 +40,12 @@ private const val REPO = "https://github.com/DeathKnell837/VellumNovel"
 private const val APACHE = "https://www.apache.org/licenses/LICENSE-2.0"
 
 private val WHATS_NEW = listOf(
-    "Real covers, saved on your phone" to "Comics and Watch now send proper site headers and save resized covers so they open fast next time",
-    "Comic reader brightness" to "A brightness slider with an Auto toggle right in the comic reader controls, remembered between chapters",
-    "New chapter and episode marks" to "Saved comics and shows display a clear badge when new parts arrive, cleared once you open them",
-    "Cleaner Watch feed" to "Shorts, trailers, clips and character videos are filtered out. Episodes are grouped under their show with clean titles",
-    "Browse mix with filter" to "Browse opens on a mix from all enabled sources; pick a specific source or website from the Filter button",
-    "Comics and Watch plugins" to "Add sandboxed JS plugin repos by link with Test, install, update, on/off and remove — isolated away from your library and logins",
-    "No country labels" to "Removed regional channels and country names from source names and notes"
+    "Browse asks all your sources" to "Popular and New ask every source you switched on, show novels as they come in, and say which ones did not answer and why",
+    "Library and Browse are icons" to "They sit beside the search field, so novels, comics and shows start higher on the page",
+    "Your setup comes back" to "Repos, plugins, pins and settings are kept in a small file on your phone. After a reinstall the app offers to bring them back",
+    "One way to add repos" to "Comics and Watch take plugin repos just like novels do: add a link, pick plugins, try, switch off, update",
+    "Quicker search in Comics and Watch" to "Answers show as each source gives them, and the search field stays on top",
+    "Tidier More and sources pages" to "Things that belong together are in one group, and the long forms moved into small sheets"
 )
 
 /** How the app itself stands, and the button that brings a newer one. */

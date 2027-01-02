@@ -16,6 +16,8 @@ import com.deathknell.vellumnovel.data.plugins.PluginScriptException
 import com.deathknell.vellumnovel.data.plugins.PluginStorage
 import com.deathknell.vellumnovel.data.plugins.PluginVersion
 import com.deathknell.vellumnovel.data.plugins.PluginWeb
+import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,7 +36,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import java.io.File
 
 /**
  * Manages Comics & Watch plugin repos and installed plugins using the exact same closed-in
@@ -67,6 +68,7 @@ class MediaPluginManager(
             } finally {
                 first.complete(Unit)
             }
+            if (store.waiting().isNotEmpty()) fetchWaiting()
         }
     }
 
@@ -135,6 +137,83 @@ class MediaPluginManager(
         if (!yesTo.containsAll(questions)) return@withContext MediaInstallResult.Ask(questions, store.find(entry.id)!!, entry)
         val (plugin, code) = fetch(entry)
         changing { MediaInstallResult.Done(put(plugin, code, list)) }
+    }
+
+    /** Adds or updates many. One that fails doesn't stop the others. Returns how many worked. */
+    suspend fun installAll(entries: List<MediaPluginEntry>, list: MediaPluginList, onEach: (MediaPluginEntry, Exception?) -> Unit = { _, _ -> }): Int {
+        var done = 0
+        for (entry in entries) {
+            val problem = try {
+                if (install(entry, list) is MediaInstallResult.Ask) throw PlainException("${entry.name} changed its site or its repo. Open it in the list to decide.")
+                done++
+                null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                e
+            }
+            onEach(entry, problem)
+        }
+        return done
+    }
+
+    /** How far adding or updating many is. */
+    data class Adding(val listId: String, val done: Int, val total: Int)
+
+    private val _adding = MutableStateFlow<Adding?>(null)
+    val adding: StateFlow<Adding?> = _adding.asStateFlow()
+
+    /** Goes on when the reader leaves the page. [onDone] gets how many worked and the names of those that didn't. */
+    fun addMany(entries: List<MediaPluginEntry>, list: MediaPluginList, onDone: (Int, List<String>) -> Unit) {
+        if (entries.isEmpty() || !_adding.compareAndSet(null, Adding(list.id, 0, entries.size))) return
+        scope.launch {
+            val failed = ArrayList<String>()
+            try {
+                val done = installAll(entries, list) { e, problem ->
+                    if (problem != null) failed += e.name
+                    _adding.value = _adding.value?.let { it.copy(done = it.done + 1) }
+                }
+                onDone(done, failed)
+            } finally {
+                _adding.value = null
+            }
+        }
+    }
+
+    private val fetching = Mutex()
+
+    /** Adds repos and plugins as they were before. The repos are here at once, the plugins are fetched beside it. */
+    suspend fun bringBack(entries: List<MediaPluginEntry>, from: Map<String, String>, off: Set<String>, lists: List<MediaPluginList>) {
+        loaded()
+        changing {
+            val have = store.lists().mapTo(HashSet()) { it.id }
+            lists.filter { it.id !in have }.forEach(store::saveList)
+            val here = store.all().mapTo(HashSet()) { it.id }
+            val new = entries.filter { it.id !in here }.map { WaitingMediaPlugin(it, from[it.id].orEmpty(), it.id !in off) }
+            store.saveWaiting((new + store.waiting()).distinctBy { it.entry.id })
+        }
+        scope.launch(Dispatchers.IO) { fetchWaiting() }
+    }
+
+    private suspend fun fetchWaiting() {
+        if (!fetching.tryLock()) return
+        try {
+            val all = store.waiting()
+            val failed = HashMap<String, Exception>()
+            for ((listId, group) in all.groupBy { it.listId }) {
+                val list = _lists.value.firstOrNull { it.id == listId } ?: MediaPluginList(listId, "", listId, "", emptyList())
+                val here = _installed.value.mapTo(HashSet()) { it.id }
+                installAll(group.map { it.entry }.filter { it.id !in here }, list) { e, problem -> if (problem != null) failed[e.id] = problem }
+                group.filter { !it.on && it.entry.id !in failed }.forEach { setEnabled(it.entry.id, false) }
+            }
+            store.saveWaiting(all.mapNotNull { w ->
+                val problem = failed[w.entry.id] ?: return@mapNotNull null
+                val tries = if (PlainError.kind(problem) == PlainError.Kind.OFFLINE) w.tries else w.tries + 1
+                w.copy(tries = tries).takeIf { tries < 5 }
+            })
+        } finally {
+            fetching.unlock()
+        }
     }
 
     suspend fun setEnabled(id: String, on: Boolean) = changing {

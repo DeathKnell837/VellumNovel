@@ -122,7 +122,7 @@ internal object PluginLists {
 
 @Composable
 internal fun AddRepositorySheet(onOpen: suspend (String) -> Result<String>, onOpened: (String) -> Unit, onDismiss: () -> Unit) =
-    VellumSheet(title = "Add another list", onDismiss = onDismiss) { AddRepositoryBody(onOpen, onOpened) }
+    VellumSheet(title = "Add another repo", onDismiss = onDismiss) { AddRepositoryBody(onOpen, onOpened) }
 
 /** [onOpen] keeps the list behind a link and gives back its id. */
 @Composable

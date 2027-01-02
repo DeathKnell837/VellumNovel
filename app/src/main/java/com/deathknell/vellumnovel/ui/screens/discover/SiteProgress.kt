@@ -37,6 +37,7 @@ import com.deathknell.vellumnovel.data.taste.ProblemKind
 import com.deathknell.vellumnovel.data.taste.SiteProblem
 import com.deathknell.vellumnovel.data.taste.Way
 import com.deathknell.vellumnovel.ui.components.Dimens
+import com.deathknell.vellumnovel.ui.components.HelpText
 import com.deathknell.vellumnovel.ui.components.ListRow
 import com.deathknell.vellumnovel.ui.components.MainButton
 import com.deathknell.vellumnovel.ui.components.SecondButton
@@ -51,7 +52,13 @@ internal fun progressTitle(ui: DiscoverUi): String {
         ui.stillOut.isNotEmpty() -> "$checked of ${sites(all)} checked"
         else -> {
             val age = DiscoverPicker.ageText(ui.savedAt, ui.now).takeIf { ui.savedAt > 0L && it != "just now" }
-            listOfNotNull(if (ui.sites.size == 1) "1 site checked" else "All ${ui.sites.size} sites checked", age).joinToString(", ")
+            val failed = ui.sites.count { (id, _) -> ui.problems.any { it.sourceId == id } }
+            val answered = when {
+                ui.sites.size == 1 -> if (failed == 0) "1 site checked" else "The site did not answer"
+                failed == 0 -> "All ${ui.sites.size} sites checked"
+                else -> "${ui.sites.size - failed} of ${ui.sites.size} sites answered"
+            }
+            listOfNotNull(answered, age).joinToString(", ")
         }
     }
 }
@@ -60,7 +67,8 @@ internal fun progressDetail(ui: DiscoverUi): String {
     val hidden = ui.list.leftOutByTaste
     return listOfNotNull(
         (if (ui.way == Way.SEARCH) "Still searching" else "Still looking").takeIf { ui.stillOut.isNotEmpty() },
-        "${ui.problems.size} did not answer".takeIf { ui.problems.isNotEmpty() },
+        ui.problems.count { it.kind != ProblemKind.CHECK }.takeIf { it > 0 }?.let { "$it did not answer" },
+        ui.problems.count { it.kind == ProblemKind.CHECK }.takeIf { it > 0 }?.let { if (it == 1) "1 wants a check" else "$it want a check" },
         (if (ui.way == Way.SEARCH) "$hidden hidden by Never show" else "$hidden left out by My taste").takeIf { hidden > 0 }
     ).joinToString(" · ").ifEmpty { "Tap to see each site" }
 }
@@ -112,6 +120,12 @@ internal fun ColumnScope.SitesBody(ui: DiscoverUi, onOnlySite: (String) -> Unit,
     val hidden = ui.list.leftOutByTaste
 
     LazyColumn(modifier = Modifier.weight(1f, fill = false)) {
+        val fewer = when (ui.way) {
+            Way.FINISHED -> "Only these sites can tell which novels are finished, so the others are not asked here."
+            Way.TAG -> "Sites that don't list this tag are not asked here."
+            else -> null
+        }
+        if (fewer != null) item(key = "fewer") { HelpText(fewer, Modifier.padding(horizontal = 18.dp, vertical = 6.dp)) }
         if (searching && hidden > 0) item(key = "hidden") {
             ListRow(
                 if (hidden == 1) "1 novel is hidden" else "$hidden novels are hidden", subtitle = "By the tags under Never show in My taste",
@@ -121,16 +135,16 @@ internal fun ColumnScope.SitesBody(ui: DiscoverUi, onOnlySite: (String) -> Unit,
         group("Checking now", now) { (_, name) ->
             ListRow(name, trailing = { CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp) })
         }
-        group("Did not answer", ui.sites.filter { it.first in failed }) { (id, name) ->
+        val (toCheck, silent) = ui.sites.filter { it.first in failed }.partition { failed.getValue(it.first).kind == ProblemKind.CHECK }
+        group("Want a quick check", toCheck) { (id, name) ->
+            ListRow(name, subtitle = "Asks if you are a person. Tap to do the check", onClick = { onOpenSite(failed.getValue(id)) })
+        }
+        group("Did not answer", silent) { (id, name) ->
             val p = failed.getValue(id)
-            when (p.kind) {
-                ProblemKind.CHECK -> ListRow(name, subtitle = "Asks if you are a person. Tap to do the check", onClick = { onOpenSite(p) })
-                ProblemKind.OFFLINE -> ListRow(name, subtitle = "No connection")
-                ProblemKind.OTHER -> ListRow(name, subtitle = "Busy, down or too slow")
-            }
+            ListRow(name, subtitle = if (p.kind == ProblemKind.OFFLINE) "No connection" else p.why.ifBlank { "Busy, down or too slow" })
         }
         group(if (searching) "Found novels" else "Answered", if (searching) found.sortedByDescending { hits(it.first) } else found) { (id, name) ->
-            if (!searching) ListRow(name)
+            if (!searching) ListRow(name, subtitle = "See only its novels", onClick = { onOnlySite(id) })
             else ListRow(name, subtitle = if (hits(id) == 1) "1 novel" else "${hits(id)} novels", onClick = { onOnlySite(id) })
         }
         group("Waiting for their turn", waiting) { (_, name) -> ListRow(name) }

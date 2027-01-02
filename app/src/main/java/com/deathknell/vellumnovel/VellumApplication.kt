@@ -18,18 +18,21 @@ import com.deathknell.vellumnovel.data.engine.LocalBookImporter
 import com.deathknell.vellumnovel.data.engine.MetadataAutoFixer
 import com.deathknell.vellumnovel.data.engine.SampleLibrarySeeder
 import com.deathknell.vellumnovel.data.extensions.ExtensionManager
+import com.deathknell.vellumnovel.data.local.ContentRating
 import com.deathknell.vellumnovel.data.local.PreferencesStore
 import com.deathknell.vellumnovel.data.local.VellumDatabase
 import com.deathknell.vellumnovel.data.migration.BulkImportCoordinator
+import com.deathknell.vellumnovel.data.migration.BulkMover
+import com.deathknell.vellumnovel.data.migration.SourceMigrationEngine
 import com.deathknell.vellumnovel.data.network.ResilientHttpClient
 import com.deathknell.vellumnovel.data.network.WebPageSites
 import com.deathknell.vellumnovel.data.plugins.PluginManager
 import com.deathknell.vellumnovel.data.plugins.PluginPictures
 import com.deathknell.vellumnovel.data.plugins.PluginTests
-import com.deathknell.vellumnovel.data.sources.Pins
 import com.deathknell.vellumnovel.data.repository.LibraryRepository
 import com.deathknell.vellumnovel.data.repository.ReaderRepository
 import com.deathknell.vellumnovel.data.sources.NovelSource
+import com.deathknell.vellumnovel.data.sources.Pins
 import com.deathknell.vellumnovel.data.sources.SourceRegistry
 import com.deathknell.vellumnovel.data.taste.DiscoverAsk
 import com.deathknell.vellumnovel.data.taste.DiscoverRepository
@@ -37,11 +40,9 @@ import com.deathknell.vellumnovel.data.taste.ReadTitleRepository
 import com.deathknell.vellumnovel.data.work.BookDeleter
 import com.deathknell.vellumnovel.data.work.CareCenter
 import com.deathknell.vellumnovel.data.work.DeleteState
+import com.deathknell.vellumnovel.data.work.PluginSetup
+import com.deathknell.vellumnovel.data.work.SetupKeeper
 import com.deathknell.vellumnovel.data.work.WorkAlerts
-import com.deathknell.vellumnovel.data.local.ContentRating
-import com.deathknell.vellumnovel.data.migration.BulkMover
-import com.deathknell.vellumnovel.data.migration.SourceMigrationEngine
-import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -49,6 +50,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -146,8 +148,14 @@ class AppContainer(application: Application) {
         application, database, preferencesStore, libraryRepository, localBookImporter, bulkImportCoordinator, appScope,
         pluginIds = { plugins.installed.value.mapTo(HashSet()) { it.sourceId } },
         isMoving = { bulkMover.state.value.running || bookDeleter.state.value is DeleteState.Deleting },
-        onCheckMedia = { media.checkSavedUpdates(force = true) }
+        onCheckMedia = { media.checkSavedUpdates(force = true) },
+        pluginsNow = { PluginSetup.of(plugins, mediaPlugins) },
+        bringBackPlugins = { setup.restore(it) }
     )
+    /** Keeps sources, repos and settings where they outlive the app. */
+    val setup: SetupKeeper by lazy {
+        SetupKeeper(application, database, preferencesStore, plugins, mediaPlugins, media.store, appScope)
+    }
     val discover: DiscoverRepository by lazy {
         DiscoverRepository({ sourceRegistry.allSources }, application.cacheDir.resolve("discover"), appScope, sourceRegistry::byId, pins = { sourceRegistry.pins.value })
     }
@@ -172,6 +180,7 @@ class VellumApplication : Application(), ImageLoaderFactory {
             LibraryTidy.run(this@VellumApplication, container.database, container.preferencesStore) { container.contentRatings.startScan() }
         }
         container.care.start()
+        container.appScope.launch { container.setup.start() }
         container.alerts.start()
     }
 
