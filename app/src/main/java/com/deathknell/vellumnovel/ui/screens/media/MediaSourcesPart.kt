@@ -9,10 +9,11 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.FormatListBulleted
-import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -39,11 +40,13 @@ import com.deathknell.vellumnovel.data.media.AddedMediaRepo
 import com.deathknell.vellumnovel.data.media.InstalledMediaPlugin
 import com.deathknell.vellumnovel.data.media.MediaCenter
 import com.deathknell.vellumnovel.data.media.MediaKind
+import com.deathknell.vellumnovel.data.media.MediaPluginEntry
+import com.deathknell.vellumnovel.data.media.MediaPluginList
 import com.deathknell.vellumnovel.data.media.MediaPluginManager
 import com.deathknell.vellumnovel.data.media.MediaPluginTrial
+import com.deathknell.vellumnovel.data.media.MediaSection
 import com.deathknell.vellumnovel.data.media.MediaSourceInfo
-import com.deathknell.vellumnovel.data.network.PlainError
-import com.deathknell.vellumnovel.ui.components.BackPage
+import com.deathknell.vellumnovel.data.media.MediaSourceRow
 import com.deathknell.vellumnovel.ui.components.ConfirmDialog
 import com.deathknell.vellumnovel.ui.components.ExtensionIconAvatar
 import com.deathknell.vellumnovel.ui.components.GroupCard
@@ -56,6 +59,7 @@ import com.deathknell.vellumnovel.ui.components.SecondButton
 import com.deathknell.vellumnovel.ui.components.SectionTitle
 import com.deathknell.vellumnovel.ui.components.SwitchRow
 import com.deathknell.vellumnovel.ui.components.VellumSheet
+import com.deathknell.vellumnovel.ui.screens.more.AddRepositorySheet
 import com.deathknell.vellumnovel.ui.screens.more.Field
 import com.deathknell.vellumnovel.ui.screens.more.PluginLists
 import com.deathknell.vellumnovel.ui.screens.more.SheetColumn
@@ -75,40 +79,43 @@ private fun MediaSourceInfo.line(list: String?): String = listOfNotNull(
     list?.let { "From $it" }
 ).joinToString(". ") { it.trimEnd('.') }
 
-/** A list to copy and change. It shows one source of each type the app reads. */
-const val STARTER_REPO = "https://raw.githubusercontent.com/DeathKnell837/VellumNovel/main/repos/starter.json"
-
-/** The user's public website-only Vellum Sources repo. */
-const val MY_SOURCES_REPO = "https://raw.githubusercontent.com/DeathKnell837/vellum-sources/main/my-repo.json"
-
 private sealed interface Sheet {
     data class Plugin(val id: String) : Sheet
     data class SourceList(val url: String) : Sheet
-    data object AddPlugins : Sheet
-    data object AddSourceList : Sheet
+    data object AddRepo : Sheet
+    data object AddSource : Sheet
     data object YouTube : Sheet
 }
 
-/** Sources of Comics and Watch, in the same order as the page for novels: plugins and their repos, what comes with the app, added lists. */
+/**
+ * The Comics and the Watch tab of the sources page, in the same order as its Novels tab: plugins and their repos, what
+ * comes with the app, what the reader added, more. Gives back the rows, and shows its own sheets.
+ */
 @Composable
-fun MediaSourcesScreen(
+internal fun mediaSourceRows(
     center: MediaCenter,
-    onBack: () -> Unit,
+    section: MediaSection,
     onMessage: (String) -> Unit,
-    onOpenPluginList: (String) -> Unit = {}
-) {
+    onOpenPluginList: (String) -> Unit,
+    onOpenMyPlugins: () -> Unit
+): LazyListScope.() -> Unit {
     val rows by center.sources.collectAsStateWithLifecycle()
     val state by center.store.state.collectAsStateWithLifecycle()
     val manager = center.mediaPlugins
     val repos by (manager?.lists ?: flowOf(emptyList())).collectAsStateWithLifecycle(initialValue = emptyList())
-    val plugins by (manager?.installed ?: flowOf(emptyList())).collectAsStateWithLifecycle(initialValue = emptyList())
+    val installed by (manager?.installed ?: flowOf(emptyList())).collectAsStateWithLifecycle(initialValue = emptyList())
     val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf<Sheet?>(null) }
     var askingAge by remember { mutableStateOf(false) }
-    var allPlugins by rememberSaveable { mutableStateOf(false) }
     var trials by remember { mutableStateOf<Map<String, MediaPluginTrial>>(emptyMap()) }
     val mature = state.settings.showMature
     val close: () -> Unit = { open = null }
+    val plugins = remember(installed, section) { installed.filter { it.mediaKind in section.kinds }.sortedBy { it.name.lowercase() } }
+    val sites = remember(rows, section) { rows.filter { it.info.mediaKind in section.kinds && it.info.type != MediaSourceInfo.TYPE_PLUGIN } }
+    val builtIn = sites.filter { it.fromRepo == null }
+    val added = sites.filter { it.fromRepo != null }
+    // A list that only has sources for the other tab is shown there.
+    val lists = state.settings.repos.filter { repo -> repo.sources.isEmpty() || repo.sources.any { it.mediaKind in section.kinds } }
 
     // Lists added by link change now and then. Once a day is enough, and a failure can wait for the next time.
     LaunchedEffect(Unit) {
@@ -116,112 +123,11 @@ fun MediaSourcesScreen(
         center.store.state.value.settings.repos.filter { it.checkedAt < old }.forEach { center.refreshRepo(it.url) }
     }
 
-    BackPage("Comics and Watch sources", onBack) {
-        item(key = "intro") { HelpText("Switch one off and it leaves Comics or Watch. What you saved stays.") }
-
-        if (manager != null) item(key = "plugins") {
-            Column {
-                SectionTitle("Plugins")
-                GroupCard {
-                    val sorted = plugins.sortedBy { it.name.lowercase() }
-                    val shown = if (allPlugins || sorted.size <= FEW + 1) sorted else sorted.take(FEW)
-                    shown.forEach { p ->
-                        PluginRow(
-                            p, trials[p.id],
-                            onOpen = { open = Sheet.Plugin(p.id) },
-                            onSwitch = { on -> scope.launch { manager.setEnabled(p.id, on) } }
-                        )
-                        RowDivider()
-                    }
-                    if (shown.size < sorted.size) {
-                        ListRow("Show all ${sorted.size} plugins", subtitle = "${sorted.count { it.enabled }} are on", onClick = { allPlugins = true })
-                        RowDivider()
-                    }
-                    repos.forEach { repo ->
-                        val newer = remember(repo, plugins) { manager.updates(repo).size }
-                        ListRow(
-                            title = repoTitle(repo.title),
-                            subtitle = if (newer > 0) countOf(newer, "new version") else countOf(repo.entries.size, "plugin") + " to pick from",
-                            icon = Icons.Rounded.FormatListBulleted,
-                            onClick = { onOpenPluginList(repo.id) }
-                        )
-                        RowDivider()
-                    }
-                    ListRow(
-                        title = if (repos.isEmpty()) "Add a plugin repo" else "Add another repo",
-                        subtitle = "Paste its link, pick what you want",
-                        icon = Icons.Rounded.Add,
-                        onClick = { open = Sheet.AddPlugins }
-                    )
-                }
-            }
-        }
-
-        MediaKind.entries.forEach { kind ->
-            val list = rows.filter { it.info.mediaKind == kind && it.info.type != MediaSourceInfo.TYPE_PLUGIN }
-            if (list.isEmpty()) return@forEach
-            item(key = "kind ${kind.key}") {
-                Column {
-                    SectionTitle(kind.label)
-                    GroupCard {
-                        list.forEachIndexed { i, row ->
-                            if (i > 0) RowDivider()
-                            val locked = row.info.mature && !mature
-                            SwitchRow(
-                                title = if (row.info.mature) "${row.info.name} (18+)" else row.info.name,
-                                subtitle = if (locked) "Needs 18+, further down this page" else row.info.line(row.fromRepo),
-                                checked = row.on,
-                                enabled = !locked,
-                                onCheckedChange = { center.setOn(row.info.id, it) }
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        item(key = "lists") {
-            Column {
-                SectionTitle("Source lists")
-                GroupCard {
-                    ListRow(title = center.builtInName, subtitle = "Comes with the app", icon = Icons.Rounded.Inventory2)
-                    state.settings.repos.forEach { repo ->
-                        RowDivider()
-                        ListRow(title = repo.name, subtitle = countOf(repo.sources.size, "source"), icon = Icons.Rounded.Inventory2, onClick = { open = Sheet.SourceList(repo.url) })
-                    }
-                    RowDivider()
-                    ListRow(title = "Add a source list", subtitle = "A file of sites, by link", icon = Icons.Rounded.Add, onClick = { open = Sheet.AddSourceList })
-                }
-            }
-        }
-
-        item(key = "more") {
-            Column {
-                SectionTitle("More")
-                GroupCard {
-                    SwitchRow(
-                        title = "Show 18+ titles",
-                        subtitle = if (mature) "They show in Watch and its search" else "They and their history stay hidden",
-                        checked = mature,
-                        onCheckedChange = { on -> if (on) askingAge = true else { center.setShowMature(false); onMessage("18+ is off") } }
-                    )
-                    RowDivider()
-                    ListRow(
-                        title = "YouTube key",
-                        subtitle = if (state.settings.youtubeKey.isBlank()) "Optional. Shows whole channels and lets you search them" else "Saved",
-                        icon = Icons.Rounded.Key,
-                        onClick = { open = Sheet.YouTube }
-                    )
-                }
-            }
-        }
-    }
-
     if (askingAge) {
         AlertDialog(
             onDismissRequest = { askingAge = false },
             title = { Text("Are you 18 or older?") },
-            text = { Text("18+ shows films rated for grown-ups, with violence and frightening scenes. They come from public domain archives, never from adult sites. You can switch this off again at any time.") },
+            text = { Text("18+ titles then show in Comics and Watch. You can switch this off again at any time.") },
             confirmButton = { TextButton(onClick = { askingAge = false; center.setShowMature(true); onMessage("18+ is on") }) { Text("Yes, I am 18 or older") } },
             dismissButton = { TextButton(onClick = { askingAge = false }) { Text("No") } }
         )
@@ -229,17 +135,7 @@ fun MediaSourcesScreen(
 
     when (val now = open) {
         null -> Unit
-        is Sheet.Plugin -> {
-            val plugin = plugins.firstOrNull { it.id == now.id }
-            if (manager == null || plugin == null) LaunchedEffect(now) { close() }
-            else VellumSheet(title = plugin.name, onDismiss = close) {
-                InstalledPluginBody(
-                    plugin, trials[plugin.id],
-                    onTest = { manager.tryInstalled(plugin).also { trials = trials + (plugin.id to it) } },
-                    onRemove = { manager.remove(plugin.id); close(); onMessage("${plugin.name} was removed") }
-                )
-            }
-        }
+        is Sheet.Plugin -> MediaPluginSheet(manager, now.id, trials[now.id], { trials = trials + (now.id to it) }, onMessage, close)
         is Sheet.SourceList -> {
             val repo = state.settings.repos.firstOrNull { it.url == now.url }
             if (repo == null) LaunchedEffect(now) { close() }
@@ -256,34 +152,24 @@ fun MediaSourcesScreen(
                 )
             }
         }
-        Sheet.AddPlugins -> if (manager != null) VellumSheet(title = "Add a plugin repo", onDismiss = close) {
-            AddByLinkBody(
-                help = "Each plugin reads one site inside the app. Paste the link of a repo made for VellumNovel: its GitHub page, its list file, or a single plugin.",
-                label = "Show its plugins",
-                ready = listOf("Use the starter repo" to MediaPluginManager.STARTER_PLUGIN_REPO),
-                after = "Nothing is added until you pick a plugin.",
-                onAdd = { link ->
-                    try {
-                        val repo = manager.openLink(link)
-                        manager.keepList(repo)
-                        close()
-                        onOpenPluginList(repo.id)
-                        null
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        PlainError.of(e)
-                    }
+        Sheet.AddRepo -> if (manager != null) AddRepositorySheet(
+            onOpen = { link ->
+                try {
+                    Result.success(manager.openLink(link).also { manager.keepList(it) }.id)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Result.failure(e)
                 }
-            )
-        }
-        Sheet.AddSourceList -> VellumSheet(title = "Add a source list", onDismiss = close) {
+            },
+            onOpened = { close(); onOpenPluginList(it) },
+            onDismiss = close,
+            madeFor = "Comics and Watch"
+        )
+        Sheet.AddSource -> VellumSheet(title = "Add a source", onDismiss = close) {
             AddByLinkBody(
-                help = "A source list is one file that names sites and channels. To make your own, copy the starter list on GitHub, change it, and paste its Raw link here.",
+                help = "Paste the link of a source list. That is one file that names sites and channels, and the app reads them by itself.",
                 label = "Add",
-                ready = listOf("Use my Vellum Sources" to MY_SOURCES_REPO, "Use the starter list" to STARTER_REPO)
-                    .filter { (_, url) -> state.settings.repos.none { it.url == url } },
-                after = null,
                 onAdd = { link ->
                     when (val r = center.addRepo(link)) {
                         is MediaCenter.RepoAnswer.Added -> {
@@ -304,20 +190,142 @@ fun MediaSourcesScreen(
             }
         }
     }
+
+    return {
+        if (manager != null) item(key = "plugins") {
+            Column {
+                SectionTitle("Plugins")
+                GroupCard {
+                    if (plugins.size > FEW) {
+                        ListRow(
+                            title = "Your plugins",
+                            subtitle = "${plugins.size} added, ${plugins.count { it.enabled }} on",
+                            icon = Icons.Rounded.Extension,
+                            onClick = onOpenMyPlugins
+                        )
+                        RowDivider()
+                    } else plugins.forEach { p ->
+                        InstalledRow(p, trials[p.id], onOpen = { open = Sheet.Plugin(p.id) }, onSwitch = { on -> scope.launch { manager.setEnabled(p.id, on) } })
+                        RowDivider()
+                    }
+                    repos.forEach { repo ->
+                        val here = remember(repo, section) { entriesFor(repo, section) }
+                        val newer = remember(here, installed) { manager.updates(repo).count { it in here } }
+                        ListRow(
+                            title = repoTitle(repo.title),
+                            subtitle = when {
+                                newer > 0 -> countOf(newer, "new version")
+                                repo.entries.isEmpty() -> "Tap to see its plugins"
+                                else -> countOf(here.size, "plugin") + " to pick from"
+                            },
+                            icon = Icons.Rounded.FormatListBulleted,
+                            onClick = { onOpenPluginList(repo.id) }
+                        )
+                        RowDivider()
+                    }
+                    ListRow(title = "Add another repo", subtitle = "Plugins made for Comics and Watch, by link", icon = Icons.Rounded.Add, onClick = { open = Sheet.AddRepo })
+                }
+            }
+        }
+
+        if (builtIn.isNotEmpty()) item(key = "built-in") {
+            Column {
+                SectionTitle("Built in")
+                GroupCard {
+                    builtIn.forEachIndexed { i, row ->
+                        if (i > 0) RowDivider()
+                        SiteRow(row, mature) { center.setOn(row.info.id, it) }
+                    }
+                }
+            }
+        }
+
+        item(key = "added") {
+            Column {
+                SectionTitle("Added by you")
+                GroupCard {
+                    added.forEach { row ->
+                        SiteRow(row, mature) { center.setOn(row.info.id, it) }
+                        RowDivider()
+                    }
+                    lists.forEach { list ->
+                        ListRow(title = list.name, subtitle = "A list with " + countOf(list.sources.size, "source"), icon = Icons.Rounded.FormatListBulleted, onClick = { open = Sheet.SourceList(list.url) })
+                        RowDivider()
+                    }
+                    ListRow(title = "Add a source", subtitle = "From a web address", icon = Icons.Rounded.Add, onClick = { open = Sheet.AddSource })
+                }
+            }
+        }
+
+        item(key = "more") {
+            Column {
+                SectionTitle("More")
+                GroupCard {
+                    SwitchRow(
+                        title = "Show 18+ titles",
+                        subtitle = if (mature) "18+ sources show in Comics and Watch" else "18+ sources stay hidden, and their history too",
+                        checked = mature,
+                        onCheckedChange = { on -> if (on) askingAge = true else { center.setShowMature(false); onMessage("18+ is off") } }
+                    )
+                    // Only worth a row for somebody who has a YouTube channel among the sources.
+                    if (state.settings.youtubeKey.isNotBlank() || sites.any { it.info.type == MediaSourceInfo.TYPE_YOUTUBE }) {
+                        RowDivider()
+                        ListRow(
+                            title = "YouTube key",
+                            subtitle = if (state.settings.youtubeKey.isBlank()) "Optional. Shows whole channels and lets you search them" else "Saved",
+                            icon = Icons.Rounded.Key,
+                            onClick = { open = Sheet.YouTube }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SiteRow(row: MediaSourceRow, mature: Boolean, onSwitch: (Boolean) -> Unit) {
+    val locked = row.info.mature && !mature
+    SwitchRow(
+        title = if (row.info.mature) "${row.info.name} (18+)" else row.info.name,
+        subtitle = if (locked) "Needs 18+, further down this page" else row.info.line(row.fromRepo),
+        checked = row.on,
+        enabled = !locked,
+        onCheckedChange = onSwitch
+    )
+}
+
+/** What a repo has for one tab. Everything when it has nothing of that kind, so that a repo never looks empty. */
+internal fun entriesFor(repo: MediaPluginList, section: MediaSection?): List<MediaPluginEntry> =
+    if (section == null) repo.entries else repo.entries.filter { it.mediaKind in section.kinds }.ifEmpty { repo.entries }
+
+/** An added plugin in its sheet. Closes by itself when the plugin is gone. */
+@Composable
+internal fun MediaPluginSheet(manager: MediaPluginManager?, id: String, trial: MediaPluginTrial?, onTrial: (MediaPluginTrial) -> Unit, onMessage: (String) -> Unit, onClose: () -> Unit) {
+    val plugins by (manager?.installed ?: flowOf(emptyList())).collectAsStateWithLifecycle(initialValue = emptyList())
+    val plugin = plugins.firstOrNull { it.id == id }
+    if (manager == null || plugin == null) return
+    VellumSheet(title = plugin.name, onDismiss = onClose) {
+        InstalledPluginBody(
+            plugin, trial,
+            onTest = { manager.tryInstalled(plugin).also(onTrial) },
+            onRemove = { manager.remove(plugin.id); onClose(); onMessage("${plugin.name} was removed") }
+        )
+    }
 }
 
 /** A GitHub project is called "owner/project", which is too long for a row. */
 internal fun repoTitle(title: String): String = title.trimEnd('/').substringAfterLast('/').ifEmpty { title }
 
 @Composable
-private fun PluginRow(plugin: InstalledMediaPlugin, trial: MediaPluginTrial?, onOpen: () -> Unit, onSwitch: (Boolean) -> Unit) {
+internal fun InstalledRow(plugin: InstalledMediaPlugin, trial: MediaPluginTrial?, onOpen: () -> Unit, onSwitch: (Boolean) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
         modifier = Modifier.fillMaxWidth().clickable(onClickLabel = "Details", onClick = onOpen)
             .defaultMinSize(minHeight = 76.dp).padding(start = 16.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        ExtensionIconAvatar(label = letters(plugin.name), accentColor = colors.primary, iconGlyph = "", size = 40.dp)
+        ExtensionIconAvatar(label = letters(plugin.name), accentColor = colors.primary, iconGlyph = "", size = 44.dp)
         Spacer(Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(plugin.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -410,27 +418,21 @@ internal fun SourceListBody(repo: AddedMediaRepo, onRefresh: suspend () -> Pair<
     )
 }
 
-/** Paste a link, or use a ready one. [onAdd] gives back what went wrong, or null. */
+/** Paste a link. [onAdd] gives back what went wrong, or null. */
 @Composable
-internal fun AddByLinkBody(help: String, label: String, ready: List<Pair<String, String>>, after: String?, onAdd: suspend (String) -> String?) {
+internal fun AddByLinkBody(help: String, label: String, onAdd: suspend (String) -> String?) {
     val scope = rememberCoroutineScope()
     var link by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
-    fun add(what: String) {
-        busy = true
-        problem = null
-        scope.launch { try { problem = onAdd(what.trim()) } finally { busy = false } }
-    }
     SheetColumn {
         HelpText(help)
         Field("Link", link, { link = it; problem = null }, KeyboardType.Uri, placeholder = "https://")
         problem?.let { Notice(text = it, isError = true) }
-        MainButton(if (busy) "Looking at it" else label, enabled = !busy && link.isNotBlank(), onClick = { add(link) }, modifier = Modifier.fillMaxWidth())
-        ready.forEach { (name, url) ->
-            SecondButton(name, enabled = !busy, onClick = { link = url; add(url) }, modifier = Modifier.fillMaxWidth())
-        }
-        after?.let { HelpText(it) }
+        MainButton(
+            if (busy) "Looking at it" else label, enabled = !busy && link.isNotBlank(), modifier = Modifier.fillMaxWidth(),
+            onClick = { busy = true; problem = null; scope.launch { try { problem = onAdd(link.trim()) } finally { busy = false } } }
+        )
     }
 }
 
@@ -444,5 +446,6 @@ internal fun YouTubeKeyBody(saved: String, onSave: (String) -> Unit) {
     }
 }
 
+/** More plugins than this get a page of their own, as with novels. */
 private const val FEW = 6
 internal const val DAY_MS = 24 * 60 * 60_000L

@@ -54,6 +54,7 @@ import com.deathknell.vellumnovel.data.media.MediaPluginEntry
 import com.deathknell.vellumnovel.data.media.MediaPluginList
 import com.deathknell.vellumnovel.data.media.MediaPluginManager
 import com.deathknell.vellumnovel.data.media.MediaPluginTrial
+import com.deathknell.vellumnovel.data.media.MediaSection
 import com.deathknell.vellumnovel.data.network.PlainError
 import com.deathknell.vellumnovel.data.plugins.PluginQuestion
 import com.deathknell.vellumnovel.data.plugins.PluginVersion
@@ -92,7 +93,8 @@ fun MediaPluginListScreen(
     manager: MediaPluginManager,
     listId: String,
     onBack: () -> Unit,
-    onMessage: (String) -> Unit
+    onMessage: (String) -> Unit,
+    section: MediaSection? = null
 ) {
     val lists by manager.lists.collectAsStateWithLifecycle()
     val mine by manager.installed.collectAsStateWithLifecycle()
@@ -104,12 +106,13 @@ fun MediaPluginListScreen(
     var askAll by remember { mutableStateOf(false) }
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
 
-    val list = lists.firstOrNull { it.id == listId }
-    if (list == null) {
+    val whole = lists.firstOrNull { it.id == listId }
+    if (whole == null) {
         BackPage("Plugin repo", onBack) { item { Notice(text = "This repo isn't in the app anymore.") } }
         return
     }
     val installed = remember(mine) { mine.associateBy { it.id } }
+    val list = remember(whole, section) { whole.copy(entries = entriesFor(whole, section)) }
 
     suspend fun look(quiet: Boolean) {
         looking = true
@@ -124,18 +127,19 @@ fun MediaPluginListScreen(
             looking = false
         }
     }
-    LaunchedEffect(listId) { if (System.currentTimeMillis() - list.loadedAt > DAY_MS) look(quiet = true) }
+    LaunchedEffect(listId) { if (System.currentTimeMillis() - whole.loadedAt > DAY_MS) look(quiet = whole.entries.isNotEmpty()) }
 
-    fun many(entries: List<MediaPluginEntry>, what: String) = manager.addMany(entries, list) { done, failed ->
+    fun many(entries: List<MediaPluginEntry>, what: String) = manager.addMany(entries, whole) { done, failed ->
         scope.launch { onMessage(countOf(done, "plugin") + " $what" + if (failed.isEmpty()) "" else ". Not done: ${someOf(failed)}. Open one to see why.") }
     }
 
     MediaPluginListPage(
         list, installed, looking, problem, adding?.takeIf { it.listId == listId }, onBack,
         onRefresh = { scope.launch { look(quiet = false) } },
-        onRemove = { askRemove = true },
+        // The app's own repos stay, and their plugins are picked one by one.
+        onRemove = { askRemove = true }.takeIf { !MediaPluginManager.isBuiltInList(listId) },
         onOpen = { openId = it.id },
-        onAddAll = { askAll = true },
+        onAddAll = { askAll = true }.takeIf { !MediaPluginManager.isBuiltInList(listId) },
         onUpdateAll = { many(manager.updates(list), "updated") }
     )
 
@@ -143,7 +147,7 @@ fun MediaPluginListScreen(
         VellumSheet(title = entry.name, onDismiss = { openId = null }) {
             MediaPluginBody(
                 entry, pluginState(entry, list, installed[entry.id]), installed[entry.id],
-                onAdd = { yes -> manager.install(entry, list, yes) },
+                onAdd = { yes -> manager.install(entry, whole, yes) },
                 onTry = { manager.tryOut(entry) },
                 onDone = { openId = null; onMessage(it) },
                 onRemove = { manager.remove(entry.id) }
@@ -184,18 +188,21 @@ internal fun MediaPluginListPage(
     adding: MediaPluginManager.Adding?,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
-    onRemove: () -> Unit,
+    onRemove: (() -> Unit)?,
     onOpen: (MediaPluginEntry) -> Unit,
-    onAddAll: () -> Unit,
+    onAddAll: (() -> Unit)?,
     onUpdateAll: () -> Unit
 ) {
     var words by rememberSaveable { mutableStateOf("") }
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
+    var language by rememberSaveable { mutableStateOf<String?>(null) }
+    val languages = remember(list) { mediaLanguages(list.entries) }
     val kinds = remember(list) { MediaKind.entries.filter { k -> list.entries.any { it.mediaKind == k } } }
-    val found = remember(list, installed, words, picked) {
+    val found = remember(list, installed, words, picked, language) {
         val wanted = words.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
         list.entries
-            .filter { e -> (picked == null || e.kind == picked) && "${e.name} ${PluginLists.host(e.site)}".lowercase().let { t -> wanted.all { it in t } } }
+            .filter { e -> (picked == null || e.kind == picked) && (language == null || e.lang == language || e.lang == "all") &&
+                "${e.name} ${siteName(e)} ${languageName(e.lang)}".lowercase().let { t -> wanted.all { it in t } } }
             .sortedWith(
                 compareBy(
                     { when (pluginState(it, list, installed[it.id])) { PluginState.UPDATE -> 0; PluginState.NEW -> 2; else -> 1 } },
@@ -207,7 +214,17 @@ internal fun MediaPluginListPage(
         BackHeader(repoTitle(list.title), onBack) {
             if (looking) CircularProgressIndicator(modifier = Modifier.padding(12.dp).size(24.dp), strokeWidth = 2.dp)
             else IconButton(onClick = onRefresh) { Icon(Icons.Rounded.Refresh, contentDescription = "Look for new versions") }
-            IconButton(onClick = onRemove) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove this repo") }
+            if (onRemove != null) IconButton(onClick = onRemove) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove this repo") }
+        }
+        if (list.entries.isEmpty()) {
+            Column(modifier = Modifier.padding(horizontal = Dimens.Page), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                HelpText(if (looking) "Getting the list. This takes a moment the first time." else "The list isn't on your phone yet.")
+                if (!looking) {
+                    problem?.let { Notice(text = it, isError = true) }
+                    MainButton("Get the list", onRefresh, Modifier.fillMaxWidth())
+                }
+            }
+            return@Column
         }
         Column(modifier = Modifier.padding(horizontal = Dimens.Page), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val newer = list.entries.count { pluginState(it, list, installed[it.id]) == PluginState.UPDATE }
@@ -215,29 +232,21 @@ internal fun MediaPluginListPage(
             if (adding != null) ProgressCard("Working on it", "${adding.done} of ${adding.total}", adding.done.toFloat() / adding.total.coerceAtLeast(1))
             else {
                 if (newer > 1) MainButton("Update all $newer", onUpdateAll, Modifier.fillMaxWidth())
-                if (new > 1) SecondButton("Add all $new", onAddAll, Modifier.fillMaxWidth(), icon = Icons.Rounded.DoneAll)
+                if (new > 1 && onAddAll != null) SecondButton("Add all $new", onAddAll, Modifier.fillMaxWidth(), icon = Icons.Rounded.DoneAll)
             }
-            if (list.entries.size > SEARCH_FROM) OutlinedTextField(
-                value = words,
-                onValueChange = { words = it },
-                placeholder = { Text("Name or site") },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                trailingIcon = { if (words.isNotEmpty()) IconButton(onClick = { words = "" }) { Icon(Icons.Rounded.Close, contentDescription = "Clear the search") } },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
+            if (list.entries.size > SEARCH_FROM) SearchField(words, { words = it })
             problem?.let { Notice(text = it, isError = true) }
         }
-        if (kinds.size > 1) {
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Dimens.Page, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+        Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (kinds.size > 1) PillRow {
                 Pill("All", picked == null, { picked = null }, count = list.entries.size)
-                kinds.forEach { k -> Pill(k.label, picked == k.key, { picked = if (picked == k.key) null else k.key }) }
+                kinds.forEach { k -> Pill(k.label, picked == k.key, { picked = if (picked == k.key) null else k.key }, count = list.entries.count { it.kind == k.key }) }
             }
-        } else Spacer(Modifier.size(12.dp))
+            if (languages.size > 1) PillRow {
+                Pill("Any language", language == null, { language = null })
+                languages.forEach { l -> Pill(languageName(l), language == l, { language = if (language == l) null else l }) }
+            }
+        }
         if (found.isEmpty()) {
             HelpText("No plugin here fits that. Try a shorter word or another kind.", Modifier.padding(horizontal = Dimens.Page))
         } else {
@@ -256,6 +265,76 @@ internal fun MediaPluginListPage(
 }
 
 @Composable
+private fun PillRow(pills: @Composable () -> Unit) = Row(
+    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Dimens.Page),
+    horizontalArrangement = Arrangement.spacedBy(8.dp)
+) { pills() }
+
+/** English first, then the ones with the most plugins. Plugins for every language show under each of them. */
+internal fun mediaLanguages(entries: List<MediaPluginEntry>): List<String> =
+    entries.filter { it.lang != "all" }.groupingBy { it.lang }.eachCount().entries
+        .sortedWith(compareBy({ it.key != "en" }, { -it.value }, { it.key })).map { it.key }
+
+/** Repos write a language as "en", "pt-br" or "chinese". */
+internal fun languageName(lang: String): String = when {
+    lang == "all" -> "All languages"
+    lang.length in 2..3 || '-' in lang -> java.util.Locale.forLanguageTag(lang).getDisplayLanguage(java.util.Locale.ENGLISH).ifEmpty { lang }
+    else -> lang
+}.replaceFirstChar { it.uppercase() }
+
+/** The site a plugin reads. Empty when the repo only gave the address of its icon or its code. */
+internal fun siteName(entry: MediaPluginEntry): String =
+    PluginLists.host(entry.site).takeUnless { host -> NO_SITE.any { host.endsWith(it) } }.orEmpty()
+
+private val NO_SITE = listOf("githubusercontent.com", "icons8.com", "ibb.co", "shortpixel.ai", "imgur.com")
+
+/** All added plugins of one tab, when they are too many for the sources page. */
+@Composable
+fun MyMediaPluginsScreen(manager: MediaPluginManager, section: MediaSection, onBack: () -> Unit, onMessage: (String) -> Unit) {
+    val installed by manager.installed.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var words by rememberSaveable { mutableStateOf("") }
+    var on by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    var openId by rememberSaveable { mutableStateOf<String?>(null) }
+    var trials by remember { mutableStateOf<Map<String, MediaPluginTrial>>(emptyMap()) }
+    val mine = remember(installed, section) { installed.filter { it.mediaKind in section.kinds } }
+    val shown = remember(mine, words, on) {
+        mine.filter { (on == null || it.enabled == on) && "${it.name} ${PluginLists.host(it.site)}".contains(words.trim(), ignoreCase = true) }.sortedBy { it.name.lowercase() }
+    }
+    Column(Modifier.fillMaxSize().imePadding()) {
+        BackHeader("Your plugins", onBack)
+        SearchField(words, { words = it }, Modifier.padding(horizontal = Dimens.Page))
+        Column(Modifier.padding(vertical = 12.dp)) {
+            PillRow {
+                Pill("All", on == null, { on = null }, count = mine.size)
+                Pill("On", on == true, { on = true }, count = mine.count { it.enabled })
+                Pill("Off", on == false, { on = false }, count = mine.count { !it.enabled })
+            }
+        }
+        LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 28.dp)) {
+            if (shown.isEmpty()) item(key = "none") { HelpText("None here.", Modifier.padding(horizontal = Dimens.Page)) }
+            items(shown, key = { it.id }, contentType = { "plugin" }) { p ->
+                InstalledRow(p, trials[p.id], onOpen = { openId = p.id }, onSwitch = { scope.launch { manager.setEnabled(p.id, it) } })
+                RowDivider()
+            }
+        }
+    }
+    openId?.let { id -> MediaPluginSheet(manager, id, trials[id], { trials = trials + (id to it) }, onMessage) { openId = null } }
+}
+
+@Composable
+private fun SearchField(words: String, onWords: (String) -> Unit, modifier: Modifier = Modifier) = OutlinedTextField(
+    value = words,
+    onValueChange = onWords,
+    placeholder = { Text("Name or site") },
+    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+    trailingIcon = { if (words.isNotEmpty()) IconButton(onClick = { onWords("") }) { Icon(Icons.Rounded.Close, contentDescription = "Clear the search") } },
+    singleLine = true,
+    shape = RoundedCornerShape(14.dp),
+    modifier = modifier.fillMaxWidth()
+)
+
+@Composable
 private fun EntryRow(entry: MediaPluginEntry, state: PluginState, onOpen: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
@@ -267,8 +346,9 @@ private fun EntryRow(entry: MediaPluginEntry, state: PluginState, onOpen: () -> 
         Spacer(Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(entry.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(PluginLists.host(entry.site), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(entry.mediaKind?.label ?: entry.kind, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            val site = siteName(entry)
+            if (site.isNotEmpty()) Text(site, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${entry.mediaKind?.label ?: entry.kind}, ${languageName(entry.lang)}", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
         }
         Spacer(Modifier.width(8.dp))
         when (state) {
@@ -323,7 +403,7 @@ internal fun MediaPluginBody(
 
     SheetColumn {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(host, style = MaterialTheme.typography.titleMedium)
+            if (siteName(entry).isNotEmpty()) Text(host, style = MaterialTheme.typography.titleMedium)
             HelpText(
                 (entry.mediaKind?.label ?: entry.kind) +
                     if (state == PluginState.UPDATE) ". You have version ${mine?.version}, and ${entry.version} is out." else ". Version ${mine?.version ?: entry.version}."
@@ -331,7 +411,8 @@ internal fun MediaPluginBody(
         }
         Notice(
             title = "What it can do",
-            text = "It can open web pages, and on $host also as you, if you are logged in there. It can't see your library, your files, other plugins or your other logins.",
+            text = (if (siteName(entry).isEmpty()) "It can open web pages." else "It can open web pages, and on $host also as you, if you are logged in there.") +
+                " It can't see your library, your files, other plugins or your other logins.",
             icon = Icons.Rounded.Lock
         )
         trial?.let { TrialNotice(it, entry.mediaKind) }

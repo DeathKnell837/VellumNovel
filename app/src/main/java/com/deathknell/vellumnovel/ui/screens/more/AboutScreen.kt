@@ -43,9 +43,9 @@ private val WHATS_NEW = listOf(
     "Browse asks all your sources" to "Popular and New ask every source you switched on, show novels as they come in, and say which ones did not answer and why",
     "Library and Browse are icons" to "They sit beside the search field, so novels, comics and shows start higher on the page",
     "Your setup comes back" to "Repos, plugins, pins and settings are kept in a small file on your phone. After a reinstall the app offers to bring them back",
-    "One way to add repos" to "Comics and Watch take plugin repos just like novels do: add a link, pick plugins, try, switch off, update",
+    "One page for all sources" to "Novels, Comics and Watch sit side by side under More, Sources, with the same rows in the same order. Your repos and plugins are where you left them",
     "Quicker search in Comics and Watch" to "Answers show as each source gives them, and the search field stays on top",
-    "Tidier More and sources pages" to "Things that belong together are in one group, and the long forms moved into small sheets"
+    "Tidier More page" to "Things that belong together are in one group, and the long forms moved into small sheets"
 )
 
 /** How the app itself stands, and the button that brings a newer one. */

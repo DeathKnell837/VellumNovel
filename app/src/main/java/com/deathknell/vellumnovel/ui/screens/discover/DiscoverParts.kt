@@ -355,7 +355,7 @@ internal fun ProblemNotice(p: ProblemText, onOpenSite: (SiteProblem) -> Unit, on
 internal fun ColumnScope.PinPicker(sites: List<Pair<String, String>>, pinned: Set<String>, onPin: (String, Boolean) -> Unit, onDone: () -> Unit) {
     Column(modifier = Modifier.weight(1f, fill = false)) {
         HelpText(
-            "Tap the pins of the sites you like best. You find them again under More, Novel sources.", Modifier.padding(horizontal = Dimens.Page)
+            "Tap the pins of the sites you like best. You find them again under More, Sources.", Modifier.padding(horizontal = Dimens.Page)
         )
         LazyColumn(modifier = Modifier.weight(1f, fill = false)) {
             items(sites, key = { it.first }) { (id, name) ->

@@ -88,12 +88,20 @@ class MediaPluginStore(private val dir: File) {
     private fun codeName(plugin: InstalledMediaPlugin) = "code-${plugin.sha256.take(16)}.js"
 
     @Synchronized
-    fun lists(): List<MediaPluginList> = runCatching { json.decodeFromString<List<MediaPluginList>>(listsFile.readText()) }.getOrDefault(emptyList())
+    fun lists(): List<MediaPluginList> {
+        val saved = runCatching { json.decodeFromString<List<MediaPluginList>>(listsFile.readText()) }.getOrDefault(emptyList())
+        val byId = saved.associateBy { it.id }
+        val builtInIds = MediaPluginManager.OWN_LISTS.mapTo(HashSet()) { it.id }
+        val builtIn = MediaPluginManager.OWN_LISTS.map { def ->
+            byId[def.id]?.copy(title = def.title, link = def.link) ?: def
+        }
+        return builtIn + saved.filter { it.id !in builtInIds }
+    }
 
     @Synchronized
     fun saveList(list: MediaPluginList) {
-        val old = lists()
-        val new = if (old.any { it.id == list.id }) old.map { if (it.id == list.id) list else it } else old + list
+        val saved = runCatching { json.decodeFromString<List<MediaPluginList>>(listsFile.readText()) }.getOrDefault(emptyList())
+        val new = if (saved.any { it.id == list.id }) saved.map { if (it.id == list.id) list else it } else saved + list
         listsFile.writeWhole(json.encodeToString(new).toByteArray())
     }
 
@@ -109,7 +117,11 @@ class MediaPluginStore(private val dir: File) {
     }
 
     @Synchronized
-    fun removeList(id: String) = listsFile.writeWhole(json.encodeToString(lists().filter { it.id != id }).toByteArray())
+    fun removeList(id: String) {
+        if (MediaPluginManager.isBuiltInList(id)) return
+        val saved = runCatching { json.decodeFromString<List<MediaPluginList>>(listsFile.readText()) }.getOrDefault(emptyList())
+        listsFile.writeWhole(json.encodeToString(saved.filter { it.id != id }).toByteArray())
+    }
 
     private companion object {
         const val META = "plugin.json"

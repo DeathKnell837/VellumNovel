@@ -7,7 +7,7 @@ A repo is one JSON file that lists sources for Comics and Watch. The app reads i
 1. Open `repos/starter.json` in this project and copy all of it.
 2. On GitHub, make a new public repository (or use one you have) and add a file, for example `my-repo.json`. Paste the text and save.
 3. Open the file on GitHub and press **Raw**. Copy that address. It starts with `https://raw.githubusercontent.com/`.
-4. In the app: Comics or Watch, **Browse**, then **+ Add by repo link** (or More, Comics and Watch sources). Paste the link and tap **Add repo**.
+4. In the app: **More**, **Sources**, **Comics** or **Watch**, then **Add a source**. Paste the link and tap **Add**.
 
 To change it later, edit the file on GitHub, then in the app take the repo out and add it again.
 

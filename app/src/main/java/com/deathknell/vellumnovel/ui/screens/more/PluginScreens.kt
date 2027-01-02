@@ -121,12 +121,12 @@ internal object PluginLists {
 }
 
 @Composable
-internal fun AddRepositorySheet(onOpen: suspend (String) -> Result<String>, onOpened: (String) -> Unit, onDismiss: () -> Unit) =
-    VellumSheet(title = "Add another repo", onDismiss = onDismiss) { AddRepositoryBody(onOpen, onOpened) }
+internal fun AddRepositorySheet(onOpen: suspend (String) -> Result<String>, onOpened: (String) -> Unit, onDismiss: () -> Unit, madeFor: String = "LNReader") =
+    VellumSheet(title = "Add another repo", onDismiss = onDismiss) { AddRepositoryBody(onOpen, onOpened, madeFor) }
 
 /** [onOpen] keeps the list behind a link and gives back its id. */
 @Composable
-internal fun AddRepositoryBody(onOpen: suspend (String) -> Result<String>, onOpened: (String) -> Unit) {
+internal fun AddRepositoryBody(onOpen: suspend (String) -> Result<String>, onOpened: (String) -> Unit, madeFor: String = "LNReader") {
     val scope = rememberCoroutineScope()
     var link by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -136,7 +136,7 @@ internal fun AddRepositoryBody(onOpen: suspend (String) -> Result<String>, onOpe
             .padding(start = Dimens.Page, end = Dimens.Page, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        HelpText("Each plugin of a list reads one site. Paste the link of a list made for LNReader: its GitHub page, its list file, or a single plugin.")
+        HelpText("Each plugin of a repo reads one site. Paste the link of a repo made for $madeFor: its GitHub page, its list file, or a single plugin.")
         OutlinedTextField(
             value = link,
             onValueChange = { link = it; problem = null },
@@ -228,8 +228,8 @@ fun PluginListScreen(container: AppContainer, listId: String, onBack: () -> Unit
     }
     if (askRemove) {
         ConfirmDialog(
-            title = "Remove this list?",
-            text = "Only the list goes away. Plugins you added from it, and your novels, stay. Those plugins get no new versions until you add the list again.",
+            title = "Remove this repo?",
+            text = "Only the repo goes away. Plugins you added from it, and your novels, stay. Those plugins get no new versions until you add the repo again.",
             confirmLabel = "Remove",
             danger = true,
             onConfirm = {
@@ -272,7 +272,7 @@ internal fun PluginListPage(
             } else {
                 IconButton(onClick = onRefresh) { Icon(Icons.Rounded.Refresh, contentDescription = "Look for new versions") }
             }
-            if (onRemove != null) IconButton(onClick = onRemove) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove this list") }
+            if (onRemove != null) IconButton(onClick = onRemove) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove this repo") }
         }
         if (list.entries.isEmpty()) {
             Column(modifier = Modifier.padding(horizontal = Dimens.Page), verticalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -22,7 +22,6 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Spellcheck
 import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.ThumbUpOffAlt
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -66,8 +65,7 @@ private fun groups(l: MoreLines): List<Pair<String, List<MoreItem>>> = listOf(
         MoreItem(Routes.BACKUP, "Backup", l.backup, Icons.Rounded.Backup)
     ),
     "Sources" to listOf(
-        MoreItem(Routes.SOURCES, "Novel sources", l.sources, Icons.Rounded.Public, l.sourcesWait),
-        MoreItem(Routes.MEDIA_SOURCES, "Comics and Watch sources", l.mediaSources, Icons.Rounded.VideoLibrary),
+        MoreItem(Routes.SOURCES, "Sources", l.sources, Icons.Rounded.Public, l.sourcesWait),
         MoreItem(
             Routes.FIND_SOURCES, "Change source",
             when (l.withoutSource) { 0 -> "Move many novels at once"; 1 -> "1 novel has none"; else -> "${l.withoutSource} novels have none" },
@@ -114,10 +112,11 @@ private fun rememberMoreLines(container: AppContainer, lastBackupAt: Long?): Mor
     val homeless by remember { waitingNovels(container) }.collectAsStateWithLifecycle(initialValue = emptyList())
     val update by container.care.appUpdates.state.collectAsStateWithLifecycle()
     val mediaRows by container.media.sources.collectAsStateWithLifecycle()
-    val mediaOn = mediaRows.count { it.on }
+    val comicsOn = mediaRows.count { it.on && it.info.mediaKind?.isVideo == false }
+    val watchOn = mediaRows.count { it.on && it.info.mediaKind?.isVideo == true }
 
     val rated = remember(books, ratings) { books.mapNotNull { ratings[it.id]?.effective }.groupingBy { it }.eachCount() }
-    return remember(prefs, rated, scan, rules, fixing, sources, health, week, ever, lastBackupAt, update.release, homeless.size, mediaOn) {
+    return remember(prefs, rated, scan, rules, fixing, sources, health, week, ever, lastBackupAt, update.release, homeless.size, comicsOn, watchOn) {
         val now = System.currentTimeMillis()
         val unsure = rated[ContentRating.UNSURE] ?: 0
         val nsfw = rated[ContentRating.NSFW] ?: 0
@@ -127,9 +126,8 @@ private fun rememberMoreLines(container: AppContainer, lastBackupAt: Long?): Mor
         MoreLines(
             sorting = MoreLines.sorting(scan, nsfw, unsure, nsfw + unsure + (rated[ContentRating.SAFE] ?: 0)),
             sortingWaits = if (scan.running) 0 else unsure,
-            sources = MoreLines.sources(sources.size, shut.map { it.meta.displayName }),
+            sources = MoreLines.sources(sources.size, comicsOn, watchOn, shut.map { it.meta.displayName }),
             sourcesWait = shut.size,
-            mediaSources = MoreLines.sources(mediaOn, emptyList()),
             checks = MoreLines.checks(prefs.updates.interval),
             backup = MoreLines.backup(lastBackupAt, now),
             reading = MoreLines.reading(prefs),

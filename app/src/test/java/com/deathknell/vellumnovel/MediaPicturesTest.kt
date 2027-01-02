@@ -29,11 +29,18 @@ import com.deathknell.vellumnovel.data.media.MediaCenter
 import com.deathknell.vellumnovel.data.media.MediaItem
 import com.deathknell.vellumnovel.data.media.MediaKind
 import com.deathknell.vellumnovel.data.media.MediaPart
+import com.deathknell.vellumnovel.data.media.MediaPluginEntry
+import com.deathknell.vellumnovel.data.media.MediaPluginList
+import com.deathknell.vellumnovel.data.media.MediaPluginManager
 import com.deathknell.vellumnovel.data.media.MediaSection
 import com.deathknell.vellumnovel.ui.navigation.Routes
 import com.deathknell.vellumnovel.ui.screens.media.MediaItemScreen
 import com.deathknell.vellumnovel.ui.screens.media.MediaScreen
-import com.deathknell.vellumnovel.ui.screens.media.MediaSourcesScreen
+import com.deathknell.vellumnovel.ui.screens.media.MediaPluginListPage
+import com.deathknell.vellumnovel.ui.screens.media.entriesFor
+import com.deathknell.vellumnovel.ui.screens.media.languageName
+import com.deathknell.vellumnovel.ui.screens.media.mediaLanguages
+import com.deathknell.vellumnovel.ui.screens.more.SourcesScreen
 import com.deathknell.vellumnovel.ui.screens.media.PictureReaderScreen
 import com.deathknell.vellumnovel.ui.theme.Section
 import com.deathknell.vellumnovel.ui.theme.SectionTheme
@@ -60,6 +67,26 @@ class MediaPicturesTest : PictureTestBase() {
     @Before
     fun readyCovers() {
         DemoCovers.loadAtOnce(app)
+        seedTestSources()
+    }
+
+    private fun seedTestSources() {
+        val testRepo = com.deathknell.vellumnovel.data.media.AddedMediaRepo(
+            url = "https://test.vellum/demo.json",
+            name = "Demo",
+            sources = listOf(
+                com.deathknell.vellumnovel.data.media.MediaSourceInfo("demo-manga", "Demo Manga", "manga", "peppercarrot", "https://example.com/manga"),
+                com.deathknell.vellumnovel.data.media.MediaSourceInfo("demo-manhwa", "Demo Manhwa", "manhwa", "site", "https://example.com/manhwa"),
+                com.deathknell.vellumnovel.data.media.MediaSourceInfo("demo-anime", "Demo Anime", "anime", "commons", "https://example.com/anime", query = "demo"),
+                com.deathknell.vellumnovel.data.media.MediaSourceInfo("demo-movie", "Demo Movies", "movie", "commons", "https://example.com/movies", query = "demo"),
+                com.deathknell.vellumnovel.data.media.MediaSourceInfo("demo-mature-1", "Mature One", "movie", "commons", "https://example.com/m1", query = "m1", mature = true),
+                com.deathknell.vellumnovel.data.media.MediaSourceInfo("demo-mature-2", "Mature Two", "movie", "commons", "https://example.com/m2", query = "m2", mature = true)
+            ),
+            checkedAt = 1L
+        )
+        media.store.settings { it.copy(repos = listOf(testRepo)) }
+        val deadline = System.currentTimeMillis() + 3000L
+        while (System.currentTimeMillis() < deadline && media.sources.value.size < 6) settle(60)
     }
 
     private fun demo(source: String, kind: String, n: Int, prefix: String): List<MediaItem> {
@@ -84,6 +111,7 @@ class MediaPicturesTest : PictureTestBase() {
     fun tidy() {
         media.sources.value.forEach { media.setOn(it.info.id, it.info.onByDefault) }
         media.setShowMature(false)
+        media.store.settings { it.copy(repos = emptyList()) }
         media.store.state.value.progress.forEach { media.store.forget(it.item.key) }
         media.store.state.value.saved.forEach { media.store.toggleSaved(it) }
     }
@@ -210,17 +238,45 @@ class MediaPicturesTest : PictureTestBase() {
 
     @Test
     fun sourcesPage() {
-        show { Dark(Section.COMICS) { MediaSourcesScreen(media, {}, {}) } }
-        settle(800)
-        capture("media_sources")
+        show { SourcesScreen(container, {}, {}, {}, {}, online = { true }, start = Section.COMICS) }
+        waitForText("Add another repo")
+        settle(600)
+        capture("sources_comics")
         scrollTo("Show 18+ titles")
         settle(300)
-        capture("sources_18_off")
+        capture("sources_comics_more")
         compose.onNode(hasText("Show 18+ titles")).performClick()
+        waitForText("Are you 18 or older?")
+        compose.onNode(hasText("No")).performClick()
+        show { SourcesScreen(container, {}, {}, {}, {}, online = { true }, start = Section.WATCH) }
+        waitForText("Add another repo")
         settle(600)
-        capture("sources_age_question")
-        assertTrue(media.sources.value.size >= 20)
-        assertTrue("Muse Philippines removed", media.sources.value.none { it.info.id == "muse-ph" || it.info.name.contains("Philippines", ignoreCase = true) })
+        capture("sources_watch")
+        show { SourcesScreen(container, {}, {}, {}, {}, online = { true }) }
+        waitForText("Built in")
+        settle(600)
+        capture("sources_novels")
+        compose.onNode(hasText("Watch")).performClick()
+        waitForText("Where Watch finds its titles. Turn one off and what you saved stays.")
+        val lists = container.mediaPlugins.lists.value
+        assertTrue("the app's repos are there", MediaPluginManager.OWN_LISTS.all { own -> lists.any { it.id == own.id } })
+    }
+
+    /** One repo with both kinds: each tab shows its own half, and neither half is ever empty. */
+    @Test
+    fun repoPage() {
+        fun entry(n: Int, kind: String, lang: String) = MediaPluginEntry("p$n", "Plugin $n", kind, "https://site$n.example", lang, "1.0.$n", "https://site$n.example/p.js")
+        val comics = (1..9).map { entry(it, if (it % 3 == 0) "manhwa" else "manga", if (it % 4 == 0) "es" else "en") }
+        val list = MediaPluginList("test", "https://example.com/list.json", "someone/test-repo", "https://example.com/list.json", comics + (10..12).map { entry(it, "anime", "all") }, loadedAt = 1L)
+        assertTrue(entriesFor(list, MediaSection.COMICS).size == 9 && entriesFor(list, MediaSection.WATCH).size == 3 && entriesFor(list, null).size == 12)
+        assertTrue(entriesFor(list.copy(entries = comics), MediaSection.WATCH).size == 9)
+        assertTrue(mediaLanguages(list.entries) == listOf("en", "es") && languageName("es") == "Spanish" && languageName("chinese") == "Chinese")
+        show { MediaPluginListPage(list.copy(entries = comics), emptyMap(), false, null, null, {}, {}, {}, {}, {}, {}) }
+        waitForText("Plugin 1")
+        capture("media_repo")
+        show { MediaPluginListPage(list.copy(entries = emptyList()), emptyMap(), false, "The site did not answer.", null, {}, {}, null, {}, null, {}) }
+        waitForText("Get the list")
+        capture("media_repo_empty")
     }
 
     /** The new icon as phones show it: cut round, cut square, and on a home screen row. */
@@ -259,8 +315,7 @@ class MediaPicturesTest : PictureTestBase() {
         val text = java.io.File("../repos/media.json").takeIf { it.exists() }?.readText()
             ?: java.io.File("repos/media.json").readText()
         val repo = MediaCenter.parseRepo(text)!!
-        assertTrue(repo.sources.size >= 20)
-        assertTrue(repo.sources.count { it.mature } == 2)
+        assertTrue("Built-in media.json has 0 sources so users pick from plugin repos", repo.sources.isEmpty())
         val starterText = java.io.File("../repos/starter.json").takeIf { it.exists() }?.readText() ?: java.io.File("repos/starter.json").readText()
         val starter = MediaCenter.parseRepo(starterText)!!
         assertTrue("every starter source is usable", starter.sources.size == 5 && MediaCenter.whyNotRepo(starterText) == null)

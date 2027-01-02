@@ -23,6 +23,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
@@ -34,6 +35,9 @@ import com.deathknell.vellumnovel.ui.components.SectionTitle
 import com.deathknell.vellumnovel.ui.navigation.Routes
 
 internal class HelpItem(val question: String, val answer: String, val button: String, val route: String)
+
+/** For people who write their own. Opens in the browser. */
+internal const val STARTER_FILES = "https://github.com/DeathKnell837/VellumNovel/tree/main/repos"
 
 internal val HELP: List<Pair<String, List<HelpItem>>> = listOf(
     "Adding books" to listOf(
@@ -114,9 +118,14 @@ internal val HELP: List<Pair<String, List<HelpItem>>> = listOf(
             "Open Sources", Routes.SOURCES
         ),
         HelpItem(
-            "What is a plugin list?",
-            "A list of plugins that other people keep, and each plugin reads one site. LNReader's list is built in, and you can add another one by its link. Pick single plugins, or let the app test a whole language and choose from what works. A plugin can't see your library or your files. Backups don't hold plugins, so add them again on a new phone.",
+            "What is a plugin repo?",
+            "A list of plugins that other people keep, and each plugin reads one site. Novels, Comics and Watch each have their own repos on the Sources page, and you can add another one by its link. Pick the plugins you want. A plugin can't see your library or your files. Backups don't hold plugins, so add them again on a new phone.",
             "Open Sources", Routes.SOURCES
+        ),
+        HelpItem(
+            "Can I make my own plugin or source list?",
+            "Yes. The app's page on GitHub has a guide, a starter list and two starter plugins to copy. Change them, then paste the Raw link of your file on the Sources page.",
+            "Open the starter files", STARTER_FILES
         ),
         HelpItem(
             "A chapter does not load",
@@ -146,6 +155,8 @@ internal val HELP: List<Pair<String, List<HelpItem>>> = listOf(
 @Composable
 fun HelpScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
     var open by rememberSaveable { mutableStateOf<String?>(null) }
+    val web = LocalUriHandler.current
+    val go: (String) -> Unit = { route -> if (route.startsWith("https://")) runCatching { web.openUri(route) } else onOpen(route) }
     BackPage(title = "Help", onBack = onBack) {
         HELP.forEach { (name, questions) ->
             item(key = name, contentType = "group") {
@@ -154,7 +165,7 @@ fun HelpScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
                     GroupCard {
                         questions.forEachIndexed { i, item ->
                             if (i > 0) RowDivider()
-                            Question(item, open == item.question, { open = if (open == item.question) null else item.question }, { onOpen(item.route) })
+                            Question(item, open == item.question, { open = if (open == item.question) null else item.question }, { go(item.route) })
                         }
                     }
                 }

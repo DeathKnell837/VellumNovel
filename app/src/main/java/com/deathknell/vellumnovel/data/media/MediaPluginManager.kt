@@ -123,7 +123,8 @@ class MediaPluginManager(
 
     suspend fun refreshList(id: String): MediaPluginList {
         val old = _lists.value.firstOrNull { it.id == id } ?: throw PlainException("That plugin repo isn't in the app anymore.", PlainError.Kind.NOT_FOUND)
-        return openLink(old.link).copy(id = old.id, link = old.link).also { keepList(it) }
+        val builtInTitle = OWN_LISTS.firstOrNull { it.id == id }?.title
+        return openLink(old.link).copy(id = old.id, link = old.link, title = builtInTitle ?: old.title).also { keepList(it) }
     }
 
     fun updates(list: MediaPluginList): List<MediaPluginEntry> = list.entries.filter { e ->
@@ -312,20 +313,45 @@ class MediaPluginManager(
 
     private suspend fun fetch(entry: MediaPluginEntry): Pair<InstalledMediaPlugin, String> {
         store.tried(entry)?.let { return it.plugin to it.code }
-        val code = downloadCode(entry.url)
-        val about = about(code, entry)
+        val resolved = resolveEntry(entry)
+        val code = downloadCode(resolved.url)
+        val about = about(code, resolved)
         return InstalledMediaPlugin(
-            id = entry.id,
-            name = entry.name,
+            id = resolved.id,
+            name = resolved.name,
             kind = about.kind,
             site = about.site,
-            lang = entry.lang.ifBlank { about.lang },
-            version = about.version.ifBlank { entry.version },
-            url = entry.url,
-            iconUrl = entry.iconUrl,
+            lang = resolved.lang.ifBlank { about.lang },
+            version = about.version.ifBlank { resolved.version },
+            url = resolved.url,
+            iconUrl = resolved.iconUrl,
             sha256 = "",
-            pictureHeaders = about.pictureHeaders
+            pictureHeaders = about.pictureHeaders,
+            format = about.format,
+            sampleQuery = resolved.sampleQuery
         ) to code
+    }
+
+    /** For Sora modules listed by manifestUrl (.json), downloads the manifest to locate scriptUrl and baseUrl. */
+    private suspend fun resolveEntry(entry: MediaPluginEntry): MediaPluginEntry {
+        if (entry.format != InstalledMediaPlugin.FORMAT_SORA || !entry.url.substringBefore('?').endsWith(".json", ignoreCase = true)) {
+            return entry
+        }
+        val baseAddr = entry.url.toHttpUrlOrNull() ?: throw PlainException("Invalid plugin manifest link.")
+        val got = network.download(entry.url, MAX_MANIFEST_BYTES, entry.name)
+        val text = ResilientHttpClient.decodeSmart(got.body, got.contentType)
+        val o = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull()
+            ?: throw PlainException("Could not read manifest for ${entry.name}.", PlainError.Kind.SITE_CHANGED)
+        val rawScript = o.text("scriptUrl").ifEmpty { o.text("scriptURL") }.ifEmpty {
+            throw PlainException("The manifest for ${entry.name} has no scriptUrl.", PlainError.Kind.SITE_CHANGED)
+        }
+        val scriptUrl = baseAddr.resolve(rawScript)?.toString()
+            ?: throw PlainException("The scriptUrl for ${entry.name} is not a valid address.", PlainError.Kind.SITE_CHANGED)
+        val site = o.text("baseUrl").ifEmpty { o.text("baseURL") }.takeIf { PluginRepo.siteHost(it) != null } ?: entry.site
+        val version = o.text("version").take(40).ifEmpty { entry.version }
+        val lang = normalizeLang(o.text("language").ifEmpty { entry.lang })
+        val icon = o.text("iconUrl").ifEmpty { o.text("iconURL") }.ifEmpty { entry.iconUrl }
+        return entry.copy(url = scriptUrl, site = site, version = version, lang = lang, iconUrl = icon)
     }
 
     private suspend fun put(plugin: InstalledMediaPlugin, code: String, list: MediaPluginList): InstalledMediaPlugin {
@@ -392,38 +418,54 @@ class MediaPluginManager(
         val site: String,
         val lang: String,
         val version: String,
-        val pictureHeaders: Map<String, String>
+        val pictureHeaders: Map<String, String>,
+        val format: String
     )
 
     /** Starts the plugin with NO network and NO storage to verify its identity and contract before installing. */
     private suspend fun about(code: String, entry: MediaPluginEntry?): About {
         val name = entry?.name ?: "this plugin"
+        val meta = kotlinx.serialization.json.buildJsonObject {
+            if (entry != null) {
+                put("id", JsonPrimitive(entry.id))
+                put("name", JsonPrimitive(entry.name))
+                put("kind", JsonPrimitive(entry.kind))
+                put("site", JsonPrimitive(entry.site))
+                put("version", JsonPrimitive(entry.version))
+                put("lang", JsonPrimitive(entry.lang))
+                put("format", JsonPrimitive(entry.format))
+            }
+        }
         val box = PluginBox(name, { code }, null, PluginStorage(null), libs, scope, network.limits, limits.copy(callMs = minOf(limits.callMs, 30_000L)))
         val o = try {
-            box.call("mediaAbout") as? JsonObject
+            box.call("mediaAbout", meta) as? JsonObject
         } catch (e: PlainException) {
             if (e.cause is PluginScriptException && e.kind == PlainError.Kind.SITE_CHANGED) {
-                throw PlainException("Could not start the plugin for $name. Check that it exports a valid plugin object.", PlainError.Kind.OTHER, e.cause)
+                throw PlainException("Could not start the plugin for $name. Check that it is a valid VellumNovel, Sora, or Miru JS plugin.", PlainError.Kind.OTHER, e.cause)
             }
             throw e
         } finally {
             box.close()
         } ?: throw PlainException("Could not read plugin details for $name.")
 
-        val id = o.text("id")
-        val site = o.text("site").trim()
-        val kind = o.text("kind").trim().lowercase()
-        if (!PluginRepo.isGoodId(id) || PluginRepo.siteHost(site) == null || o.text("name").isBlank()) {
-            throw PlainException("That file isn't a valid Comics/Watch plugin. It needs id, name, kind, site, list, search, parts and open.")
+        val format = o.text("format").ifBlank { entry?.format ?: InstalledMediaPlugin.FORMAT_VELLUM }
+        val id = o.text("id").ifBlank { entry?.id.orEmpty() }
+        val site = o.text("site").trim().ifBlank { entry?.site.orEmpty() }
+        val kind = o.text("kind").trim().lowercase().ifBlank { entry?.kind.orEmpty() }
+        val displayName = o.text("name").trim().ifBlank { entry?.name.orEmpty() }.take(100)
+        if (!PluginRepo.isGoodId(id) || PluginRepo.siteHost(site) == null || displayName.isBlank()) {
+            throw PlainException("That file isn't a valid Comics/Watch plugin. It needs id, name, kind, site and playback functions.")
         }
         if (MediaKind.of(kind) == null) {
             throw PlainException("Plugin kind \"$kind\" must be manga, manhwa, anime or movie.")
         }
-        if (entry != null && id != entry.id) {
-            throw PlainException("The repo calls this plugin \"${entry.id}\", but its code calls itself \"$id\". Refused.")
-        }
-        if (entry != null && !PluginManager.sameSite(entry.site, site)) {
-            throw PlainException("The repo says this plugin is for ${PluginRepo.siteHost(entry.site)}, but its code is for ${PluginRepo.siteHost(site)}. Refused.")
+        if (format == InstalledMediaPlugin.FORMAT_VELLUM) {
+            if (entry != null && id != entry.id) {
+                throw PlainException("The repo calls this plugin \"${entry.id}\", but its code calls itself \"$id\". Refused.")
+            }
+            if (entry != null && !PluginManager.sameSite(entry.site, site)) {
+                throw PlainException("The repo says this plugin is for ${PluginRepo.siteHost(entry.site)}, but its code is for ${PluginRepo.siteHost(site)}. Refused.")
+            }
         }
         val missing = (o["missing"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
         if (missing.isNotEmpty()) {
@@ -432,7 +474,16 @@ class MediaPluginManager(
         val headers = (o["imageHeaders"] as? JsonObject).orEmpty().mapNotNull { (k, v) ->
             (v as? JsonPrimitive)?.contentOrNull?.takeIf { PluginWeb.mayName(k) }?.let { k to it }
         }.toMap()
-        return About(id, o.text("name").trim().take(100), kind, site, o.text("lang").trim().ifBlank { "en" }.take(20), o.text("version").trim().ifBlank { "1.0.0" }.take(40), headers)
+        return About(
+            id = id,
+            name = displayName,
+            kind = kind,
+            site = site,
+            lang = normalizeLang(o.text("lang").ifBlank { entry?.lang ?: "en" }),
+            version = o.text("version").trim().ifBlank { entry?.version ?: "1.0.0" }.take(40),
+            pictureHeaders = headers,
+            format = format
+        )
     }
 
     private fun raw(owner: String, name: String, path: String): HttpUrl =
@@ -440,10 +491,31 @@ class MediaPluginManager(
 
     companion object {
         const val STARTER_PLUGIN_REPO = "https://raw.githubusercontent.com/DeathKnell837/VellumNovel/main/repos/media-plugins/plugins.json"
-        private const val MAX_LIST_BYTES = 4L * 1024 * 1024
-        private const val MAX_ENTRIES = 1_000
+
+        /** Built-in community JS plugin repos for Comics & Watch (empty until opened, zero plugins pre-installed). */
+        val SORA_LIST = MediaPluginList(
+            id = "github.com/xdfkenny/xdfkenny-sora-modules",
+            link = "https://raw.githubusercontent.com/xdfkenny/xdfkenny-sora-modules/main/modules.json",
+            title = "Sora Modules",
+            indexUrl = "",
+            entries = emptyList()
+        )
+        val MIRU_LIST = MediaPluginList(
+            id = "github.com/miru-project/repo",
+            link = "https://raw.githubusercontent.com/miru-project/repo/main/index.json",
+            title = "Miru Extensions",
+            indexUrl = "",
+            entries = emptyList()
+        )
+        val OWN_LISTS: List<MediaPluginList> = listOf(SORA_LIST, MIRU_LIST)
+
+        fun isBuiltInList(id: String): Boolean = OWN_LISTS.any { it.id == id }
+
+        private const val MAX_LIST_BYTES = 8L * 1024 * 1024
+        private const val MAX_MANIFEST_BYTES = 512L * 1024
+        private const val MAX_ENTRIES = 1_500
         private const val TRY_MS = 45_000L
-        private val LIST_PATHS = listOf("plugins.min.json", "plugins.json", ".dist/plugins.min.json", ".dist/plugins.json")
+        private val LIST_PATHS = listOf("modules.json", "index.json", "plugins.min.json", "plugins.json", ".dist/plugins.min.json", ".dist/plugins.json")
 
         internal fun parseList(text: String, address: HttpUrl, link: String): MediaPluginList {
             val start = text.trimStart('\uFEFF', ' ', '\n', '\r', '\t')
@@ -451,11 +523,73 @@ class MediaPluginManager(
                 throw PlainException("That link opens a web page, not a plugin repo JSON file. Copy the Raw link.", PlainError.Kind.SITE_CHANGED)
             }
             val root = runCatching { Json.parseToJsonElement(start) }.getOrNull()
+                ?: throw PlainException("That file is not valid JSON.", PlainError.Kind.SITE_CHANGED)
+
+            // 1. Single Sora module manifest (.json with scriptUrl).
+            if (root is JsonObject && (root["scriptUrl"] != null || root["scriptURL"] != null)) {
+                val entry = parseSoraSingleManifest(root, address)
+                    ?: throw PlainException("Could not read that Sora module manifest.", PlainError.Kind.SITE_CHANGED)
+                return MediaPluginList(
+                    id = PluginRepo.listId(address),
+                    link = link,
+                    title = entry.name,
+                    indexUrl = address.toString(),
+                    entries = listOf(entry),
+                    leftOut = 0,
+                    loadedAt = System.currentTimeMillis()
+                )
+            }
+
+            // 2. Sora multi-module repo ({ "modules": [...] }).
+            if (root is JsonObject && root["modules"] is JsonArray) {
+                val arr = root["modules"] as JsonArray
+                val repoObj = root["repo"] as? JsonObject
+                val title = repoObj?.text("name")?.takeIf { it.isNotBlank() }
+                    ?: root.text("name").takeIf { it.isNotBlank() }
+                    ?: PluginRepo.listId(address).removePrefix("github.com/")
+                val good = arr.take(MAX_ENTRIES).mapNotNull { item -> (item as? JsonObject)?.let { parseSoraEntry(it, address) } }
+                if (good.isEmpty()) {
+                    throw PlainException("No Comics or Watch modules were found in that Sora repo.", PlainError.Kind.SITE_CHANGED)
+                }
+                val entries = LinkedHashMap<String, MediaPluginEntry>()
+                good.forEach { e -> entries.putIfAbsent(e.id, e) }
+                return MediaPluginList(
+                    id = PluginRepo.listId(address),
+                    link = link,
+                    title = title,
+                    indexUrl = address.toString(),
+                    entries = entries.values.toList(),
+                    leftOut = arr.size - good.size,
+                    loadedAt = System.currentTimeMillis()
+                )
+            }
+
+            // 3. Miru repo array ([ { "package", "type", "webSite", ... } ]).
+            if (root is JsonArray && root.firstOrNull()?.let { it is JsonObject && it["package"] != null && it["webSite"] != null } == true) {
+                val good = root.take(MAX_ENTRIES).mapNotNull { item -> (item as? JsonObject)?.let { parseMiruEntry(it, address) } }
+                if (good.isEmpty()) {
+                    throw PlainException("No Comics or Watch extensions were found in that Miru repo.", PlainError.Kind.SITE_CHANGED)
+                }
+                val entries = LinkedHashMap<String, MediaPluginEntry>()
+                good.forEach { e -> entries.merge(e.id, e) { a, b -> if (PluginVersion.isNewer(b.version, a.version)) b else a } }
+                val title = PluginRepo.listId(address).let { if (it.startsWith("github.com/")) it.removePrefix("github.com/") else address.host }
+                return MediaPluginList(
+                    id = PluginRepo.listId(address),
+                    link = link,
+                    title = title,
+                    indexUrl = address.toString(),
+                    entries = entries.values.toList(),
+                    leftOut = root.size - good.size,
+                    loadedAt = System.currentTimeMillis()
+                )
+            }
+
+            // 4. VellumNovel native repo ({ "plugins": [...] } or plain array).
             val title = (root as? JsonObject)?.text("name")?.takeIf { it.isNotBlank() }
                 ?: PluginRepo.listId(address).let { if (it.startsWith("github.com/")) it.removePrefix("github.com/") else address.host }
             val items = root as? JsonArray ?: (root as? JsonObject)?.get("plugins") as? JsonArray
-                ?: throw PlainException("A plugin repo needs a \"plugins\" list (or be a JSON array of plugins).", PlainError.Kind.SITE_CHANGED)
-            val good = items.take(MAX_ENTRIES).mapNotNull { item -> (item as? JsonObject)?.let { parseEntry(it, address) } }
+                ?: throw PlainException("That link is not a VellumNovel, Sora, or Miru plugin repo JSON file.", PlainError.Kind.SITE_CHANGED)
+            val good = items.take(MAX_ENTRIES).mapNotNull { item -> (item as? JsonObject)?.let { parseVellumEntry(it, address) } }
             if (good.isEmpty()) {
                 throw PlainException(
                     if (items.isEmpty()) "That plugin repo is empty." else "No valid Comics/Watch plugins were found in that repo.",
@@ -475,7 +609,89 @@ class MediaPluginManager(
             )
         }
 
-        private fun parseEntry(o: JsonObject, base: HttpUrl): MediaPluginEntry? {
+        private fun parseSoraEntry(o: JsonObject, base: HttpUrl): MediaPluginEntry? {
+            val rawId = o.text("id").ifEmpty { return null }
+            val id = sanitizeId("sora_$rawId") ?: return null
+            val name = o.text("name").trim().take(100).ifEmpty { return null }
+            val kind = mapSoraCategory(o.text("category").ifEmpty { o.text("type") }) ?: return null
+            val rawManifest = o.text("manifestUrl").ifEmpty { o.text("manifestURL") }.ifEmpty { return null }
+            val manifest = base.resolve(rawManifest) ?: return null
+            if (manifest.scheme != "https" && manifest.scheme != "http") return null
+            val icon = o.text("iconUrl").ifEmpty { o.text("iconURL") }.let { if (it.isBlank()) "" else base.resolve(it)?.toString().orEmpty() }
+            val site = originOf(o.text("baseUrl")) ?: originOf(icon) ?: "${manifest.scheme}://${manifest.host}"
+            val version = o.text("version").ifEmpty { o.text("updated") }.ifEmpty { "1.0.0" }.take(40)
+            val lang = normalizeLang(o.text("language").ifEmpty { o.text("lang") }.ifEmpty { "en" })
+            val sampleQuery = o.text("sampleQuery").take(80)
+            return MediaPluginEntry(
+                id = id,
+                name = name,
+                kind = kind,
+                site = site,
+                lang = lang,
+                version = version,
+                url = manifest.toString(),
+                iconUrl = icon,
+                format = InstalledMediaPlugin.FORMAT_SORA,
+                sampleQuery = sampleQuery
+            )
+        }
+
+        private fun parseSoraSingleManifest(o: JsonObject, base: HttpUrl): MediaPluginEntry? {
+            val name = o.text("sourceName").ifEmpty { o.text("name") }.trim().take(100).ifEmpty { return null }
+            val rawScript = o.text("scriptUrl").ifEmpty { o.text("scriptURL") }.ifEmpty { return null }
+            val script = base.resolve(rawScript) ?: return null
+            val kind = mapSoraCategory(o.text("type").ifEmpty { o.text("streamType") }) ?: "anime"
+            val id = sanitizeId("sora_" + name.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')) ?: return null
+            val site = o.text("baseUrl").ifEmpty { o.text("baseURL") }.takeIf { PluginRepo.siteHost(it) != null }
+                ?: "${script.scheme}://${script.host}"
+            val icon = o.text("iconUrl").ifEmpty { o.text("iconURL") }
+            val version = o.text("version").ifEmpty { "1.0.0" }.take(40)
+            val lang = normalizeLang(o.text("language").ifEmpty { "en" })
+            return MediaPluginEntry(
+                id = id,
+                name = name,
+                kind = kind,
+                site = site,
+                lang = lang,
+                version = version,
+                url = script.toString(),
+                iconUrl = icon,
+                format = InstalledMediaPlugin.FORMAT_SORA
+            )
+        }
+
+        private fun parseMiruEntry(o: JsonObject, base: HttpUrl): MediaPluginEntry? {
+            val pkg = o.text("package").ifEmpty { return null }
+            val id = sanitizeId("miru_$pkg") ?: return null
+            val name = o.text("name").trim().take(100).ifEmpty { return null }
+            val type = o.text("type").lowercase()
+            val kind = when (type) {
+                "manga" -> "manga"
+                "bangumi" -> {
+                    val hint = "${o.text("name")} ${o.text("description")}".lowercase()
+                    if ("movie" in hint || "film" in hint || "drama" in hint || "tv show" in hint) "movie" else "anime"
+                }
+                else -> return null
+            }
+            val site = o.text("webSite").takeIf { PluginRepo.siteHost(it) != null } ?: return null
+            val script = base.resolve("repo/$pkg.js") ?: return null
+            val version = o.text("version").trim().removePrefix("v").take(40).ifEmpty { "1.0.0" }
+            val icon = o.text("icon").let { if (it.isBlank()) "" else base.resolve(it)?.toString().orEmpty() }
+            val lang = normalizeLang(o.text("lang").ifEmpty { "en" })
+            return MediaPluginEntry(
+                id = id,
+                name = name,
+                kind = kind,
+                site = site,
+                lang = lang,
+                version = version,
+                url = script.toString(),
+                iconUrl = icon,
+                format = InstalledMediaPlugin.FORMAT_MIRU
+            )
+        }
+
+        private fun parseVellumEntry(o: JsonObject, base: HttpUrl): MediaPluginEntry? {
             val id = o.text("id").takeIf(PluginRepo::isGoodId) ?: return null
             val name = o.text("name").trim().take(100).ifEmpty { return null }
             val kind = o.text("kind").trim().lowercase().takeIf { MediaKind.of(it) != null } ?: return null
@@ -485,7 +701,39 @@ class MediaPluginManager(
             if (resolved.scheme != "https" && resolved.scheme != "http") return null
             val version = o.text("version").trim().take(40).ifEmpty { "1.0.0" }
             val icon = o.text("iconUrl").ifEmpty { null }?.let { base.resolve(it) }?.toString().orEmpty()
-            return MediaPluginEntry(id, name, kind, site, o.text("lang").trim().ifEmpty { "en" }.take(20), version, resolved.toString(), icon)
+            return MediaPluginEntry(id, name, kind, site, normalizeLang(o.text("lang").ifEmpty { "en" }), version, resolved.toString(), icon)
+        }
+
+        private fun mapSoraCategory(raw: String): String? {
+            val c = raw.trim().lowercase()
+            if (c.isEmpty() || "novel" in c || c == "live" || c == "torrent") return null
+            return when {
+                "manhwa" in c -> "manhwa"
+                "manga" in c || "comic" in c -> "manga"
+                "movie" in c || "film" in c || "show" in c -> "movie"
+                "anime" in c -> "anime"
+                else -> null
+            }
+        }
+
+        private fun sanitizeId(raw: String): String? {
+            val clean = raw.replace(Regex("[^A-Za-z0-9._-]"), "_").replace("..", "_").take(80)
+            return clean.takeIf(PluginRepo::isGoodId)
+        }
+
+        private fun originOf(url: String): String? {
+            val u = url.trim().toHttpUrlOrNull() ?: return null
+            if (u.scheme != "https" && u.scheme != "http") return null
+            return "${u.scheme}://${u.host}"
+        }
+
+        internal fun normalizeLang(raw: String): String {
+            val s = raw.trim().lowercase()
+            return when {
+                s.isEmpty() || s.startsWith("english") || s == "en" -> "en"
+                s == "all" || s == "multi" -> "all"
+                else -> s.substringBefore(' ').substringBefore('(').trim().take(20).ifEmpty { "en" }
+            }
         }
 
         private fun JsonObject.text(key: String): String = (this[key] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()

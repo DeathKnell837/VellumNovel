@@ -34,7 +34,6 @@ import com.deathknell.vellumnovel.ui.navigation.Routes
 import com.deathknell.vellumnovel.ui.screens.LibraryScreen
 import com.deathknell.vellumnovel.ui.screens.more.FindSourcesScreen
 import com.deathknell.vellumnovel.ui.screens.more.FindSourcesView
-import com.deathknell.vellumnovel.ui.screens.more.SourcesScreen
 import com.deathknell.vellumnovel.ui.screens.more.MoreScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -224,9 +223,6 @@ class BulkMoverPicturesTest : PictureTestBase() {
         show { FindSourcesScreen(container, {}, {}, {}) }
         waitForText("Move 2 books")
         capture("change-source-page")
-        show { SourcesScreen(container, {}, {}, {}, {}, online = { true }) }
-        scrollTo("Change the source of my books")
-        capture("change-source-sources")
     }
 
     @Test fun deleteQuestionPicture() {

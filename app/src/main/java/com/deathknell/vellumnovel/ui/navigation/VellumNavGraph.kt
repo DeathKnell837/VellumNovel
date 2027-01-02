@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -68,7 +69,7 @@ import com.deathknell.vellumnovel.ui.screens.RecentScreen
 import com.deathknell.vellumnovel.ui.screens.media.MediaItemScreen
 import com.deathknell.vellumnovel.ui.screens.media.MediaPluginListScreen
 import com.deathknell.vellumnovel.ui.screens.media.MediaScreen
-import com.deathknell.vellumnovel.ui.screens.media.MediaSourcesScreen
+import com.deathknell.vellumnovel.ui.screens.media.MyMediaPluginsScreen
 import com.deathknell.vellumnovel.ui.screens.media.PictureReaderScreen
 import com.deathknell.vellumnovel.ui.screens.media.PlayerActivity
 import com.deathknell.vellumnovel.ui.screens.media.SiteScreen
@@ -112,6 +113,8 @@ private val tabs = listOf(
 /** Pages that sit on a tab, so the bar shows under them. Browse for novels sits on the Novels tab. */
 private val tabPages = tabs.map { it.route } + Routes.DISCOVER
 
+private fun mediaSectionOf(entry: NavBackStackEntry): MediaSection? = MediaSection.entries.firstOrNull { it.name == entry.arguments?.getString("section") }
+
 /** The tab a page belongs to. */
 private fun tabOf(route: String): String = if (route == Routes.DISCOVER) Routes.LIBRARY else route
 
@@ -123,7 +126,6 @@ internal fun sectionOf(route: String?, mediaKey: String? = null, container: AppC
         val kind = mediaKey?.let { container?.media?.item(it)?.kind }?.let { MediaKind.of(it) }
         if (kind?.isVideo == true) Section.WATCH else Section.COMICS
     }
-    Routes.MEDIA_SOURCES, Routes.MEDIA_PLUGIN_LIST -> Section.COMICS
     else -> Section.NOVELS
 }
 
@@ -319,33 +321,6 @@ fun VellumNavGraph(
                                 }
                             }
                         }
-                        composable(Routes.MEDIA_SOURCES) {
-                            SectionTheme(Section.COMICS) {
-                                MediaPage {
-                                    MediaSourcesScreen(
-                                        container.media,
-                                        back,
-                                        message,
-                                        onOpenPluginList = { listId -> nav.navigate(Routes.mediaPluginList(listId)) }
-                                    )
-                                }
-                            }
-                        }
-                        composable(
-                            route = Routes.MEDIA_PLUGIN_LIST,
-                            arguments = listOf(navArgument("listId") { type = NavType.StringType })
-                        ) { entry ->
-                            SectionTheme(Section.COMICS) {
-                                MediaPage {
-                                    MediaPluginListScreen(
-                                        manager = container.mediaPlugins,
-                                        listId = entry.arguments?.getString("listId").orEmpty(),
-                                        onBack = back,
-                                        onMessage = message
-                                    )
-                                }
-                            }
-                        }
                         composable(Routes.MORE) {
                             MoreScreen(container, onOpen = openPage)
                         }
@@ -365,7 +340,8 @@ fun VellumNavGraph(
                             TasteScreen(container, back, message, onOpenAlreadyRead = { nav.navigate(Routes.ALREADY_READ) })
                         }
                         composable(Routes.ALREADY_READ) { AlreadyReadScreen(container, back, message) }
-                        composable(Routes.SOURCES) {
+                        // One page for all sources. The routes only differ in the tab that is open first.
+                        fun sourcesAt(route: String, start: (NavBackStackEntry) -> Section) = composable(route) { entry ->
                             SourcesScreen(
                                 container, back, message,
                                 onOpenSource = { id ->
@@ -373,10 +349,29 @@ fun VellumNavGraph(
                                     nav.openDiscoverPage()
                                 },
                                 onPickSourceFile = onPickExtensionJsonFile,
-                                onChangeSource = { nav.navigate(Routes.FIND_SOURCES) },
                                 onOpenPluginList = { nav.navigate(Routes.pluginList(it)) },
-                                onOpenMyPlugins = { nav.navigate(Routes.MY_PLUGINS) }
+                                onOpenMyPlugins = { nav.navigate(Routes.MY_PLUGINS) },
+                                onOpenMediaList = { section, id -> nav.navigate(Routes.mediaPluginList(section.name, id)) },
+                                onOpenMyMediaPlugins = { nav.navigate(Routes.myMediaPlugins(it.name)) },
+                                start = remember { start(entry) }
                             )
+                        }
+                        sourcesAt(Routes.SOURCES) { Section.NOVELS }
+                        sourcesAt(Routes.OLD_MEDIA_SOURCES) { Section.COMICS }
+                        sourcesAt(Routes.SOURCES_OF) { entry -> Section.entries.firstOrNull { it.name == entry.arguments?.getString("section") } ?: Section.NOVELS }
+                        listOf(Routes.OLD_MEDIA_PLUGIN_LIST, Routes.MEDIA_PLUGIN_LIST).forEach { route ->
+                            composable(route) { entry ->
+                                MediaPluginListScreen(
+                                    manager = container.mediaPlugins,
+                                    listId = entry.arguments?.getString("listId").orEmpty(),
+                                    section = mediaSectionOf(entry),
+                                    onBack = back,
+                                    onMessage = message
+                                )
+                            }
+                        }
+                        composable(Routes.MY_MEDIA_PLUGINS) { entry ->
+                            MyMediaPluginsScreen(container.mediaPlugins, mediaSectionOf(entry) ?: MediaSection.COMICS, back, message)
                         }
                         composable(
                             route = Routes.PLUGIN_LIST,
@@ -515,7 +510,7 @@ private fun MediaTab(
             onOpenItem = { item -> container.media.remember(listOf(item)); nav.navigate(Routes.mediaItem(item.key)) },
             onResume = { p -> openMediaPart(p.item, p.partIndex) },
             onOpenSite = { source, url -> nav.navigate(Routes.mediaSite(source.name, url, source.id)) },
-            onOpenSources = { nav.navigate(Routes.MEDIA_SOURCES) }
+            onOpenSources = { nav.navigate(Routes.sources(section.name)) }
         )
     }
 }

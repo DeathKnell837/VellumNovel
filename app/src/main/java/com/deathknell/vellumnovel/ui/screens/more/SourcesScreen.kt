@@ -19,7 +19,6 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.RssFeed
-import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.CircularProgressIndicator
@@ -30,9 +29,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +48,7 @@ import com.deathknell.vellumnovel.data.local.AppPreferences
 import com.deathknell.vellumnovel.data.local.CustomFeedEntity
 import com.deathknell.vellumnovel.data.local.ExtensionRepoEntity
 import com.deathknell.vellumnovel.data.local.InstalledExtensionEntity
+import com.deathknell.vellumnovel.data.media.MediaSection
 import com.deathknell.vellumnovel.data.network.PlainError
 import com.deathknell.vellumnovel.data.network.ResilientHttpClient
 import com.deathknell.vellumnovel.data.sources.NovelSource
@@ -56,12 +58,15 @@ import com.deathknell.vellumnovel.ui.components.GroupCard
 import com.deathknell.vellumnovel.ui.components.HelpText
 import com.deathknell.vellumnovel.ui.components.ListRow
 import com.deathknell.vellumnovel.ui.components.Notice
+import com.deathknell.vellumnovel.ui.components.Pill
 import com.deathknell.vellumnovel.ui.components.PinButton
 import com.deathknell.vellumnovel.ui.components.RowDivider
 import com.deathknell.vellumnovel.ui.components.SecondButton
 import com.deathknell.vellumnovel.ui.components.SectionTitle
 import com.deathknell.vellumnovel.ui.components.SourceBrowserDialog
 import com.deathknell.vellumnovel.ui.components.SwitchRow
+import com.deathknell.vellumnovel.ui.screens.media.mediaSourceRows
+import com.deathknell.vellumnovel.ui.theme.Section
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -77,6 +82,7 @@ private sealed interface Open {
     data object AddRepository : Open
 }
 
+/** All sources on one page. Novels, Comics and Watch have the same groups in the same order. */
 @Composable
 fun SourcesScreen(
     container: AppContainer,
@@ -86,7 +92,9 @@ fun SourcesScreen(
     onPickSourceFile: () -> Unit,
     onOpenPluginList: (String) -> Unit = {},
     onOpenMyPlugins: () -> Unit = {},
-    onChangeSource: () -> Unit = {},
+    onOpenMediaList: (MediaSection, String) -> Unit = { _, _ -> },
+    onOpenMyMediaPlugins: (MediaSection) -> Unit = {},
+    start: Section = Section.NOVELS,
     online: () -> Boolean = { ResilientHttpClient.looksOnline() != false },
     now: Long = remember { System.currentTimeMillis() }
 ) {
@@ -137,9 +145,31 @@ fun SourcesScreen(
     val inUse = registry.sites.filter { it.meta.id !in prefs.sourcesOff } + myActive + myPlugins
     val wantsCheck = inUse.firstOrNull { statusOf(it.meta.id, true).mood == SourceStatus.Mood.WANTS_CHECK }
 
-    BackPage(title = "Novel sources", onBack = onBack) {
+    var tab by rememberSaveable { mutableStateOf(start) }
+    val media = when (tab) {
+        Section.NOVELS -> null
+        Section.COMICS -> MediaSection.COMICS
+        Section.WATCH -> MediaSection.WATCH
+    }
+    val mediaRows = media?.let { m ->
+        key(m) { mediaSourceRows(container.media, m, onMessage, onOpenPluginList = { onOpenMediaList(m, it) }, onOpenMyPlugins = { onOpenMyMediaPlugins(m) }) }
+    }
+
+    BackPage(title = "Sources", onBack = onBack) {
+        item(key = "tabs") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Section.entries.forEach { s -> Pill(s.label, tab == s, { tab = s }) }
+            }
+        }
         item(key = "intro") {
-            HelpText("Where Browse finds novels. Turn one off and your saved novels stay.")
+            HelpText(if (media == null) "Where Browse finds novels. Turn one off and your saved novels stay." else "Where ${tab.label} finds its titles. Turn one off and what you saved stays.")
+        }
+        setup.found?.let { found ->
+            item(key = "before") { SetupOffer(found, onBringBack = { container.setup.bringBack(onMessage) }, onDismiss = container.setup::dismiss) }
+        }
+        if (mediaRows != null) {
+            mediaRows()
+            return@BackPage
         }
         if (offline) {
             item(key = "offline") {
@@ -163,9 +193,6 @@ fun SourcesScreen(
             }
         }
 
-        setup.found?.let { found ->
-            item(key = "before") { SetupOffer(found, onBringBack = { container.setup.bringBack(onMessage) }, onDismiss = container.setup::dismiss) }
-        }
         if (waiting > 0) item(key = "waiting") {
             SourcesComingBack(waiting, addingMany, onTryAgain = { container.appScope.launch { container.plugins.fetchWaiting() } })
         }
@@ -316,7 +343,7 @@ fun SourcesScreen(
         item(key = "pins") {
             val has = pinned.isNotEmpty()
             Column {
-                SectionTitle("Pins and moving")
+                SectionTitle("More")
                 GroupCard {
                     SwitchRow(
                         title = "Pinned sources only",
@@ -329,8 +356,6 @@ fun SourcesScreen(
                         enabled = has,
                         onCheckedChange = { on -> scope.launch { container.preferencesStore.setPinnedOnly(on) } }
                     )
-                    RowDivider()
-                    ListRow("Change the source of my books", subtitle = "Many at once", icon = Icons.Rounded.SwapHoriz, onClick = onChangeSource)
                 }
             }
         }

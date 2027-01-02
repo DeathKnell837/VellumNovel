@@ -29,12 +29,22 @@ class MediaPluginAdapter internal constructor(
         private set
 
     override suspend fun list(page: Int): List<MediaItem> {
-        val raw = box.call("mediaList", buildJsonObject { put("page", page) }, mustFind = page == 1) as? JsonArray ?: return emptyList()
+        val args = buildJsonObject {
+            put("page", page)
+            if (plugin.sampleQuery.isNotBlank()) put("sampleQuery", plugin.sampleQuery)
+            put("site", plugin.site)
+        }
+        val raw = box.call("mediaList", args, mustFind = page == 1) as? JsonArray ?: return emptyList()
         return parseItems(raw)
     }
 
     override suspend fun search(words: String, page: Int): List<MediaItem> {
-        val raw = box.call("mediaSearch", buildJsonObject { put("words", words); put("page", page) }) as? JsonArray ?: return emptyList()
+        val args = buildJsonObject {
+            put("words", words)
+            put("page", page)
+            put("site", plugin.site)
+        }
+        val raw = box.call("mediaSearch", args) as? JsonArray ?: return emptyList()
         return parseItems(raw)
     }
 
@@ -72,8 +82,14 @@ class MediaPluginAdapter internal constructor(
                 if (!isAllowedPublicHttp(url)) return@mapNotNull null
                 Subtitle(url, s.text("label").ifBlank { "Subtitles" }.take(60), s.text("lang").take(16))
             }
+            val headers = (o["headers"] as? JsonObject).orEmpty().mapNotNull { (k, v) ->
+                val value = (v as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+                if (value.isNotEmpty() && com.deathknell.vellumnovel.data.plugins.PluginWeb.mayName(k) &&
+                    !k.equals("Cookie", ignoreCase = true) && !k.equals("Authorization", ignoreCase = true)
+                ) k to value else null
+            }.toMap()
             val downloadable = (o["downloadable"] as? JsonPrimitive)?.booleanOrNull == true
-            return Playable.Video(video, subs, downloadable, o.text("fileName").take(120))
+            return Playable.Video(video, subs, downloadable, o.text("fileName").take(120), headers)
         }
 
         val yt = o.text("youtube").trim()

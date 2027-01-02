@@ -16,8 +16,8 @@ android {
         applicationId = "com.deathknell.vellumnovel"
         minSdk = 26
         targetSdk = 35
-        versionCode = 16
-        versionName = "2.5.2"
+        versionCode = 17
+        versionName = "2.5.3"
         buildConfigField("boolean", "TEST_APP", "false")
         // Where the app looks for a newer version of itself. ci/app-update.sh points it at a page of its own.
         val releases = providers.gradleProperty("vellum.updates").orNull
@@ -177,6 +177,7 @@ dependencies {
 
     // The anime and film player
     implementation("androidx.media3:media3-exoplayer:1.5.1")
+    implementation("androidx.media3:media3-exoplayer-hls:1.5.1")
     implementation("androidx.media3:media3-ui:1.5.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")

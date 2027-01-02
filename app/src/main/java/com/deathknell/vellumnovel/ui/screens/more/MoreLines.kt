@@ -12,10 +12,9 @@ data class MoreLines(
     val sorting: String = "Find the NSFW books in your library",
     /** Books that wait for the reader's answer. */
     val sortingWaits: Int = 0,
-    val sources: String = "The sites novels come from",
+    val sources: String = "Where novels, comics and shows come from",
     /** Sites that let the app in only after the reader opened them once. */
     val sourcesWait: Int = 0,
-    val mediaSources: String = "Where comics, shows and films come from",
     val checks: String = "Look for new chapters by itself",
     val backup: String = "Save everything to one file, or bring it back",
     val reading: String = "Text, scrolling and page turning",
@@ -38,12 +37,11 @@ data class MoreLines(
             else -> "$nsfw NSFW books"
         }
 
-        fun sources(on: Int, waiting: List<String>): String = when {
+        fun sources(novels: Int, comics: Int, watch: Int, waiting: List<String>): String = when {
             waiting.size == 1 -> "${waiting[0]} wants you to open it once"
             waiting.size > 1 -> "${waiting.size} sites want you to open them once"
-            on == 0 -> "All are off"
-            on == 1 -> "1 is on"
-            else -> "$on are on"
+            novels + comics + watch == 0 -> "All are off"
+            else -> listOf(novels to "novels", comics to "comics", watch to "shows").filter { it.first > 0 }.joinToString(", ") { (n, what) -> "$n for $what" }
         }
 
         fun checks(interval: UpdateCheckInterval): String =

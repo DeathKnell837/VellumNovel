@@ -12,8 +12,8 @@ Plugins run inside an isolated QuickJS runtime with:
 
 1. Create a public repository on GitHub.
 2. Add `plugins.json` and your `.js` plugin files (see `plugins.json`, `starter-comic.js`, and `starter-watch.js` in this folder).
-3. In VellumNovel: **More → Comics and Watch sources → Plugin repos**, paste your repo link (or the **Raw** link to `plugins.json`), and tap **Add plugin repo**.
-4. Tap **Test** on any plugin to verify it lists titles, chapters/episodes, covers, and pages/video before installing.
+3. In VellumNovel: **More → Sources → Comics** or **Watch → Add another repo**, paste your repo link (or the **Raw** link to `plugins.json`), and tap **Show its plugins**.
+4. Open any plugin and tap **Try it** to verify it lists titles, chapters/episodes, covers, and pages/video before installing.
 
 ## 2. `plugins.json` format
 
