@@ -1,0 +1,27 @@
+=== vellum-sources repo: Vellum Sources (24 sources) ===
+site vs-mangaplus-creators (https://mangaplus-creators.jp/): 200 ok=true
+site vs-mangaplus (https://mangaplus.shueisha.co.jp/updates): 200 ok=true
+site vs-namicomi (https://namicomi.com/en): 200 ok=true
+site vs-globalcomix (https://globalcomix.com/): 200 ok=true
+native vs-peppercarrot: items=1 parts=39 opened=true
+native vs-archive-comics: items=36 parts=1 opened=true
+site vs-webtoon-canvas (https://www.webtoons.com/en/canvas): 200 ok=true
+site vs-webtoon-originals (https://www.webtoons.com/en/originals): 200 ok=true
+site vs-tapas-free (https://tapas.io/comics?b=FREE): 200 ok=true
+site vs-voyceme (https://www.voyce.me/): 200 ok=true
+site vs-comicfury (https://comicfury.com/): 200 ok=true
+site vs-bilibili-anime (https://www.bilibili.tv/en/anime): 200 ok=true
+site vs-wetv-anime (https://wetv.vip/en): 200 ok=true
+site vs-youku-anime (https://www.youku.tv/): 200 ok=true
+site vs-plex-anime (https://watch.plex.tv/category/anime): 200 ok=true
+native vs-archive-animation: items=36 parts=2 opened=true
+site vs-plex-movies (https://watch.plex.tv/): 200 ok=true
+site vs-viddsee (https://www.viddsee.com/): 200 ok=true
+site vs-shortoftheweek (https://www.shortoftheweek.com/): 200 ok=true
+site vs-nfb (https://www.nfb.ca/): 200 ok=true
+site vs-documentaryheaven (https://documentaryheaven.com/): 200 ok=true
+site vs-openculture-movies (https://www.openculture.com/freemoviesonline): 200 ok=true
+native vs-blender-movies: items=17 parts=1 opened=true
+native vs-archive-classic-films: items=36 parts=1 opened=true
+LIVE SORA: 177 modules (manga=37, anime=94, movie=46)
+LIVE MIRU: 135 plugins (manga=38, anime=88, movie=9)

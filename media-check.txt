@@ -1,0 +1,141 @@
+== pages
+200 https://mangaplus.shueisha.co.jp/updates https://mangaplus.shueisha.co.jp/updates
+200 https://comikey.com/ https://comikey.com/
+200 https://global.manga-up.com/ https://global.manga-up.com/
+200 https://comics.inkr.com/ https://comics.inkr.com/
+200 https://www.omoi.com/ https://omoi.com/
+200 https://www.omoi.com/ https://www.omoi.com/
+200 https://mangaplaza.com/ https://mangaplaza.com/
+200 https://bookwalker.com/ https://global.bookwalker.jp/
+200 https://globalcomix.com/ https://globalcomix.com/
+200 https://m.webtoons.com/en/originals?webtoon-platform-redirect=true https://www.webtoons.com/en/originals
+200 https://m.webtoons.com/en/canvas?webtoon-platform-redirect=true https://www.webtoons.com/en/canvas
+200 https://m.tapas.io/ https://tapas.io/
+200 https://www.tappytoon.com/en/comics/discover https://www.tappytoon.com/en
+200 https://www.lezhinus.com/en https://www.lezhinus.com/en
+200 https://m.comic.naver.com/index https://comic.naver.com/webtoon
+200 https://pocketcomics.com/ https://www.pocketcomics.com/
+200 https://page.kakao.com/ https://page.kakao.com/
+200 https://www.bilibili.tv/en/anime https://www.bilibili.tv/en/anime
+200 https://www.crunchyroll.com/ https://www.crunchyroll.com/
+200 https://www.nfb.ca/ https://www.nfb.ca/
+200 https://www.viddsee.com/ https://www.viddsee.com/
+200 https://watch.plex.tv/ https://watch.plex.tv/
+200 https://www.iq.com/ https://www.iq.com/
+200 https://www.viu.com/ott/no-service/ https://www.viu.com/ott/ph/en
+200 https://www.peppercarrot.com/en/ https://www.peppercarrot.com/en/
+== youtube handles
+MuseAsia  <title>YouTube 
+MusePhilippines  <title>YouTube 
+MusePH  <title>YouTube 
+AniOneAsia  <title>YouTube 
+GUNDAMINFO  <title>YouTube 
+gundaminfo  <title>YouTube 
+TMSAnimeChannel  <title>404 Not Found 
+TMSAnime  <title>404 Not Found 
+animepoweredbyremow  <title>404 Not Found 
+REMOW  <title>YouTube 
+bilibiliglobal  <title>404 Not Found 
+TencentVideoAnimation  <title>YouTube 
+RegalEntertainment  <title>YouTube 
+RegalFilms  <title>404 Not Found 
+StarCinema  <title>404 Not Found 
+VivaFilms  <title>YouTube 
+FilmRiseMovies  <title>YouTube 
+Viddsee  <title>YouTube 
+== archive search (only public domain or Creative Commons)
+-- collection:(feature_films) AND mediatype:movies
+
+-- collection:(animationandcartoons) AND mediatype:movies
+
+-- mediatype:texts AND (subject:manga OR collection:comics OR subject:comics)
+
+-- mediatype:movies AND (subject:"blender open movie" OR creator:"Blender Foundation")
+
+== archive metadata and pages for the first comic
+comic downtrodden-caretaker-dd-otherworldly-patron
+{"alternate_locations":{"servers":[{"server":"dn721803.ca.archive.org","dir":"/0/items/downtrodden-caretaker-dd-otherworldly-patron"}],"workable":[{"server":"dn721803.ca.archive.org","dir":"/0/items/downtrodden-caretaker-dd-otherworldly-patron"}]},"created":1798879278,"d1":"ia601400.us.archive.org","d2":"ia801400.us.archive.org","dir":"/21/items/downtrodden-caretaker-dd-otherworldly-patron","files":[{"name":"[Warlock Patron] Downtrodden Caretaker _ GM Binder.pdf","source":"original","mtime":"1795457424","size":"32256611","md5":"4887402e90bb77990625243f5e88d866","crc32":"d33e0879","sha1":"bca6d77036a6489d444182bb7f8e9912fc69f35e","format":"Text PDF","viruscheck":"1795457799"},{"name":"[Warlock Patron] Downtrodden Caretaker _ GM Binder_chocr.html.gz","source":"derivative","ocr_module_version":"0.0.21","ocr_converted":"pdf-to-hocr 1.1.37","format":"chOCR","original":"[Warlock Patron] Downtrodden Caretaker _ GM Binder_text_pdfmeta.json","mtime":"1795855658","size":"150675","md5":"38ef21c3580a3a1d994af4158875b596","crc32":"2ac36702","sha1":"f32726d37d883043067becc3c62957f03c32fd7a"},{"name":"[Warlock Patron] Downtrodden Caretaker _ GM Binder_djvu.txt","source":"derivative","format":"DjV
+{"@context":"http://iiif.io/api/presentation/3/context.json","behavior":["paged"],"homepage":[{"format":"text/html","id":"https://archive.org/details/downtrodden-caretaker-dd-otherworldly-patron","label":{"en":["Item Page on Internet Archive"]},"type":"Text"}],"id":"https://iiif.archive.org/iiif/downtrodden-caretaker-dd-otherworldly-patron/manifest.json","items":[{"annotations":[{"id":"https://iiif.archive.org/iiif/3/annotations/downtrodden-caretaker-dd-otherworldly-patron/%5BWarlock%20Patron%5D%20Downtrodden%20Caretaker%20_%20GM%20Binder_djvu.xml/1.json","type":"AnnotationPage"}],"height":1182,"id":"https://iiif.archive.org/iiif/downtrodden-caretaker-dd-otherworldly-patron$0/canvas","items":[{"id":"https://iiif.archive.org/iiif/downtrodden-caretaker-dd-otherworldly-patron/annotationPage/0","items":[{"body":{"format":"image/jpeg","id":"https://iiif.archive.org/image/iiif/3/downtrodden-caretaker-dd-otherworldly-patron%2F%5BWarlock%20Patron%5D%20Downtrodden%20Caretaker%20_%20GM%20Binder_jp2.zip%2F%5BWarlock%20Patron%5D%20Downtrodden%20Caretaker%20_%20GM%20Binder_jp2%2F%5BWarlock%20Patron%5D%20Downtrodden%20Caretaker%20_%20GM%20Binder_0000.jp2/full/max/0/default.jpg","service":[{"id":"https://iiif.archive.org/image/iiif/3/downtrodden-caretaker-dd-otherworldly-patron%2F%5BWarlock%20Patron%5D%20Downtrodden%20Caretaker%20_%20GM%20Binder_jp2.zip%2F%5BWarlock%20Patron%5D%20Downtrodden%20Caretaker%20_%20GM%20Binder_jp2%2F%5BWarlock%20Patron%5D%20Downtrodden%20Caretaker%20_%20GM%20Bind
+200 https://ia801400.us.archive.org/BookReader/BookReaderImages.php?id=downtrodden-caretaker-dd-otherworldly-patron&itemPath=%2F21%2Fitems%2Fdowntrodden-caretaker-dd-otherworldly-patron&server=ia801400.us.archive.org&page=n1_w720.jpg https://archive.org/download/downtrodden-caretaker-dd-otherworldly-patron/page/n1_w720.jpg
+200 https://ia601400.us.archive.org/BookReader/BookReaderImages.php?id=downtrodden-caretaker-dd-otherworldly-patron&itemPath=%2F21%2Fitems%2Fdowntrodden-caretaker-dd-otherworldly-patron&server=ia601400.us.archive.org&page=n1.jpg https://archive.org/download/downtrodden-caretaker-dd-otherworldly-patron/page/n1.jpg
+== blender
+-- https://download.blender.org/demo/movies/
+href="Blender_reel_2013.mov"
+href="Cycles_Demoreel_2015.mov"
+href="mancandy_lscm.mov"
+href="seamcut_blender242.mov"
+-- https://download.blender.org/peach/bigbuckbunny_movies/
+-- https://download.blender.org/durian/movies/
+-- https://download.blender.org/mango/
+-- https://studio.blender.org/films/
+== pepper and carrot
+200 https://www.peppercarrot.com/0_sources/episodes.json https://www.peppercarrot.com/0_sources/episodes.json
+[
+    {
+        "name": "ep01_Potion-of-Flight",
+        "total_pages": 4,
+        "translated_languages": [
+            "ar",
+            "at",
+            "bn",
+            "br",
+            "ca",
+            "cn",
+            "cs",
+            "da",
+            "de",
+            "el",
+            "en",
+            "eo",
+            "es",
+            "fa",
+            "fi",
+            "fr",
+            "ga",
+            "gb",
+            "gd",
+            "go",
+            "he",
+            "hg",
+            "hi",
+            "hr",
+            "hu",
+            "id",
+            "ie",
+     
+200 https://www.peppercarrot.com/0_sources/episodes-v1.json https://www.peppercarrot.com/0_sources/episodes-v1.json
+[
+    {
+        "name": "ep01_Potion-of-Flight",
+        "pages": {
+            "1": "Pepper-and-Carrot_by-David-Revoy_E01P01.jpg",
+            "2": "Pepper-and-Carrot_by-David-Revoy_E01P02.jpg",
+            "3": "Pepper-and-Carrot_by-David-Revoy_E01P03.jpg",
+            "cover": "Pepper-and-Carrot_by-David-Revoy_E01.jpg",
+            "credits": "Pepper-and-Carrot_by-David-Revoy_E01P04.jpg",
+            "title": "Pepper-and-Carrot_by-David-Revoy_E01P00.jpg"
+        },
+        "total_pages": 4,
+        "translated_languages": [
+            "ar",
+            "at",
+            "bn",
+            "
+200 https://www.peppercarrot.com/en/webcomics/peppercarrot.html https://www.peppercarrot.com/en/webcomics/peppercarrot.html
+<!DOCTYPE html>
+<html lang="en">
+<!--
+       /|_____|\     ____________________________________________________________
+      /  ' ' '  \    |                                                          |
+     < ( .  . )  >   |  Oh? You read my code? Welcome!                          |
+      <   °◡    >   <   Full sources on framagit.org/peppercarrot/website-2021  |
+        '''|  \      |__________________________________________________________|
+
+ Version:202604i
+-->
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, user-scalable=yes, initial-scale=1.0" />
+== youtube feed and embed
+200 https://www.youtube.com/feeds/videos.xml?channel_id=UC_x5XG1OV2P6uZZ5FSM9Ttw https://www.youtube.com/feeds/videos.xml?channel_id=UC_x5XG1OV2P6uZZ5FSM9Ttw
+done

@@ -1,0 +1,77 @@
+> Task :jsengine:compileJava UP-TO-DATE
+> Task :jsengine:processResources NO-SOURCE
+> Task :jsengine:classes UP-TO-DATE
+> Task :jsengine:jar UP-TO-DATE
+> Task :app:buildKotlinToolingMetadata
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:preBuild UP-TO-DATE
+> Task :app:prePreviewBuild UP-TO-DATE
+> Task :app:generatePreviewBuildConfig FROM-CACHE
+> Task :app:generatePreviewResValues FROM-CACHE
+> Task :app:checkPreviewAarMetadata
+> Task :app:mapPreviewSourceSetPaths
+> Task :app:generatePreviewResources FROM-CACHE
+> Task :app:mergePreviewResources FROM-CACHE
+> Task :app:packagePreviewResources FROM-CACHE
+> Task :app:parsePreviewLocalResources FROM-CACHE
+> Task :app:createPreviewCompatibleScreenManifests
+> Task :app:extractDeepLinksPreview FROM-CACHE
+> Task :app:processPreviewMainManifest FROM-CACHE
+> Task :app:processPreviewManifest FROM-CACHE
+> Task :app:processPreviewManifestForPackage FROM-CACHE
+> Task :app:processPreviewResources FROM-CACHE
+> Task :app:javaPreCompilePreview FROM-CACHE
+> Task :app:extractProguardFiles
+> Task :app:mergePreviewJniLibFolders
+> Task :app:mergePreviewNativeLibs
+> Task :app:mergePreviewArtProfile
+> Task :app:checkPreviewDuplicateClasses
+> Task :app:mergePreviewStartupProfile
+> Task :app:mergePreviewShaders
+> Task :app:compilePreviewShaders NO-SOURCE
+> Task :app:generatePreviewAssets UP-TO-DATE
+> Task :app:mergePreviewAssets
+
+> Task :app:stripPreviewDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so, libdatastore_shared_counter.so, libquickjs.so.
+
+> Task :app:compressPreviewAssets FROM-CACHE
+> Task :app:extractPreviewNativeSymbolTables FROM-CACHE
+> Task :app:mergePreviewNativeDebugMetadata NO-SOURCE
+> Task :app:extractPreviewVersionControlInfo
+> Task :app:optimizePreviewResources FROM-CACHE
+> Task :app:collectPreviewDependencies
+> Task :app:sdkPreviewDependencyData
+> Task :app:validateSigningPreview
+> Task :app:writePreviewAppMetadata
+> Task :app:writePreviewSigningConfigVersions
+> Task :app:kspPreviewKotlin
+> Task :app:compilePreviewKotlin
+w: file:///home/runner/work/VellumNovel/VellumNovel/app/src/main/java/com/deathknell/vellumnovel/data/engine/ChapterHtml.kt:125:9 Override 'fun tail(node: Node?, depth: Int): NodeFilter.FilterResult' has incorrect nullability in its signature compared to the overridden declaration 'fun tail(p0: Node, p1: Int): NodeFilter.FilterResult'.
+w: file:///home/runner/work/VellumNovel/VellumNovel/app/src/main/java/com/deathknell/vellumnovel/ui/screens/media/MediaSourcesPart.kt:283:50 'val Icons.Rounded.FormatListBulleted: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.FormatListBulleted.
+w: file:///home/runner/work/VellumNovel/VellumNovel/app/src/main/java/com/deathknell/vellumnovel/ui/screens/media/MediaSourcesPart.kt:314:139 'val Icons.Rounded.FormatListBulleted: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.FormatListBulleted.
+w: file:///home/runner/work/VellumNovel/VellumNovel/app/src/main/java/com/deathknell/vellumnovel/ui/screens/media/PlayerActivity.kt:377:64 'val Icons.Rounded.VolumeUp: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.VolumeUp.
+w: file:///home/runner/work/VellumNovel/VellumNovel/app/src/main/java/com/deathknell/vellumnovel/ui/screens/more/SourcesScreen.kt:268:50 'val Icons.Rounded.FormatListBulleted: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.FormatListBulleted.
+w: file:///home/runner/work/VellumNovel/VellumNovel/app/src/main/java/com/deathknell/vellumnovel/ui/screens/more/SourcesScreen.kt:335:50 'val Icons.Rounded.FormatListBulleted: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.FormatListBulleted.
+w: file:///home/runner/work/VellumNovel/VellumNovel/app/src/main/java/com/deathknell/vellumnovel/ui/screens/more/StorageScreen.kt:126:46 'val Icons.Rounded.Notes: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.Notes.
+w: file:///home/runner/work/VellumNovel/VellumNovel/app/src/main/java/com/deathknell/vellumnovel/ui/screens/novel/NovelHeader.kt:117:43 'val Icons.Rounded.MenuBook: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.MenuBook.
+w: file:///home/runner/work/VellumNovel/VellumNovel/app/src/main/java/com/deathknell/vellumnovel/ui/screens/novel/NovelSheets.kt:88:57 'val Icons.Rounded.DriveFileMove: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.DriveFileMove.
+
+> Task :app:compilePreviewJavaWithJavac
+> Task :app:generatePreviewLintVitalReportModel
+> Task :app:mergePreviewGeneratedProguardFiles
+> Task :app:processPreviewJavaRes
+> Task :app:expandPreviewArtProfileWildcards
+> Task :app:mergePreviewJavaResource
+> Task :app:lintVitalAnalyzePreview
+> Task :app:minifyPreviewWithR8
+> Task :app:lintVitalReportPreview
+> Task :app:lintVitalPreview
+> Task :app:compilePreviewArtProfile
+> Task :app:packagePreview
+> Task :app:createPreviewApkListingFileRedirect
+> Task :app:assemblePreview
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1798879913352.json
+
+BUILD SUCCESSFUL in 4m 45s
+51 actionable tasks: 34 executed, 15 from cache, 2 up-to-date
