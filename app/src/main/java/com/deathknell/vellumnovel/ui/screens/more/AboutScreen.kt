@@ -116,7 +116,7 @@ fun AboutScreen(onBack: () -> Unit, onMessage: (String) -> Unit, care: CareCente
             Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 8.dp)) {
                 Text("VellumNovel", style = MaterialTheme.typography.headlineLarge)
                 Text("Version ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                HelpText("One person's own novel reader, made for one phone. It has no ads and no account.")
+                HelpText("One person's own reader for novels, comics and shows. It has no ads and no account.")
             }
         }
         if (care != null) item(key = "updates") {

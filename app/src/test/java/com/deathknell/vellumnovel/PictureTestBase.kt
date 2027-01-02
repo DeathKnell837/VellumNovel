@@ -16,7 +16,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.core.view.drawToBitmap
 import androidx.test.core.app.ApplicationProvider
@@ -106,6 +108,16 @@ abstract class PictureTestBase {
         }
         runCatching { capture("failed_" + text.lowercase().filter { it.isLetterOrDigit() }.take(20)) }
         error("Never saw the text '$text'")
+    }
+
+    protected fun scrollTo(text: String) {
+        // performScrollToNode waits for a clock that these tests hold still.
+        for (i in 0..60) {
+            if (runCatching { compose.onAllNodes(hasScrollToIndexAction())[0].performScrollToIndex(i) }.isFailure) break
+            settle(160L)
+            if (compose.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()) break
+        }
+        settle()
     }
 
     /** Saves app/build/pictures/[name].png */

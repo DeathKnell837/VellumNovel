@@ -396,10 +396,13 @@ class DiscoverRepositoryTest {
         assertEquals(setOf("ext_js_40", "ext_js_80", "ext_js_120"), s.problems.mapTo(HashSet()) { it.sourceId })
         assertEquals("a share from each, so the phone keeps up", 1 + 117 * 30, s.found.size)
 
-        // The next list doesn't wait for those that just failed, and still names them.
+        // Another list is another question. Back at the first one, those that just failed are named and not asked again.
         r.open(ResultsRequest(Way.NEW), taste)
         until("the second list") { r.quiet }
-        assertEquals(1, added[39].asked.size)
+        assertEquals(2, added[39].asked.size)
+        r.open(ResultsRequest(Way.POPULAR), taste)
+        until("the first one again") { r.quiet && r.results.value!!.problems.isNotEmpty() }
+        assertEquals(2, added[39].asked.size)
         assertEquals(3, r.results.value!!.problems.size)
     }
 

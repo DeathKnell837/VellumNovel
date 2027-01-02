@@ -68,7 +68,9 @@ class ManyPluginsPicturesTest : PictureTestBase() {
     fun pins() {
         runBlocking { container.preferencesStore.setSourcesPinned(setOf("royalroad"), true) }
         show { SourcesScreen(container, {}, {}, {}, {}, online = { true }) }
-        waitForText("Pinned sources only")
+        waitForText("Built in")
+        capture("sources_pins_top")
+        scrollTo("Pinned sources only")
         settle(1_000L)
         capture("sources_pins")
         show { SheetBody("Pin your favourite sites") { PinPicker(listOf("a" to "Royal Road", "b" to "Scribble Hub", "c" to "WebNovel", "d" to "Lantern House"), setOf("a"), { _, _ -> }, {}) } }

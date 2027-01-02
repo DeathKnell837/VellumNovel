@@ -225,7 +225,7 @@ class BulkMoverPicturesTest : PictureTestBase() {
         waitForText("Move 2 books")
         capture("change-source-page")
         show { SourcesScreen(container, {}, {}, {}, {}, online = { true }) }
-        waitForText("Change the source of my books")
+        scrollTo("Change the source of my books")
         capture("change-source-sources")
     }
 
